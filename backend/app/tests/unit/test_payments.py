@@ -37,16 +37,25 @@ def _mock_provider():
 # Fixtures
 # ---------------------------------------------------------------------------
 @pytest_asyncio.fixture
-async def auth_header(client):
-    """Register + login a user, return Authorization header."""
-    await client.post("/api/auth/register", json={
-        "email": "pay@test.com", "password": "StrongPass1!", "role": "customer"
-    })
+async def auth_header(client, db_session):
+    """A waiter account (payments are staff-only), logged in."""
+    from app.core.security import hash_password
+    from app.models.user import User
+
+    db_session.add(User(email="pay@test.com", hashed_password=hash_password("StrongPass1!"), role="waiter"))
+    await db_session.commit()
     resp = await client.post("/api/auth/login", json={
         "email": "pay@test.com", "password": "StrongPass1!"
     })
     token = resp.json()["access_token"]
     return {"Authorization": f"Bearer {token}"}
+
+
+@pytest_asyncio.fixture
+async def customer_header(client):
+    await client.post("/api/auth/register", json={"email": "cust@test.com", "password": "StrongPass1!"})
+    resp = await client.post("/api/auth/login", json={"email": "cust@test.com", "password": "StrongPass1!"})
+    return {"Authorization": f"Bearer {resp.json()['access_token']}"}
 
 
 @pytest_asyncio.fixture
@@ -116,6 +125,13 @@ class TestCreatePaymentIntent:
         )
         assert resp.status_code == 409
 
+    async def test_create_intent_forbidden_for_customers(self, client, customer_header, seed_order):
+        resp = await client.post(
+            "/api/payments/create-intent", json={"order_id": seed_order}, headers=customer_header
+        )
+        assert resp.status_code == 403
+
+    @pytest.mark.asyncio
     async def test_create_intent_unauthenticated(self, client):
         resp = await client.post(
             "/api/payments/create-intent",

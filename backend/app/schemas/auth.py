@@ -4,8 +4,6 @@ from datetime import datetime
 
 from pydantic import BaseModel, EmailStr, Field
 
-from app.core.security import Role
-
 
 # ---------------------------------------------------------------------------
 # Request bodies
@@ -13,7 +11,8 @@ from app.core.security import Role
 class RegisterRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
-    role: Role = Role.CUSTOMER
+    # No role here: self-registration always creates a customer. Staff accounts
+    # are created by an admin (manager board) or the seed script.
 
 
 class LoginRequest(BaseModel):

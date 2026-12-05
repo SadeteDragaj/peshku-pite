@@ -1,41 +1,128 @@
-"""WebSocket endpoint and connection manager for real-time order events."""
+"""WebSocket endpoint and connection manager for real-time order events.
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+Every connection must authenticate when it opens:
+
+* staff screens:  ``/ws/orders?token=<access token>`` (waiter, kitchen or admin)
+* table tablets:  ``/ws/orders?table=<number>&key=<device key>``
+
+Staff receive every event. A tablet only receives events about its own table, plus
+``menu_changed`` so sold-out items update live.
+"""
+
+import asyncio
+import hmac
+import logging
+from dataclasses import dataclass
+
+from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect, status
+from sqlalchemy import select
+
+from app.core.deps import get_db
+from app.core.security import Role, decode_token
+from app.models.table import Table
+from app.models.user import User
 
 router = APIRouter()
+log = logging.getLogger(__name__)
+
+STAFF_ROLES = {Role.WAITER, Role.KITCHEN, Role.ADMIN}
+SEND_TIMEOUT_S = 5
+# Events every tablet gets, whatever table they concern
+_TABLET_BROADCASTS = {"menu_changed"}
+
+
+@dataclass(frozen=True)
+class Subscriber:
+    kind: str  # "staff" | "table"
+    table_id: str | None = None
+
+
+def event_table_id(message: dict) -> str | None:
+    for source in (message, message.get("order") or {}, message.get("request") or {}):
+        if source.get("table_id"):
+            return source["table_id"]
+    return None
+
+
+def should_receive(sub: Subscriber, message: dict) -> bool:
+    if sub.kind == "staff":
+        return True
+    if message.get("event") in _TABLET_BROADCASTS:
+        return True
+    return sub.table_id is not None and event_table_id(message) == sub.table_id
 
 
 class ConnectionManager:
-    """Simple in-memory WebSocket fan-out (swap for Redis pub/sub in prod)."""
+    """In-memory WebSocket fan-out (single process)."""
 
     def __init__(self) -> None:
-        self._connections: list[WebSocket] = []
+        self._connections: dict[WebSocket, Subscriber] = {}
 
-    async def connect(self, ws: WebSocket) -> None:
+    async def connect(self, ws: WebSocket, sub: Subscriber) -> None:
         await ws.accept()
-        self._connections.append(ws)
+        self._connections[ws] = sub
 
     def disconnect(self, ws: WebSocket) -> None:
-        self._connections.remove(ws)
+        self._connections.pop(ws, None)
+
+    async def _send(self, ws: WebSocket, message: dict) -> None:
+        try:
+            await asyncio.wait_for(ws.send_json(message), SEND_TIMEOUT_S)
+        except Exception:  # noqa: BLE001 – client dropped or too slow; it resyncs on reconnect
+            self.disconnect(ws)
 
     async def broadcast(self, message: dict) -> None:
-        """Send *message* to every connected client."""
-        for ws in list(self._connections):
-            try:
-                await ws.send_json(message)
-            except Exception:  # noqa: BLE001 – client may have dropped
-                self._connections.remove(ws)
+        """Send *message* to every connection allowed to see it, concurrently."""
+        targets = [ws for ws, sub in list(self._connections.items()) if should_receive(sub, message)]
+        if targets:
+            await asyncio.gather(*(self._send(ws, message) for ws in targets))
 
 
 manager = ConnectionManager()
 
 
+async def _authenticate(ws: WebSocket, token: str | None, table: int | None, key: str | None) -> Subscriber | None:
+    # Use the app's DB dependency (overridable in tests) only for the handshake,
+    # so idle sockets don't each hold a pooled connection.
+    factory = ws.app.dependency_overrides.get(get_db, get_db)
+    gen = factory()
+    db = await gen.__anext__()
+    try:
+        if token:
+            payload = decode_token(token)
+            if not payload or payload.get("type") != "access":
+                return None
+            user = await db.get(User, payload.get("sub"))
+            if user is None or not user.active or user.role not in STAFF_ROLES:
+                return None
+            return Subscriber(kind="staff")
+        if table is not None and key:
+            row = (await db.execute(select(Table).where(Table.number == table))).scalar_one_or_none()
+            if row is None or not hmac.compare_digest(row.device_key, key):
+                return None
+            return Subscriber(kind="table", table_id=row.id)
+        return None
+    finally:
+        await gen.aclose()
+
+
 @router.websocket("/orders")
-async def orders_ws(websocket: WebSocket):
-    await manager.connect(websocket)
+async def orders_ws(
+    websocket: WebSocket,
+    token: str | None = Query(default=None),
+    table: int | None = Query(default=None),
+    key: str | None = Query(default=None),
+):
+    sub = await _authenticate(websocket, token, table, key)
+    if sub is None:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+    await manager.connect(websocket, sub)
     try:
         while True:
-            # Clients can send messages (e.g. ping), we just keep the loop alive
+            # Clients may send pings; we only keep the loop alive
             await websocket.receive_text()
     except WebSocketDisconnect:
+        pass
+    finally:
         manager.disconnect(websocket)

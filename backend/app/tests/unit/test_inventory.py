@@ -3,6 +3,8 @@
 import pytest
 import pytest_asyncio
 
+from app.tests.conftest import staff_header
+
 from app.models.inventory import InventoryItem, InventoryTransaction, MenuItemIngredient, TransactionType
 from app.models.menu import MenuCategory, MenuItem
 from app.models.order import Order, OrderItem
@@ -14,14 +16,8 @@ from app.core.security import hash_password
 # Fixtures
 # ---------------------------------------------------------------------------
 @pytest_asyncio.fixture
-async def admin_header(client):
-    await client.post("/api/auth/register", json={
-        "email": "inv_admin@test.com", "password": "StrongPass1!", "role": "admin"
-    })
-    resp = await client.post("/api/auth/login", json={
-        "email": "inv_admin@test.com", "password": "StrongPass1!"
-    })
-    return {"Authorization": f"Bearer {resp.json()['access_token']}"}
+async def admin_header(client, db_session):
+    return await staff_header(client, db_session, "inv_admin@test.com", "admin")
 
 
 @pytest_asyncio.fixture

@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_user, get_db
 from app.core.security import (
+    Role,
     create_access_token,
     create_refresh_token,
     decode_token,
@@ -46,7 +47,7 @@ async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)):
     user = User(
         email=body.email,
         hashed_password=hash_password(body.password),
-        role=body.role,
+        role=Role.CUSTOMER,
     )
     db.add(user)
     await db.commit()

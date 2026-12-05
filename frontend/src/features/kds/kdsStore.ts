@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { api } from "../../lib/api";
 import { toMs } from "../../lib/time";
+import { staffSocketUrl } from "../../lib/ws";
 import type { Order, OrderStatus, OrderWsEvent } from "./types";
 
 const ACTIVE: OrderStatus[] = ["pending", "preparing", "ready"];
@@ -65,9 +66,10 @@ export function connectKdsSocket() {
   const store = useKdsStore.getState();
   closedByUs = false;
 
-  function open() {
-    const proto = location.protocol === "https:" ? "wss" : "ws";
-    ws = new WebSocket(`${proto}://${location.host}/ws/orders`);
+  async function open() {
+    const url = await staffSocketUrl();
+    if (closedByUs) return;
+    ws = new WebSocket(url);
 
     ws.onopen = () => {
       store.setConnected(true);
@@ -89,11 +91,11 @@ export function connectKdsSocket() {
 
     ws.onclose = () => {
       store.setConnected(false);
-      if (!closedByUs) reconnectTimer = setTimeout(open, 2000);
+      if (!closedByUs) reconnectTimer = setTimeout(() => void open(), 2000);
     };
   }
 
-  open();
+  void open();
 
   return () => {
     closedByUs = true;

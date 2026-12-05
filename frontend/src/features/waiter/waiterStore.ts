@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { api } from "../../lib/api";
+import { staffSocketUrl } from "../../lib/ws";
 import type { CloseOrderResponse, ServiceRequest, SplitBillResponse, TableOverview } from "./types";
 
 interface WaiterState {
@@ -106,9 +107,10 @@ export function connectWaiterSocket() {
   const store = useWaiterStore.getState();
   closedByUs = false;
 
-  function open() {
-    const proto = location.protocol === "https:" ? "wss" : "ws";
-    ws = new WebSocket(`${proto}://${location.host}/ws/orders`);
+  async function open() {
+    const url = await staffSocketUrl();
+    if (closedByUs) return;
+    ws = new WebSocket(url);
 
     ws.onopen = () => {
       store.setConnected(true);
@@ -137,11 +139,11 @@ export function connectWaiterSocket() {
 
     ws.onclose = () => {
       store.setConnected(false);
-      if (!closedByUs) timer = setTimeout(open, 2000);
+      if (!closedByUs) timer = setTimeout(() => void open(), 2000);
     };
   }
 
-  open();
+  void open();
 
   return () => {
     closedByUs = true;

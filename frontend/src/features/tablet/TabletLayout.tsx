@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { Outlet, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import AboutSheet from "./AboutSheet";
 import ServiceSheet from "./ServiceSheet";
+import { tableSocketUrl } from "../../lib/ws";
 import { useTablet } from "./store";
 import { FishMark, Icon, Toast, useT } from "./ui";
 
@@ -46,8 +47,7 @@ export default function TabletLayout() {
     const s = useTablet.getState;
 
     const open = () => {
-      const proto = window.location.protocol === "https:" ? "wss" : "ws";
-      ws = new WebSocket(`${proto}://${window.location.host}/ws/orders`);
+      ws = new WebSocket(tableSocketUrl(table.number, s().key ?? ""));
       ws.onopen = () => {
         void s().refreshTab();
         void s().refreshRequests();

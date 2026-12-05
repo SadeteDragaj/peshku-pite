@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { isLoggedIn, logout } from "../../lib/api";
+import { staffSocketUrl } from "../../lib/ws";
 import { FishMark } from "../tablet/ui";
 
 export type StaffRole = "waiter" | "kitchen" | "admin" | "customer";
@@ -125,9 +126,10 @@ export function connectOrderSocket(onEvent: (evt: any) => void, onStatus: (conne
   let ws: WebSocket | null = null;
   let retry: number | undefined;
   let closed = false;
-  const open = () => {
-    const proto = window.location.protocol === "https:" ? "wss" : "ws";
-    ws = new WebSocket(`${proto}://${window.location.host}/ws/orders`);
+  const open = async () => {
+    const url = await staffSocketUrl();
+    if (closed) return;
+    ws = new WebSocket(url);
     ws.onopen = () => onStatus(true);
     ws.onmessage = (e) => {
       try {
@@ -138,10 +140,10 @@ export function connectOrderSocket(onEvent: (evt: any) => void, onStatus: (conne
     };
     ws.onclose = () => {
       onStatus(false);
-      if (!closed) retry = window.setTimeout(open, 2000);
+      if (!closed) retry = window.setTimeout(() => void open(), 2000);
     };
   };
-  open();
+  void open();
   return () => {
     closed = true;
     window.clearTimeout(retry);

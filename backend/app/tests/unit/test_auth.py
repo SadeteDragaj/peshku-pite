@@ -14,7 +14,6 @@ import pytest
 from httpx import AsyncClient
 
 from app.core.security import (
-    Role,
     create_access_token,
     create_refresh_token,
     decode_token,
@@ -117,15 +116,13 @@ class TestRegister:
         assert resp.status_code == 422
 
     @pytest.mark.asyncio
-    async def test_register_with_each_role(self, client: AsyncClient):
-        for i, role in enumerate(Role):
-            resp = await _register(client, email=f"user{i}@example.com", role=role.value)
+    async def test_register_ignores_requested_role(self, client: AsyncClient):
+        """Security: nobody can make themselves staff or admin by registering."""
+        for i, role in enumerate(["admin", "waiter", "kitchen"]):
+            resp = await _register(client, email=f"user{i}@example.com", role=role)
             assert resp.status_code == 201
-
-    @pytest.mark.asyncio
-    async def test_register_invalid_role(self, client: AsyncClient):
-        resp = await _register(client, role="superadmin")
-        assert resp.status_code == 422
+            me = await client.get("/api/auth/me", headers={"Authorization": f"Bearer {resp.json()['access_token']}"})
+            assert me.json()["role"] == "customer"
 
 
 # ======================================================================

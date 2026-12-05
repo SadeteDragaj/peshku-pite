@@ -48,3 +48,14 @@ async def db_session() -> AsyncSession:
     """Yield a raw async session for direct DB manipulation in tests."""
     async with async_session_test() as session:
         yield session
+
+
+async def staff_header(client: AsyncClient, db: AsyncSession, email: str, role: str) -> dict:
+    """Create a staff account directly (self-registration only makes customers) and log in."""
+    from app.core.security import hash_password
+    from app.models.user import User
+
+    db.add(User(email=email, hashed_password=hash_password("StrongPass1!"), role=role))
+    await db.commit()
+    resp = await client.post("/api/auth/login", json={"email": email, "password": "StrongPass1!"})
+    return {"Authorization": f"Bearer {resp.json()['access_token']}"}

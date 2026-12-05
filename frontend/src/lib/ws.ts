@@ -1,20 +1,22 @@
-/* Thin wrapper around the browser WebSocket API with auto-reconnect. */
+/* WebSocket URLs. The server checks credentials once, when the socket opens. */
 
-type MessageHandler = (data: unknown) => void;
+import { request } from "./api";
 
-export function createOrderSocket(onMessage: MessageHandler) {
-  let ws: WebSocket;
+function wsBase() {
+  return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/orders`;
+}
 
-  function connect() {
-    ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/orders`);
-    ws.onmessage = (e) => onMessage(JSON.parse(e.data));
-    ws.onclose = () => setTimeout(connect, 2000);
+/** Staff socket URL with a fresh access token (refreshed first if it has expired). */
+export async function staffSocketUrl(): Promise<string> {
+  try {
+    await request("/auth/me"); // a 401 here triggers the token refresh in request()
+  } catch {
+    /* offline or logged out – the socket is rejected and the caller retries */
   }
+  return `${wsBase()}?token=${encodeURIComponent(localStorage.getItem("token") ?? "")}`;
+}
 
-  connect();
-
-  return {
-    send: (data: unknown) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(data)),
-    close: () => ws.close(),
-  };
+/** Table tablet socket URL, authenticated with the table's device key. */
+export function tableSocketUrl(tableNumber: number, key: string): string {
+  return `${wsBase()}?table=${tableNumber}&key=${encodeURIComponent(key)}`;
 }

@@ -246,6 +246,7 @@ async def split_bill(
         {
             "event": "order_split",
             "original_order_id": order_id,
+            "table_id": order.table_id,
             "new_order_ids": [o.id for o in new_orders],
         }
     )

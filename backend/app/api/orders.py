@@ -120,13 +120,10 @@ async def list_orders(
 @router.get(
     "/{order_id}",
     response_model=OrderRead,
+    dependencies=_staff,
     summary="Get order details",
 )
-async def get_order(
-    order_id: str,
-    db: AsyncSession = Depends(get_db),
-    _current_user: User = Depends(get_current_user),
-):
+async def get_order(order_id: str, db: AsyncSession = Depends(get_db)):
     order = await db.get(Order, order_id)
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
