@@ -223,3 +223,33 @@ def test_realtime_migration_keeps_every_order(fresh_db, monkeypatch):
     _alembic(monkeypatch, "downgrade", "0007")
     assert _run(_counts) == counts
     assert _run(_schema) == schema_0007
+
+
+def test_guest_app_migration_adds_allergens_and_keeps_branding(fresh_db, monkeypatch):
+    _alembic(monkeypatch, "upgrade", "0005")
+    _run(_script(PRE_TENANCY_DATA))
+    _alembic(monkeypatch, "upgrade", "0008")
+    # A restaurant that already wrote its own intro keeps it
+    _run(
+        lambda c: c.execute(
+            sa.text("UPDATE restaurants SET branding = CAST(:b AS json) WHERE slug = 'peshku-i-pite'").bindparams(
+                b='{"accent": "#E9963F", "intro": {"sq": "Ime", "en": "Mine"}}'
+            )
+        )
+    )
+    counts = _run(_counts)
+    _alembic(monkeypatch, "upgrade", "0009")
+
+    def check(conn):
+        assert _counts(conn) == counts
+        assert conn.execute(sa.text("SELECT DISTINCT CAST(allergens AS text) FROM menu_items")).scalars().all() == [
+            "[]"
+        ]
+        branding = conn.execute(sa.text("SELECT branding FROM restaurants")).scalar_one()
+        assert branding["accent"] == "#E9963F"
+        assert branding["intro"] == {"sq": "Ime", "en": "Mine"}  # not overwritten
+        assert branding["hours"]["en"] == "Every day 16:00 – 00:00"  # added
+
+    _run(check)
+    _alembic(monkeypatch, "downgrade", "0008")
+    assert _run(_counts) == counts

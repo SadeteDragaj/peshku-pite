@@ -1,20 +1,26 @@
-/* Idle / attract screen: logo, rotating backdrop, "tap to order". */
+/* Welcome / idle screen: the restaurant, the table number, and one way in.
+ * Landscape tablet: cover photo left, text right. Phone portrait: photo on top. */
 
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTablet } from "./store";
+import { localized } from "./theme";
 import type { MenuItem } from "./types";
-import { DishPhoto, Icon, useT } from "./ui";
+import { CallWaiterButton, DishPhoto, Icon, LangToggle, PoweredBy, RestaurantMark, primaryBtn, useRestaurant, useT } from "./ui";
 
 const ROTATE_MS = 5000;
 
 export default function AttractScreen() {
   const t = useT();
   const navigate = useNavigate();
+  const lang = useTablet((s) => s.lang);
   const tableNumber = useTablet((s) => s.tableNumber);
   const menu = useTablet((s) => s.menu);
+  const restaurant = useRestaurant();
+  const branding = restaurant?.branding;
+  const intro = localized(branding?.intro, lang) || branding?.tagline || "";
 
-  // Slide 1 is the mosaic wall; then signature & popular dishes that have a real photo.
+  // The cover photo first; then signature and popular dishes that have a real photo
   const dishes = useMemo<MenuItem[]>(
     () =>
       (menu ?? [])
@@ -23,7 +29,8 @@ export default function AttractScreen() {
         .slice(0, 4),
     [menu],
   );
-  const slides = 1 + dishes.length;
+  const cover = branding?.cover_url;
+  const slides = (cover ? 1 : 0) + dishes.length;
   const [slide, setSlide] = useState(0);
   useEffect(() => {
     if (slides < 2) return;
@@ -32,66 +39,63 @@ export default function AttractScreen() {
   }, [slides]);
 
   return (
-    <button
-      onClick={() => navigate("menu")}
-      aria-label={t.tapToOrder}
-      className="relative block h-full w-full overflow-hidden text-left"
-    >
-      <div
-        className={`absolute inset-0 bg-cover bg-center transition-opacity duration-1000 ${slide === 0 ? "opacity-100" : "opacity-0"}`}
-        style={{ backgroundImage: "url(/brand/tiles.jpg)" }}
-      />
-      {dishes.map((d, i) => (
-        <DishPhoto
-          key={d.id}
-          item={d}
-          className={`!absolute inset-0 transition-opacity duration-1000 ${slide === i + 1 ? "opacity-100" : "opacity-0"}`}
-        />
-      ))}
-      {/* Phones: the text sits over the photo, so cover it evenly; wider screens fade to the right */}
-      <div className="absolute inset-0 bg-[rgba(243,234,216,.88)] md:hidden" />
-      <div className="absolute inset-0 hidden md:block bg-[linear-gradient(90deg,rgba(243,234,216,.97)_0%,rgba(243,234,216,.86)_38%,rgba(243,234,216,.15)_72%,rgba(243,234,216,0)_100%)]" />
-
-      <div className="relative flex h-full flex-col justify-between gap-6 px-5 py-6 md:px-12 md:py-10 lg:px-16 lg:py-14">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="flex items-center gap-2.5 rounded-full border border-brand-ink/10 bg-white/70 px-[18px] py-2.5 text-lg font-semibold">
-            <Icon.Table size={20} className="text-brand-orange-deep" />
-            {t.table} {tableNumber}
+    <div className="flex h-full flex-col bg-guest-bg md:flex-row">
+      {/* Photo side */}
+      <div className="relative h-[30dvh] flex-none overflow-hidden bg-[#ECE7DF] md:h-full md:w-[47.5%]">
+        {slides === 0 && <div className="photo-stripes absolute inset-0" />}
+        {cover && (
+          <div
+            className={`absolute inset-0 bg-cover bg-center transition-opacity duration-1000 ${slide === 0 ? "opacity-100" : "opacity-0"}`}
+            style={{ backgroundImage: `url(${cover})` }}
+          />
+        )}
+        {dishes.map((d, i) => (
+          <DishPhoto
+            key={d.id}
+            item={d}
+            className={`!absolute inset-0 transition-opacity duration-1000 ${slide === i + (cover ? 1 : 0) ? "opacity-100" : "opacity-0"}`}
+          />
+        ))}
+        {slides > 1 && (
+          <span className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-2" aria-hidden="true">
+            {Array.from({ length: slides }, (_, i) => (
+              <span key={i} className={`h-1.5 rounded-full ${i === slide ? "w-7 bg-white" : "w-1.5 bg-white/60"}`} />
+            ))}
           </span>
-          <span className="rounded-full bg-white/70 px-4 py-2 text-sm text-brand-muted md:text-base">{t.openHours}</span>
-        </div>
+        )}
+      </div>
 
-        <div className="flex max-w-[600px] flex-col items-center gap-3 text-center md:items-start md:gap-5 md:text-left">
-          <h1 className="m-0 leading-none">
-            <img
-              src="/brand/logo-disc.png"
-              alt="Peshku i Pitë"
-              className="h-[170px] w-[176px] object-contain drop-shadow-[0_12px_24px_rgba(24,58,61,.25)] md:h-[252px] md:w-[260px]"
-              draggable={false}
-            />
-          </h1>
-          <p className="font-display text-[26px] font-medium text-brand-orange-deep md:text-[34px]">{t.tagline}</p>
-          <p className="max-w-[460px] text-[17px] leading-normal text-brand-muted md:text-xl">{t.intro}</p>
+      {/* Text side */}
+      <div className="scroll-thin flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 pb-6 pt-5 md:gap-6 md:px-12 md:py-8 lg:px-[52px]">
+        <div className="flex justify-end">
+          <LangToggle />
         </div>
-
-        <div className="flex flex-col items-center gap-5 md:flex-row md:items-end md:justify-between">
-          <span className="relative flex items-center gap-4 rounded-full bg-brand-orange px-7 py-4 text-brand-ink md:px-9 md:py-[22px]">
-            <span className="absolute -inset-2.5 animate-pip-ring rounded-full border-2 border-brand-orange" aria-hidden="true" />
-            <Icon.Hand size={30} />
-            <span className="flex flex-col">
-              <span className="font-display text-2xl font-bold md:text-[28px]">{t.tapToOrder}</span>
-              <span className="text-base font-medium opacity-80">Tap to order</span>
-            </span>
+        <div className="flex flex-1 flex-col justify-center gap-4 md:gap-6">
+          <RestaurantMark size={64} className="md:hidden" />
+          <RestaurantMark size={88} className="hidden md:flex" />
+          <div className="flex flex-col gap-2 md:gap-3">
+            <span className="text-sm font-bold uppercase tracking-[0.12em] text-guest-muted md:text-base">{t.welcomeTo}</span>
+            <h1 className="font-display text-[36px] font-bold leading-[1.04] tracking-tight md:text-[52px]">
+              {restaurant?.name}
+            </h1>
+            {intro && <p className="max-w-[520px] text-[17px] leading-normal text-guest-muted md:text-xl">{intro}</p>}
+          </div>
+          <span className="flex items-baseline gap-4 self-start rounded-2xl border border-guest-line bg-guest-card px-6 py-2.5 md:py-3.5">
+            <span className="text-lg text-guest-muted md:text-xl">{t.table}</span>
+            <span className="font-display text-[40px] font-bold leading-none md:text-[44px]">{tableNumber}</span>
           </span>
-          {slides > 1 && (
-            <span className="flex items-center gap-2.5" aria-hidden="true">
-              {Array.from({ length: slides }, (_, i) => (
-                <span key={i} className={`h-1.5 rounded-full ${i === slide ? "w-7 bg-brand-ink" : "w-1.5 bg-brand-ink/30"}`} />
-              ))}
-            </span>
-          )}
+          <button
+            onClick={() => navigate("menu")}
+            className={`${primaryBtn} h-16 self-stretch px-8 text-xl md:h-[72px] md:max-w-[400px] md:text-[22px]`}
+          >
+            {t.seeMenu} <Icon.Arrow size={24} />
+          </button>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <CallWaiterButton className="h-14 px-5 text-lg md:h-[58px] md:px-6" />
+          <PoweredBy className="md:text-base" />
         </div>
       </div>
-    </button>
+    </div>
   );
 }

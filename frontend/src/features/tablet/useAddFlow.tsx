@@ -96,12 +96,12 @@ function AgeCheck({ draft, onYes, onNo }: { draft: LineDraft; onYes: () => void;
   const lang = useTablet((s) => s.lang);
   return (
     <Modal label={t.ageTitle} onClose={onNo} className="flex flex-col items-center gap-5 p-6 text-center sm:w-[600px] md:p-10">
-      <div className="flex h-24 w-24 items-center justify-center rounded-full border-[3px] border-brand-orange-deep font-display text-[34px] font-extrabold text-brand-orange-deep">
+      <div className="flex h-24 w-24 items-center justify-center rounded-full border-[3px] border-guest-ink font-display text-[34px] font-extrabold text-guest-ink">
         18+
       </div>
       <h2 className="font-display text-[34px] font-extrabold tracking-tight">{t.ageTitle}</h2>
-      <p className="max-w-[440px] text-[17px] leading-normal text-brand-muted">{t.ageBody}</p>
-      <div className="flex items-center gap-3.5 self-stretch rounded-2xl border border-brand-line2 bg-brand-inset py-3 pl-3 pr-4">
+      <p className="max-w-[440px] text-[17px] leading-normal text-guest-muted">{t.ageBody}</p>
+      <div className="flex items-center gap-3.5 self-stretch rounded-2xl border border-guest-line bg-guest-bg py-3 pl-3 pr-4">
         <DishPhoto item={draft.item} className="h-14 w-14 flex-none rounded-xl" />
         <span className="flex-1 text-left text-[17px] font-bold">
           {draft.qty}× {itemName(draft.item, lang)}
@@ -115,7 +115,7 @@ function AgeCheck({ draft, onYes, onNo }: { draft: LineDraft; onYes: () => void;
           {t.ageYes}
         </button>
       </div>
-      <span className="text-sm text-brand-muted2">{t.ageOnce}</span>
+      <span className="text-sm text-guest-muted">{t.ageOnce}</span>
     </Modal>
   );
 }
@@ -136,11 +136,11 @@ function SoldOutSheet({ item, onPick, onClose }: { item: MenuItem; onPick: (i: M
       <div className="flex items-center gap-5">
         <DishPhoto item={item} dim className="h-28 w-28 flex-none rounded-[18px]" />
         <div className="flex flex-col gap-2">
-          <span className="self-start rounded-full bg-brand-ink px-3 py-1 text-[13px] font-extrabold text-brand-paper">
+          <span className="self-start rounded-full bg-guest-chip px-3 py-1 text-[13px] font-bold text-guest-muted">
             {t.soldOutTonight}
           </span>
           <h2 className="font-display text-[32px] font-extrabold tracking-tight">{itemName(item, lang)}</h2>
-          {suggestions.length > 0 && <p className="text-[17px] text-brand-muted">{t.soldOutBody}</p>}
+          {suggestions.length > 0 && <p className="text-[17px] text-guest-muted">{t.soldOutBody}</p>}
         </div>
       </div>
       {suggestions.length > 0 && (
@@ -149,12 +149,12 @@ function SoldOutSheet({ item, onPick, onClose }: { item: MenuItem; onPick: (i: M
             <button
               key={s.id}
               onClick={() => onPick(s)}
-              className="flex items-center gap-3.5 rounded-[18px] border border-brand-line bg-brand-inset p-3 text-left"
+              className="flex items-center gap-3.5 rounded-[18px] border border-guest-line bg-guest-bg p-3 text-left"
             >
               <DishPhoto item={s} className="h-[72px] w-[72px] flex-none rounded-xl" />
               <span className="flex flex-1 flex-col gap-1">
                 <span className="text-base font-bold leading-tight">{itemName(s, lang)}</span>
-                <span className="font-display text-lg font-bold text-brand-orange-deep">
+                <span className="font-display text-lg font-bold">
                   {s.sizes.length > 1 ? `${t.from} ` : ""}
                   {eur(fromPrice(s))}
                 </span>

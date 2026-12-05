@@ -1,41 +1,48 @@
-/* About us: concept, hours, address, Instagram. */
+/* About the restaurant: everything comes from its branding; facts it hasn't filled in are left out. */
 
 import type { ReactNode } from "react";
 import { useTablet } from "./store";
-import { CloseButton, FishMark, Icon, Modal, primaryBtn, useT } from "./ui";
+import { localized } from "./theme";
+import { CloseButton, Icon, Modal, RestaurantMark, primaryBtn, useRestaurant, useT } from "./ui";
 
 export default function AboutSheet() {
   const t = useT();
+  const lang = useTablet((s) => s.lang);
+  const restaurant = useRestaurant();
+  const b = restaurant?.branding ?? {};
   const close = () => useTablet.getState().setPanel(null);
+  const text = localized(b.about, lang) || localized(b.intro, lang);
+  const facts = [
+    { icon: <Icon.Clock size={24} />, label: t.hours, value: localized(b.hours, lang) },
+    { icon: <Icon.Pin size={24} />, label: t.address, value: b.address ?? "" },
+    { icon: <Icon.Instagram size={24} />, label: "Instagram", value: b.instagram ? `@${b.instagram.replace(/^@/, "")}` : "" },
+    { icon: <Icon.Glass size={24} />, label: t.onMenu, value: localized(b.highlights, lang) },
+  ].filter((f) => f.value);
 
   return (
-    <Modal label={t.about} onClose={close} className="flex sm:w-[min(1120px,calc(100vw-32px))] md:h-[min(688px,calc(100dvh-32px))]">
-      <div className="relative hidden w-[36%] flex-none bg-cover bg-center md:block lg:w-[440px]" style={{ backgroundImage: "url(/brand/tiles.jpg)" }}>
-        <img
-          src="/brand/logo-disc.png"
-          alt=""
-          className="absolute left-1/2 top-1/2 h-[290px] w-[300px] -translate-x-1/2 -translate-y-1/2 object-contain drop-shadow-[0_16px_32px_rgba(0,0,0,.35)]"
-          draggable={false}
-        />
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-4 px-5 py-5 md:gap-[22px] md:px-11 md:py-10">
-        <div className="flex items-start justify-between">
-          <div className="flex items-center gap-3">
-            <FishMark size={48} />
-            <div className="flex flex-col">
-              <h2 className="font-display text-[30px] font-extrabold leading-none tracking-tight md:text-[40px]">Peshku i Pitë</h2>
-              <span className="font-display text-xl font-semibold text-brand-orange-deep">{t.tagline}</span>
+    <Modal label={t.about} onClose={close} className="flex sm:w-[min(1060px,calc(100vw-32px))] md:h-[min(688px,calc(100dvh-32px))]">
+      {b.cover_url && (
+        <div className="hidden w-[36%] flex-none bg-cover bg-center md:block" style={{ backgroundImage: `url(${b.cover_url})` }} />
+      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-4 px-5 py-5 md:gap-6 md:px-10 md:py-9">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3.5">
+            <RestaurantMark size={56} />
+            <div className="flex flex-col gap-0.5">
+              <h2 className="font-display text-[28px] font-bold leading-none tracking-tight md:text-[36px]">{restaurant?.name}</h2>
+              {b.tagline && <span className="text-lg text-guest-muted">{b.tagline}</span>}
             </div>
           </div>
           <CloseButton onClick={close} />
         </div>
-        <p className="text-[17px] leading-relaxed text-brand-ink2 md:text-xl">{t.aboutIntro}</p>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Fact icon={<Icon.Clock size={26} />} label={t.hours} value={t.hoursValue} />
-          <Fact icon={<Icon.Pin size={26} />} label={t.address} value={t.addressValue} />
-          <Fact icon={<Icon.Instagram size={26} />} label="Instagram" value="@peshkuipite" />
-          <Fact icon={<Icon.Glass size={26} />} label={t.onMenu} value={t.onMenuValue} />
-        </div>
+        {text && <p className="text-[17px] leading-relaxed text-guest-ink md:text-lg">{text}</p>}
+        {facts.length > 0 && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {facts.map((f) => (
+              <Fact key={f.label} {...f} />
+            ))}
+          </div>
+        )}
         <div className="flex-1" />
         <button onClick={close} className={`${primaryBtn} h-[60px] px-7 text-lg sm:self-start`}>
           {t.backToMenu}
@@ -47,10 +54,10 @@ export default function AboutSheet() {
 
 function Fact({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
   return (
-    <div className="flex flex-col gap-1.5 rounded-[18px] bg-brand-cream p-4 md:p-5">
-      <span className="text-brand-tile">{icon}</span>
-      <span className="text-sm text-brand-muted2">{label}</span>
-      <span className="text-lg font-bold leading-snug">{value}</span>
+    <div className="flex flex-col gap-1.5 rounded-[18px] bg-guest-bg p-4">
+      <span className="text-guest-muted">{icon}</span>
+      <span className="text-sm text-guest-muted">{label}</span>
+      <span className="whitespace-pre-line text-[17px] font-bold leading-snug">{value}</span>
     </div>
   );
 }

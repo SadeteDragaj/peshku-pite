@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { RATING_TAGS } from "./i18n";
 import { useTablet } from "./store";
-import { FishMark, Icon, primaryBtn, secondaryBtn, usePath, useT } from "./ui";
+import { Icon, PoweredBy, RestaurantMark, primaryBtn, secondaryBtn, useRestaurant, usePath, useT } from "./ui";
 
 export default function RatingScreen() {
   const t = useT();
@@ -12,6 +12,8 @@ export default function RatingScreen() {
   const sendFeedback = useTablet((s) => s.sendFeedback);
   const navigate = useNavigate();
   const path = usePath();
+  const restaurant = useRestaurant();
+  const instagram = restaurant?.branding.instagram?.replace(/^@/, "");
 
   const [rating, setRating] = useState(0);
   const [tags, setTags] = useState<string[]>([]);
@@ -36,30 +38,35 @@ export default function RatingScreen() {
 
   if (state === "sent") {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-5 text-center">
-        <img src="/brand/logo-disc.png" alt="" className="h-52 w-52 object-contain" draggable={false} />
+      <div className="flex h-full flex-col items-center justify-center gap-5 bg-guest-bg text-center">
+        <RestaurantMark size={160} />
         <h1 className="font-display text-5xl font-extrabold tracking-tight">{t.ratingThanks}</h1>
       </div>
     );
   }
 
   return (
-    <div className="scroll-thin flex h-full flex-col gap-5 overflow-y-auto p-4 md:gap-8 md:p-8 lg:flex-row lg:gap-14 lg:overflow-hidden lg:p-14">
+    <div className="scroll-thin flex h-full flex-col gap-5 bg-guest-bg overflow-y-auto p-4 md:gap-8 md:p-8 lg:flex-row lg:gap-14 lg:overflow-hidden lg:p-14">
       <div className="flex flex-none flex-col justify-between gap-4 lg:w-[420px]">
         <div className="flex items-center gap-2.5">
-          <FishMark />
-          <span className="font-display text-2xl font-extrabold">Peshku i Pitë</span>
+          <RestaurantMark size={48} />
+          <span className="font-display text-2xl font-bold">{restaurant?.name}</span>
         </div>
         <div className="flex flex-col gap-4">
           <h1 className="font-display text-[38px] font-extrabold leading-[.98] tracking-tight md:text-[52px] lg:text-[64px]">{t.thanksTitle}</h1>
-          <p className="text-[17px] leading-normal text-brand-muted md:text-xl">{t.thanksBody}</p>
+          <p className="text-[17px] leading-normal text-guest-muted md:text-xl">{t.thanksBody}</p>
         </div>
-        <span className="hidden text-base text-brand-muted2 lg:inline">
-          {t.findUs} <strong className="text-brand-ink">@peshkuipite</strong>
+        <span className="hidden flex-col gap-2 text-base text-guest-muted lg:flex">
+          {instagram && (
+            <span>
+              {t.findUs} <strong className="text-guest-ink">@{instagram}</strong>
+            </span>
+          )}
+          <PoweredBy />
         </span>
       </div>
 
-      <div className="flex flex-none flex-col gap-6 rounded-[28px] bg-brand-paper p-5 md:gap-7 md:p-10 lg:flex-1">
+      <div className="flex flex-none flex-col gap-6 rounded-[28px] bg-guest-card p-5 md:gap-7 md:p-10 lg:flex-1">
         <div className="flex flex-col gap-3.5">
           <span className="text-lg font-bold">{t.yourRating}</span>
           <div role="group" aria-label={t.yourRating} className="flex gap-2 md:gap-3">
@@ -72,7 +79,7 @@ export default function RatingScreen() {
                   aria-label={t.ratingOf(n)}
                   aria-pressed={n === rating}
                   className={`flex aspect-square max-w-[88px] flex-1 items-center justify-center rounded-[18px] border-2 md:h-[88px] md:w-[88px] md:flex-none md:rounded-[22px] ${
-                    on ? "border-brand-orange bg-brand-orange-tint text-brand-orange" : "border-brand-line bg-brand-inset text-brand-faint"
+                    on ? "border-guest-ink bg-guest-accent text-guest-accent-ink" : "border-guest-line bg-guest-bg text-guest-faint"
                   }`}
                 >
                   <Icon.Star size={36} filled={on} />
@@ -80,12 +87,12 @@ export default function RatingScreen() {
               );
             })}
           </div>
-          <span className="h-6 text-base font-semibold text-brand-orange-deep">{t.verdicts[rating]}</span>
+          <span className="h-6 text-base font-semibold text-guest-muted">{t.verdicts[rating]}</span>
         </div>
 
         <div className="flex flex-col gap-3">
           <span className="text-lg font-bold">
-            {t.liked} <span className="font-normal text-brand-muted2">{t.optional}</span>
+            {t.liked} <span className="font-normal text-guest-muted">{t.optional}</span>
           </span>
           <div className="flex flex-wrap gap-2.5">
             {RATING_TAGS.map((tag) => {
@@ -96,7 +103,7 @@ export default function RatingScreen() {
                   onClick={() => setTags(on ? tags.filter((x) => x !== tag.id) : [...tags, tag.id])}
                   aria-pressed={on}
                   className={`h-12 rounded-full border-2 px-4 text-[15px] font-semibold md:h-[52px] md:px-5 md:text-base ${
-                    on ? "border-brand-ink bg-brand-ink text-brand-paper" : "border-brand-line bg-brand-paper text-brand-ink2"
+                    on ? "border-guest-ink bg-guest-ink text-guest-card" : "border-guest-line bg-guest-card text-guest-ink"
                   }`}
                 >
                   {tag[lang]}
@@ -108,7 +115,7 @@ export default function RatingScreen() {
 
         <div className="flex flex-col gap-2.5">
           <label htmlFor="rating-comment" className="text-lg font-bold">
-            {t.comment} <span className="font-normal text-brand-muted2">{t.optional}</span>
+            {t.comment} <span className="font-normal text-guest-muted">{t.optional}</span>
           </label>
           <textarea
             id="rating-comment"
@@ -117,7 +124,7 @@ export default function RatingScreen() {
             value={comment}
             onChange={(e) => setComment(e.target.value)}
             placeholder={t.commentPh}
-            className="resize-none rounded-2xl border border-brand-line2 bg-brand-inset p-4 text-[17px] outline-none focus:border-brand-teal"
+            className="resize-none rounded-2xl border border-guest-line bg-guest-bg p-4 text-[17px] outline-none focus:border-guest-ink"
           />
         </div>
 

@@ -47,7 +47,8 @@ describe("tablet pairing", () => {
     localStorage.clear();
     fetchMock = vi.fn((url: string) =>
       url.includes("/menu") ? json([]) : url.endsWith("/tab") ? json({ orders: [], total: 0 }) :
-      url.endsWith("/requests") ? json([]) : json({ id: "t7", number: 7, seats: 4, session_id: "s" }),
+      url.endsWith("/requests") ? json([]) : url.endsWith("/restaurant") ? json({ name: "X", slug: "x", branding: {} }) :
+      json({ id: "t7", number: 7, seats: 4, session_id: "s" }),
     );
     vi.stubGlobal("fetch", fetchMock);
   });
@@ -58,8 +59,7 @@ describe("tablet pairing", () => {
     await useTablet.getState().init(LEGACY_SLUG, 7, null);
     expect(useTablet.getState().phase).toBe("ready");
     expect(localStorage.getItem(`tablio.tableKey.${LEGACY_SLUG}.7`)).toBe("old-key");
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe(`/api/guest/${LEGACY_SLUG}/tables/7`);
+    const [, init] = fetchMock.mock.calls.find(([url]) => url === `/api/guest/${LEGACY_SLUG}/tables/7`)!;
     expect((init.headers as Record<string, string>)["X-Table-Key"]).toBe("old-key");
   });
 
@@ -67,7 +67,9 @@ describe("tablet pairing", () => {
     localStorage.setItem("pip.tableKey.7", "old-key");
     await useTablet.getState().init("another-place", 7, null);
     expect(useTablet.getState().phase).toBe("badKey");
-    expect(fetchMock).not.toHaveBeenCalled();
+    // Only the public restaurant info (for the welcome screen) is fetched, and never with a key
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/api/guest/another-place/restaurant"]);
+    expect(JSON.stringify(fetchMock.mock.calls)).not.toContain("old-key");
   });
 
   it("keeps keys per restaurant", async () => {

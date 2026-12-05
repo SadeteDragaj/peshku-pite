@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { useSlug } from "../lib/tenant";
 import { RequireStaff, StaffHeader, MANAGERS } from "../features/staff/StaffShell";
+import { ALLERGEN_CODES, DIET_CODES, STRINGS } from "../features/tablet/i18n";
 import type { Category, MenuItem, SizeOption } from "../features/tablet/types";
 import { DishPhoto } from "../features/tablet/ui";
 
@@ -91,6 +92,7 @@ function MenuManager() {
 function Row({ item, onPatch }: { item: MenuItem; onPatch: (body: Partial<MenuItem>) => void }) {
   const off = !item.available;
   const [editingPhoto, setEditingPhoto] = useState(false);
+  const [editingAllergens, setEditingAllergens] = useState(false);
 
   return (
     <div
@@ -112,6 +114,16 @@ function Row({ item, onPatch }: { item: MenuItem; onPatch: (body: Partial<MenuIt
             .filter(Boolean)
             .join(" · ")}
         </span>
+        <button
+          onClick={() => setEditingAllergens((v) => !v)}
+          aria-expanded={editingAllergens}
+          className="self-start text-sm font-semibold text-brand-muted underline underline-offset-2"
+        >
+          {item.allergens?.length
+            ? `Alergjenë: ${item.allergens.map((c) => STRINGS.sq.allergen[c] ?? c).join(", ")}`
+            : "Alergjenë: pa shënuar"}
+        </button>
+        {editingAllergens && <AllergenPicker item={item} onPatch={onPatch} />}
         {editingPhoto && (
           <input
             type="url"
@@ -159,6 +171,34 @@ function Row({ item, onPatch }: { item: MenuItem; onPatch: (body: Partial<MenuIt
           E shitur
         </button>
       </div>
+    </div>
+  );
+}
+
+/** Toggle chips over the fixed allergen / diet codes; saved at once. Nothing ticked = "not recorded". */
+function AllergenPicker({ item, onPatch }: { item: MenuItem; onPatch: (body: Partial<MenuItem>) => void }) {
+  const current = item.allergens ?? [];
+  const toggle = (code: string) =>
+    onPatch({ allergens: current.includes(code) ? current.filter((c) => c !== code) : [...current, code] });
+  const chip = (code: string) => {
+    const on = current.includes(code);
+    return (
+      <button
+        key={code}
+        onClick={() => toggle(code)}
+        aria-pressed={on}
+        className={`h-9 rounded-full border px-3 text-sm font-semibold ${on ? "border-brand-ink bg-brand-ink text-brand-paper" : "border-brand-line2 bg-brand-paper"}`}
+      >
+        {STRINGS.sq.allergen[code]}
+      </button>
+    );
+  };
+  return (
+    <div role="group" aria-label={`Alergjenët: ${item.name}`} className="flex flex-col gap-2 rounded-xl bg-brand-inset p-3">
+      <span className="text-xs font-bold uppercase tracking-wider text-brand-muted2">Përmban</span>
+      <div className="flex flex-wrap gap-1.5">{ALLERGEN_CODES.map(chip)}</div>
+      <span className="text-xs font-bold uppercase tracking-wider text-brand-muted2">Dietë</span>
+      <div className="flex flex-wrap gap-1.5">{DIET_CODES.map(chip)}</div>
     </div>
   );
 }

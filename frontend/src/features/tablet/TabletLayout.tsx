@@ -9,9 +9,13 @@ import { useSlug } from "../../lib/tenant";
 import { connectRealtime } from "../../lib/realtime";
 import { tableSocketUrl } from "../../lib/ws";
 import { useTablet } from "./store";
-import { FishMark, Icon, Toast, useT } from "./ui";
+import { themeVars } from "./theme";
+import { Icon, PoweredBy, RestaurantMark, Toast, outlineBtn, useT } from "./ui";
 
 const IDLE_MS = 2 * 60 * 1000;
+/** Only the restaurant's own tablets go back to the welcome screen; a guest's phone stays where it is. */
+const KIOSK_QUERY = "(min-width: 900px)";
+const isKiosk = () => typeof window.matchMedia !== "function" || window.matchMedia(KIOSK_QUERY).matches;
 
 export default function TabletLayout() {
   const { number } = useParams();
@@ -27,6 +31,8 @@ export default function TabletLayout() {
   const init = useTablet((s) => s.init);
   const conn = useTablet((s) => s.conn);
   const queuedCount = useTablet((s) => s.outbox.length);
+  const restaurant = useTablet((s) => s.restaurant);
+  const theme = themeVars(restaurant?.branding);
 
   const tableNumber = Number(number);
   const home = `/${slug}/t/${tableNumber}`;
@@ -87,7 +93,7 @@ export default function TabletLayout() {
     window.addEventListener("pointerdown", touch);
     const timer = window.setInterval(() => {
       const onAttract = location.pathname.replace(/\/$/, "") === home;
-      if (!onAttract && Date.now() - lastTouch.current > IDLE_MS) {
+      if (!onAttract && isKiosk() && Date.now() - lastTouch.current > IDLE_MS) {
         useTablet.getState().setPanel(null);
         navigate(home);
       }
@@ -98,26 +104,41 @@ export default function TabletLayout() {
     };
   }, [location.pathname, home, navigate]);
 
+  if (phase === "unavailable") {
+    return (
+      <Fullscreen style={theme}>
+        {restaurant && <RestaurantMark size={72} />}
+        <h1 className="font-display text-[32px] font-bold tracking-tight md:text-[40px]">{t.unavailableTitle}</h1>
+        <p className="max-w-md text-lg text-guest-muted">{t.unavailableBody}</p>
+        <button onClick={() => void init(slug, tableNumber, null)} className={`${outlineBtn} h-14 px-6 text-lg`}>
+          {t.retry}
+        </button>
+        <PoweredBy className="absolute bottom-6" />
+      </Fullscreen>
+    );
+  }
   if (phase === "badKey") {
     return (
-      <Fullscreen>
-        <FishMark size={72} />
-        <h1 className="font-display text-[34px] font-extrabold">{t.keyInvalid}</h1>
-        <p className="max-w-md text-lg text-brand-muted">{t.keyInvalidBody}</p>
+      <Fullscreen style={theme}>
+        <RestaurantMark size={72} />
+        <h1 className="font-display text-[32px] font-bold">{t.keyInvalid}</h1>
+        <p className="max-w-md text-lg text-guest-muted">{t.keyInvalidBody}</p>
       </Fullscreen>
     );
   }
   if (phase === "loading" || !table) {
     return (
-      <Fullscreen>
-        <FishMark size={72} />
-        <p className="text-lg text-brand-muted">{phase === "offline" ? t.offline : t.loadingMenu}</p>
+      <Fullscreen style={theme}>
+        {restaurant ? <RestaurantMark size={72} /> : <span className="h-[72px] w-[72px] animate-pulse rounded-[20px] bg-guest-chip" />}
+        <p role="status" className="text-lg text-guest-muted">
+          {phase === "offline" ? t.offline : t.loadingMenu}
+        </p>
       </Fullscreen>
     );
   }
 
   return (
-    <div className="kiosk h-dvh w-full overflow-hidden bg-brand-cream text-brand-ink">
+    <div className="kiosk h-dvh w-full overflow-hidden bg-guest-bg font-sans text-guest-ink" style={theme}>
       <Outlet />
       {panel === "service" && <ServiceSheet />}
       {panel === "about" && <AboutSheet />}
@@ -125,14 +146,14 @@ export default function TabletLayout() {
         <div
           role="status"
           data-testid="conn-banner"
-          className="fixed left-1/2 top-4 z-50 flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2 rounded-full bg-brand-ink px-5 py-2.5 text-[15px] font-semibold text-brand-paper"
+          className="fixed left-1/2 top-4 z-50 flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2 rounded-full bg-guest-ink px-5 py-2.5 text-[15px] font-semibold text-white"
         >
-          <span className="h-2.5 w-2.5 flex-none animate-pulse rounded-full bg-brand-amber" />
+          <span className="h-2.5 w-2.5 flex-none animate-pulse rounded-full bg-status-preparing" />
           {conn === "live" ? t.queuedTitle : t.reconnecting}
         </div>
       )}
       {phase === "offline" && (
-        <div className="fixed left-1/2 top-4 z-50 flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2 rounded-full bg-brand-ink px-5 py-2.5 text-[15px] font-semibold text-brand-paper">
+        <div className="fixed left-1/2 top-4 z-50 flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2 rounded-full bg-guest-ink px-5 py-2.5 text-[15px] font-semibold text-white">
           <Icon.Info size={18} /> {t.offline}
         </div>
       )}
@@ -141,9 +162,12 @@ export default function TabletLayout() {
   );
 }
 
-function Fullscreen({ children }: { children: React.ReactNode }) {
+function Fullscreen({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
   return (
-    <div className="kiosk flex h-dvh w-full flex-col items-center justify-center gap-4 bg-brand-cream p-6 text-center text-brand-ink md:p-10">
+    <div
+      style={style}
+      className="kiosk relative flex h-dvh w-full flex-col items-center justify-center gap-4 bg-guest-bg p-6 text-center text-guest-ink md:p-10"
+    >
       {children}
     </div>
   );

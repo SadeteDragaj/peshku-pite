@@ -28,7 +28,7 @@
 
   /* Placeholder for dishes without a photo yet */
   .photo-stripes {
-    background-image: repeating-linear-gradient(135deg, rgba(24, 58, 61, 0.06) 0 2px, transparent 2px 16px);
+    background-image: repeating-linear-gradient(135deg, rgba(120, 100, 70, 0.09) 0 14px, transparent 14px 28px);
   }
 
   .scroll-thin {

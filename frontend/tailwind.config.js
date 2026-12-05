@@ -17,6 +17,35 @@ export default {
           error: "#B42318",
           "error-tint": "#FDECEA",
         },
+        // Guest app (Tablio design). The accent is the restaurant's (CSS variables set by
+        // GuestTheme), lime by default; everything else is platform-fixed.
+        guest: {
+          bg: "#F5F5F2",
+          card: "#FFFFFF",
+          chip: "#EEEFEC",
+          line: "#E3E4E1",
+          ink: "#16181A",
+          muted: "#5E6368",
+          faint: "#8D9196",
+          accent: "var(--g-accent, #C8F135)",
+          "accent-ink": "var(--g-accent-ink, #16181A)",
+          "accent-tint": "var(--g-accent-tint, #F1FBD4)",
+          // allergen labels: "contains" (amber) and "free from / diet" (green)
+          warn: "#8A5300",
+          "warn-tint": "#FDF0CF",
+          ok: "#1F7A45",
+          "ok-tint": "#DDF3E4",
+          error: "#B42318",
+          "error-tint": "#FDECEA",
+        },
+        // Order status colours: platform-fixed, never themeable
+        status: {
+          new: "#2F6FDE",
+          preparing: "#E39B12",
+          ready: "#23955A",
+          bill: "#7A55D6",
+          alert: "#D93D3D",
+        },
         brand: {
           cream: "#F3EAD8",
           paper: "#FFFDF8",

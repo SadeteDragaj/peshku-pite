@@ -31,6 +31,8 @@ export interface MenuItem {
   station: "kitchen" | "bar" | string;
   sizes: SizeOption[];
   addons: AddonOption[];
+  /** Allergen / diet codes (backend app/schemas/menu.py ALLERGENS); empty = not recorded. */
+  allergens?: string[];
 }
 
 export interface Category {
@@ -106,4 +108,29 @@ export interface CartLine {
   /** Free-text note, sent as typed */
   note: string;
   qty: number;
+}
+
+export type Localized = Partial<Record<Lang, string>>;
+
+/** The restaurant's own look and texts (Restaurant.branding). Every key is optional. */
+export interface Branding {
+  logo_url?: string;
+  cover_url?: string;
+  accent?: string;
+  tagline?: string;
+  intro?: Localized;
+  about?: Localized;
+  hours?: Localized;
+  address?: string;
+  highlights?: Localized;
+  instagram?: string;
+}
+
+export interface GuestRestaurant {
+  name: string;
+  slug: string;
+  status: string;
+  default_language: string;
+  currency: string;
+  branding: Branding;
 }

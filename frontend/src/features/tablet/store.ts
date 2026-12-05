@@ -9,6 +9,7 @@ import { createOutbox, newIdempotencyKey, type Outbox, type OutboxEntry } from "
 import type {
   CartLine,
   Category,
+  GuestRestaurant,
   GuestTable,
   Lang,
   Order,
@@ -41,7 +42,8 @@ function writeStorage(key: string, value: string) {
 let uidCounter = 0;
 const nextUid = () => `l${Date.now().toString(36)}${(uidCounter++).toString(36)}`;
 
-export type Phase = "loading" | "ready" | "badKey" | "offline";
+/** unavailable: the restaurant is suspended or unknown – the guest app shows "currently unavailable". */
+export type Phase = "loading" | "ready" | "badKey" | "offline" | "unavailable";
 export type Panel = null | "service" | "about";
 export type SendResult = { queued: false; order: Order } | { queued: true };
 
@@ -55,10 +57,13 @@ interface TabletState {
   tableNumber: number | null;
   key: string | null;
   table: GuestTable | null;
+  restaurant: GuestRestaurant | null;
   phase: Phase;
   lang: Lang;
   menu: Category[] | null;
   cart: CartLine[];
+  /** Note for the whole order ("bring the drinks first"). */
+  orderNote: string;
   tab: Tab | null;
   requests: ServiceRequest[];
   ageOkSession: string | null;
@@ -89,6 +94,7 @@ interface TabletState {
   replaceLine: (uid: string, line: Omit<CartLine, "uid">) => void;
   setQty: (uid: string, qty: number) => void;
   removeLine: (uid: string) => void;
+  setOrderNote: (note: string) => void;
   /** Queue the cart as an order and try to send it now. Throws if the server refuses it. */
   sendOrder: () => Promise<SendResult>;
   /** Send queued orders now (back online / live again). */
@@ -97,9 +103,17 @@ interface TabletState {
   dismissRejected: () => void;
 
   createRequest: (kind: RequestKind, method?: PaymentMethod) => Promise<void>;
+  /** One tap: call the waiter, or cancel the call if one is open. Returns whether one is open now. */
+  toggleWaiter: () => Promise<boolean>;
   cancelRequest: (kind: RequestKind) => Promise<void>;
   sendFeedback: (rating: number, tags: string[], comment: string) => Promise<void>;
 }
+
+const isUnavailable = (e: unknown) =>
+  e instanceof ApiError && ((e.status === 403 && e.detail === "restaurant_unavailable") || e.status === 404);
+
+const defaultLang = (s: { restaurant: GuestRestaurant | null }): Lang =>
+  s.restaurant?.default_language === "en" ? "en" : "sq";
 
 export const useTablet = create<TabletState>((set, get) => {
   const headers = () => ({ "X-Table-Key": get().key ?? "" });
@@ -146,7 +160,8 @@ export const useTablet = create<TabletState>((set, get) => {
       if (get().phase === "offline") set({ phase: "ready" });
       return result;
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) set({ phase: "badKey" });
+      if (isUnavailable(e)) set({ phase: "unavailable" });
+      else if (e instanceof ApiError && e.status === 401) set({ phase: "badKey" });
       else if (!(e instanceof ApiError)) set({ phase: "offline" });
       return undefined;
     }
@@ -157,10 +172,12 @@ export const useTablet = create<TabletState>((set, get) => {
     tableNumber: null,
     key: null,
     table: null,
+    restaurant: null,
     phase: "loading",
     lang: "sq",
     menu: null,
     cart: [],
+    orderNote: "",
     tab: null,
     requests: [],
     ageOkSession: readStorage(AGE_STORAGE),
@@ -177,16 +194,22 @@ export const useTablet = create<TabletState>((set, get) => {
       const key = keyFromUrl ?? stored;
       if (key && key !== readStorage(keyStorage(slug, tableNumber))) writeStorage(keyStorage(slug, tableNumber), key);
       set({ slug, tableNumber, key, phase: key ? "loading" : "badKey" });
+      // Without a key the welcome screen still shows who the restaurant is
+      if (!key) void api.get<GuestRestaurant>(`${guest()}/restaurant`).then((restaurant) => set({ restaurant }), () => {});
       setUpOutbox(slug, tableNumber);
       if (!key) return;
 
       try {
-        const table = await api.get<GuestTable>(base(), headers());
-        set({ table, phase: "ready" });
+        const [restaurant, table] = await Promise.all([
+          api.get<GuestRestaurant>(`${guest()}/restaurant`),
+          api.get<GuestTable>(base(), headers()),
+        ]);
+        set({ restaurant, table, phase: "ready" });
       } catch (e) {
+        if (isUnavailable(e)) return set({ phase: "unavailable" });
         const badKey = e instanceof ApiError && e.status === 401;
         set({ phase: badKey ? "badKey" : "offline" });
-        // The offline screen promises a retry – keep trying until the server answers.
+        // The offline and unavailable screens promise a retry – keep trying until the server answers.
         if (!badKey) window.setTimeout(() => void get().init(slug, tableNumber, null), 3000);
         return;
       }
@@ -217,7 +240,7 @@ export const useTablet = create<TabletState>((set, get) => {
     },
     resetSession: async () => {
       const table = await guarded(() => api.get<GuestTable>(base(), headers()));
-      set({ cart: [], tab: null, requests: [], panel: null, lang: "sq", ...(table ? { table } : {}) });
+      set({ cart: [], orderNote: "", tab: null, requests: [], panel: null, lang: defaultLang(get()), ...(table ? { table } : {}) });
       await get().refreshTab();
     },
 
@@ -253,6 +276,7 @@ export const useTablet = create<TabletState>((set, get) => {
             : get().cart.map((l) => (l.uid === uid ? { ...l, qty: Math.min(qty, 50) } : l)),
       }),
     removeLine: (uid) => set({ cart: get().cart.filter((l) => l.uid !== uid) }),
+    setOrderNote: (orderNote) => set({ orderNote: orderNote.slice(0, 300) }),
 
     sendOrder: async () => {
       const cart = get().cart;
@@ -269,13 +293,14 @@ export const useTablet = create<TabletState>((set, get) => {
           .join(", "),
       }));
       const box = outbox ?? setUpOutbox(get().slug, get().tableNumber ?? 0);
-      const result = await box.submit({ items }, cart, newIdempotencyKey(`t${get().tableNumber}`));
+      const notes = get().orderNote.trim();
+      const result = await box.submit({ items, notes }, cart, newIdempotencyKey(`t${get().tableNumber}`));
       if (result.status === "rejected") {
         // Refused at once (sold out, ordering paused…): the guest is still here, the cart stays
         if (result.error.status === 400) await get().loadMenu();
         throw result.error;
       }
-      set({ cart: [] });
+      set({ cart: [], orderNote: "" });
       if (result.status === "sent") return { queued: false, order: result.value };
       return { queued: true };
     },
@@ -292,6 +317,12 @@ export const useTablet = create<TabletState>((set, get) => {
     createRequest: async (kind, method = "") => {
       await api.post(`${base()}/requests`, { kind, payment_method: method }, headers());
       await get().refreshRequests();
+    },
+    toggleWaiter: async () => {
+      const open = get().requests.some((r) => r.kind === "waiter");
+      if (open) await get().cancelRequest("waiter");
+      else await get().createRequest("waiter");
+      return !open;
     },
     cancelRequest: async (kind) => {
       const req = get().requests.find((r) => r.kind === kind);

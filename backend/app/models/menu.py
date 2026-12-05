@@ -66,6 +66,9 @@ class MenuItem(TenantScoped, Base):
     sizes: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     # [{"id": "tartar", "name": "Salcë tartar", "name_en": "Tartar sauce", "price": 0.49}, ...]
     addons: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    # Allergen and diet codes from app.schemas.menu.ALLERGENS, e.g. ["gluten", "dairy", "spicy"].
+    # Empty = not recorded (the guest app then says nothing, never "allergen-free").
+    allergens: Mapped[list] = mapped_column(JSON, default=list, server_default="[]", nullable=False)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

@@ -1,9 +1,10 @@
 /* Shared building blocks for the guest tablet UI. */
 
-import type { ReactNode, SVGProps } from "react";
+import { useState, type ReactNode, type SVGProps } from "react";
 import { Link } from "react-router-dom";
 import { STRINGS } from "./i18n";
 import { useTablet } from "./store";
+import { initials } from "./theme";
 import type { MenuItem } from "./types";
 
 export function useT() {
@@ -34,6 +35,11 @@ function Svg({ size = 22, children, ...rest }: IconProps & { children: ReactNode
 }
 
 export const Icon = {
+  Concierge: (p: IconProps) => (
+    <Svg {...p}>
+      <path d="M4 17a8 8 0 0 1 16 0M2.5 20h19M12 6V4M10.5 4h3" />
+    </Svg>
+  ),
   Plus: (p: IconProps) => (
     <Svg strokeWidth={2.5} {...p}>
       <path d="M12 5v14M5 12h14" />
@@ -180,18 +186,10 @@ export function FishMark({ size = 34 }: { size?: number }) {
 
 /* ------------------------------------------------------------------ photos */
 
-const TINTS = ["#BCD8D3", "#F6D9C8", "#DCE6C6", "#B3CAD9", "#F3CFDC", "#C7DDD5", "#E9DFC8"];
-
-function tintFor(id: string) {
-  let h = 0;
-  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return TINTS[h % TINTS.length];
-}
-
 /** The dish photo, or a soft striped placeholder until the owner uploads one. */
 export function DishPhoto({ item, className = "", dim = false }: { item: MenuItem; className?: string; dim?: boolean }) {
   return (
-    <div className={`relative overflow-hidden bg-brand-cream ${className}`}>
+    <div className={`relative overflow-hidden bg-[#ECE7DF] ${className}`}>
       {item.image_url ? (
         <img
           src={item.image_url}
@@ -201,102 +199,207 @@ export function DishPhoto({ item, className = "", dim = false }: { item: MenuIte
           draggable={false}
         />
       ) : (
-        <div className={`photo-stripes absolute inset-0 ${dim ? "opacity-40" : ""}`} style={{ backgroundColor: tintFor(item.id) }} />
+        <div className={`photo-stripes absolute inset-0 ${dim ? "opacity-50" : ""}`} />
       )}
     </div>
   );
 }
 
-/* ------------------------------------------------------------------ chrome */
+/* ------------------------------------------------------------------ restaurant */
 
-const chip =
-  "flex h-11 flex-none items-center gap-2 rounded-[14px] bg-brand-chip px-3 text-[15px] font-semibold text-brand-ink active:scale-[0.98] md:h-[52px] md:px-4";
+export function useRestaurant() {
+  return useTablet((s) => s.restaurant);
+}
 
-export function TopBar({ left }: { left: ReactNode }) {
-  const t = useT();
-  const lang = useTablet((s) => s.lang);
-  const setLang = useTablet((s) => s.setLang);
-  const setPanel = useTablet((s) => s.setPanel);
-  const requests = useTablet((s) => s.requests);
-  const has = (k: string) => requests.some((r) => r.kind === k);
-
+/** The restaurant's logo in a rounded tile, or its initials until it has one. */
+export function RestaurantMark({ size = 56, className = "" }: { size?: number; className?: string }) {
+  const restaurant = useRestaurant();
+  const logo = restaurant?.branding.logo_url;
+  const radius = Math.round(size * 0.28);
+  if (logo) {
+    return (
+      <img
+        src={logo}
+        alt={restaurant?.name ?? ""}
+        width={size}
+        height={size}
+        style={{ width: size, height: size, borderRadius: radius }}
+        className={`flex-none bg-guest-card object-contain ${className}`}
+        draggable={false}
+      />
+    );
+  }
   return (
-    <header className="flex h-[60px] flex-none items-center gap-2 border-b border-brand-line bg-[#FBF6EC] pl-2 pr-2 md:h-[76px] md:gap-4 md:pl-4 md:pr-5">
-      <div className="flex min-w-0 flex-1 items-center gap-2 md:gap-4">{left}</div>
-      {/* Phones: one service button (all three open the same sheet) */}
-      <button className={`${chip} md:hidden`} onClick={() => setPanel("service")} aria-label={`${t.water} / ${t.waiter} / ${t.bill}`}>
-        <Icon.Bell size={20} className="text-brand-orange-deep" />
-        {requests.length > 0 && <Dot />}
-      </button>
-      <button className={`${chip} hidden md:flex`} onClick={() => setPanel("service")} aria-label={t.water}>
-        <Icon.Water size={20} className="text-brand-tile" />
-        <span className="hidden lg:inline">{t.water}</span>
-        {has("water") && <Dot />}
-      </button>
-      <button className={`${chip} hidden md:flex`} onClick={() => setPanel("service")} aria-label={t.waiter}>
-        <Icon.Bell size={20} className="text-brand-orange-deep" />
-        <span className="hidden lg:inline">{t.waiter}</span>
-        {has("waiter") && <Dot />}
-      </button>
-      <button className={`${chip} hidden md:flex`} onClick={() => setPanel("service")} aria-label={t.bill}>
-        <Icon.Receipt size={20} className="text-brand-orange-deep" />
-        <span className="hidden lg:inline">{t.bill}</span>
-        {has("bill") && <Dot />}
-      </button>
-      {/* Phones: a single toggle showing the other language */}
-      <button
-        onClick={() => setLang(lang === "sq" ? "en" : "sq")}
-        aria-label="Gjuha / Language"
-        className={`${chip} w-11 justify-center px-0 font-bold md:hidden`}
-      >
-        {lang === "sq" ? "EN" : "SQ"}
-      </button>
-      <div className="hidden flex-none gap-1 rounded-[14px] bg-brand-chip p-1 md:flex" role="group" aria-label="Gjuha / Language">
-        {(["sq", "en"] as const).map((l) => (
-          <button
-            key={l}
-            onClick={() => setLang(l)}
-            aria-pressed={lang === l}
-            className={`h-11 w-[52px] rounded-[10px] text-[15px] font-bold ${
-              lang === l ? "bg-brand-ink text-brand-paper" : "text-brand-muted"
-            }`}
-          >
-            {l.toUpperCase()}
-          </button>
-        ))}
-      </div>
-    </header>
+    <span
+      aria-hidden="true"
+      style={{ width: size, height: size, borderRadius: radius, fontSize: Math.round(size * 0.36) }}
+      className={`flex flex-none items-center justify-center bg-guest-ink font-display font-extrabold tracking-tight text-white ${className}`}
+    >
+      {initials(restaurant?.name ?? "")}
+    </span>
   );
 }
 
-function Dot() {
-  return <span className="h-2.5 w-2.5 rounded-full bg-brand-teal" aria-hidden="true" />;
+export function PoweredBy({ className = "" }: { className?: string }) {
+  const t = useT();
+  return (
+    <span className={`text-sm text-guest-muted ${className}`}>
+      {t.poweredBy} <strong className="font-bold text-guest-ink">tablio</strong>
+    </span>
+  );
 }
 
-export function Brand({ to }: { to: string }) {
+/* ------------------------------------------------------------------ allergens */
+
+const FREE_FROM = new Set(["gluten_free", "lactose_free", "vegetarian", "vegan"]);
+
+/** Allergen and diet labels: "contains" in amber, "free from" / diet in green. Nothing when not recorded. */
+export function AllergenTags({ codes, large = false }: { codes?: string[]; large?: boolean }) {
+  const t = useT();
+  if (!codes?.length) return null;
   return (
-    <Link to={to} className="flex flex-none items-center gap-2.5" aria-label="Peshku i Pitë">
-      <FishMark />
-      <span className="hidden font-display text-2xl font-extrabold tracking-tight sm:inline">Peshku i Pitë</span>
-    </Link>
+    <ul className="flex flex-wrap gap-1.5" aria-label={t.allergens}>
+      {codes.map((code) => (
+        <li
+          key={code}
+          className={`rounded-full font-semibold ${large ? "px-3.5 py-1.5 text-[15px]" : "px-2.5 py-1 text-[13px]"} ${
+            FREE_FROM.has(code) ? "bg-guest-ok-tint text-guest-ok" : "bg-guest-warn-tint text-guest-warn"
+          }`}
+        >
+          {t.allergen[code] ?? code}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/* ------------------------------------------------------------------ chrome */
+
+export const outlineBtn =
+  "flex items-center justify-center gap-2.5 rounded-2xl border border-guest-line bg-guest-card font-bold text-guest-ink active:scale-[0.99] disabled:opacity-50";
+
+export function LangToggle({ className = "" }: { className?: string }) {
+  const lang = useTablet((s) => s.lang);
+  const setLang = useTablet((s) => s.setLang);
+  return (
+    <div className={`flex flex-none gap-1 rounded-2xl bg-guest-chip p-1 ${className}`} role="group" aria-label="Gjuha / Language">
+      {(["sq", "en"] as const).map((l) => (
+        <button
+          key={l}
+          onClick={() => setLang(l)}
+          aria-pressed={lang === l}
+          className={`h-10 w-11 rounded-xl text-[15px] font-bold md:h-12 md:w-[52px] md:text-[17px] ${
+            lang === l ? "bg-guest-ink text-white" : "text-guest-ink"
+          }`}
+        >
+          {l.toUpperCase()}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** One tap: the waiter is called (tap again to cancel). Shows a short confirmation. */
+export function CallWaiterButton({ className = "", compact = false }: { className?: string; compact?: boolean }) {
+  const t = useT();
+  const called = useTablet((s) => s.requests.some((r) => r.kind === "waiter"));
+  const toggleWaiter = useTablet((s) => s.toggleWaiter);
+  const showToast = useTablet((s) => s.showToast);
+  const [busy, setBusy] = useState(false);
+  const tap = async () => {
+    setBusy(true);
+    try {
+      if (await toggleWaiter()) showToast(t.waiterNotified);
+    } catch {
+      showToast(t.errorGeneric);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button
+      onClick={tap}
+      disabled={busy}
+      aria-pressed={called}
+      aria-label={t.waiter}
+      className={`${outlineBtn} ${called ? "!border-guest-ink !bg-guest-accent-tint" : ""} ${className}`}
+    >
+      {called ? <Icon.Check size={22} /> : <Icon.Concierge size={24} />}
+      {!compact && <span>{called ? t.waiterCalled : t.waiter}</span>}
+    </button>
+  );
+}
+
+export function BillButton({ className = "", compact = false }: { className?: string; compact?: boolean }) {
+  const t = useT();
+  const requested = useTablet((s) => s.requests.some((r) => r.kind === "bill"));
+  const setPanel = useTablet((s) => s.setPanel);
+  return (
+    <button
+      onClick={() => setPanel("service")}
+      aria-label={t.bill}
+      className={`${outlineBtn} ${requested ? "!border-guest-ink !bg-guest-accent-tint" : ""} ${className}`}
+    >
+      <Icon.Receipt size={22} />
+      {!compact && <span>{requested ? t.billRequestedTag : t.bill}</span>}
+    </button>
+  );
+}
+
+/** Restaurant + table on the left, waiter / bill / language on the right. */
+export function GuestHeader({ left, right }: { left?: ReactNode; right?: ReactNode }) {
+  const t = useT();
+  const restaurant = useRestaurant();
+  const n = useTablet((s) => s.tableNumber);
+  return (
+    <header className="flex h-[64px] flex-none items-center gap-2 border-b border-guest-line bg-guest-card px-3 md:h-[85px] md:gap-3 md:px-6">
+      <div className="flex min-w-0 flex-1 items-center gap-3 md:gap-4">
+        {left ?? (
+          <>
+            <RestaurantMark size={40} className="md:hidden" />
+            <RestaurantMark size={48} className="hidden md:flex" />
+            <div className="flex min-w-0 flex-col">
+              <span className="truncate font-display text-lg font-bold leading-tight md:text-[21px]">{restaurant?.name}</span>
+              <span className="text-sm text-guest-muted md:text-base">
+                {t.table} <strong className="text-guest-ink">{n}</strong>
+              </span>
+            </div>
+          </>
+        )}
+      </div>
+      {right ?? (
+        <>
+          <CallWaiterButton compact className="h-11 w-11 md:hidden" />
+          <BillButton compact className="h-11 w-11 md:hidden" />
+          <CallWaiterButton className="hidden h-[58px] px-5 text-[17px] md:flex" />
+          <BillButton className="hidden h-[58px] px-5 text-[17px] md:flex" />
+          <LangToggle />
+        </>
+      )}
+    </header>
   );
 }
 
 export function TableChip() {
   const t = useT();
   const n = useTablet((s) => s.tableNumber);
+  const restaurant = useRestaurant();
   return (
-    <span className="flex-none whitespace-nowrap rounded-full bg-brand-chip px-3 py-1.5 text-sm font-semibold text-brand-ink2 md:px-3.5 md:py-2 md:text-[15px]">
-      {t.table} {n}
+    <span className="hidden flex-none whitespace-nowrap text-base text-guest-muted sm:inline">
+      {restaurant?.name && `${restaurant.name} · `}
+      {t.table} <strong className="text-guest-ink">{n}</strong>
     </span>
   );
 }
 
 export function BackButton({ to, label }: { to: string; label: string }) {
   return (
-    <Link to={to} aria-label={label} className={`${chip} w-11 justify-center px-0 text-base md:w-auto md:justify-start md:pl-3 md:pr-[18px]`}>
-      <Icon.Back />
-      <span className="hidden md:inline">{label}</span>
+    <Link
+      to={to}
+      aria-label={label}
+      className="flex h-12 w-12 flex-none items-center justify-center rounded-2xl border border-guest-line bg-guest-card md:h-14 md:w-14"
+    >
+      <Icon.Back size={26} />
     </Link>
   );
 }
@@ -313,13 +416,13 @@ export function Modal({
   className?: string;
 }) {
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-4">
-      <div className="absolute inset-0 animate-pip-fade bg-[rgba(24,58,61,.45)]" onClick={onClose} aria-hidden="true" />
+    <div className="fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-6">
+      <div className="absolute inset-0 animate-pip-fade bg-[rgba(22,24,26,.55)]" onClick={onClose} aria-hidden="true" />
       <div
         role="dialog"
         aria-modal="true"
         aria-label={label}
-        className={`relative max-h-[100dvh] w-full animate-pip-in overflow-y-auto rounded-t-[28px] border border-brand-line2 bg-brand-paper shadow-[0_40px_80px_rgba(24,58,61,.22)] sm:max-h-[calc(100dvh-32px)] sm:w-auto sm:max-w-full sm:rounded-[28px] ${className}`}
+        className={`relative max-h-[100dvh] w-full animate-pip-in overflow-y-auto rounded-t-[28px] bg-guest-card shadow-[0_40px_80px_rgba(0,0,0,.25)] sm:max-h-[calc(100dvh-48px)] sm:w-auto sm:max-w-full sm:rounded-[32px] ${className}`}
       >
         {children}
       </div>
@@ -327,15 +430,15 @@ export function Modal({
   );
 }
 
-export function CloseButton({ onClick }: { onClick: () => void }) {
+export function CloseButton({ onClick, className = "" }: { onClick: () => void; className?: string }) {
   const t = useT();
   return (
     <button
       onClick={onClick}
       aria-label={t.close}
-      className="flex h-[52px] w-[52px] flex-none items-center justify-center rounded-full bg-brand-chip"
+      className={`flex h-12 w-12 flex-none items-center justify-center rounded-full bg-guest-card shadow-sm ring-1 ring-guest-line md:h-14 md:w-14 ${className}`}
     >
-      <Icon.Close />
+      <Icon.Close size={26} />
     </button>
   );
 }
@@ -352,17 +455,19 @@ export function Stepper({
   size?: "sm" | "md";
 }) {
   const t = useT();
-  const btn =
-    size === "sm"
-      ? "h-11 w-11 rounded-xl bg-brand-line"
-      : "h-14 w-14 rounded-[14px] bg-brand-line";
+  const btn = size === "sm" ? "h-10 w-10 rounded-xl" : "h-12 w-12 rounded-xl";
   return (
-    <div className={`flex items-center gap-1 ${size === "md" ? "rounded-[18px] border border-brand-line2 bg-brand-inset p-1.5" : ""}`}>
-      <button className={`${btn} flex items-center justify-center`} aria-label={t.less} onClick={() => onChange(value - 1)} disabled={value <= min}>
+    <div className="flex flex-none items-center gap-1 rounded-2xl bg-guest-chip p-1">
+      <button
+        className={`${btn} flex items-center justify-center bg-guest-card disabled:opacity-40`}
+        aria-label={t.less}
+        onClick={() => onChange(value - 1)}
+        disabled={value <= min}
+      >
         <Icon.Minus size={size === "sm" ? 18 : 22} />
       </button>
-      <span className={`text-center font-display font-extrabold ${size === "sm" ? "w-9 text-[17px]" : "w-11 text-[26px]"}`}>{value}</span>
-      <button className={`${btn} flex items-center justify-center`} aria-label={t.more} onClick={() => onChange(value + 1)}>
+      <span className={`text-center font-display font-bold ${size === "sm" ? "w-8 text-lg" : "w-10 text-2xl"}`}>{value}</span>
+      <button className={`${btn} flex items-center justify-center bg-guest-card`} aria-label={t.more} onClick={() => onChange(value + 1)}>
         <Icon.Plus size={size === "sm" ? 18 : 22} />
       </button>
     </div>
@@ -375,20 +480,23 @@ export function Toast() {
   return (
     <div
       role="status"
-      className="fixed bottom-24 left-1/2 z-50 flex w-max max-w-[calc(100vw-32px)] -translate-x-1/2 animate-pip-in items-center gap-3 rounded-2xl bg-brand-ink px-5 py-3.5 text-base font-semibold text-brand-paper shadow-xl md:bottom-8 md:px-6 md:py-4 md:text-[17px]"
+      className="fixed bottom-24 left-1/2 z-50 flex w-max max-w-[calc(100vw-32px)] -translate-x-1/2 animate-pip-in items-center gap-3 rounded-2xl bg-guest-ink px-5 py-3.5 text-base font-semibold text-white shadow-xl md:bottom-8 md:px-6 md:py-4 md:text-[17px]"
     >
-      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-teal">
-        <Icon.Check size={16} className="text-brand-paper" />
+      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-guest-accent text-guest-accent-ink">
+        <Icon.Check size={16} />
       </span>
       {toast}
     </div>
   );
 }
 
+/** Filled with the restaurant's accent (lime by default) – the one main action per screen. */
 export const primaryBtn =
-  "flex items-center justify-center gap-2.5 rounded-[18px] bg-brand-orange font-extrabold text-brand-ink active:scale-[0.99] disabled:opacity-50";
-export const secondaryBtn =
-  "flex items-center justify-center gap-2 rounded-[18px] bg-brand-line font-bold text-brand-ink active:scale-[0.99]";
+  "flex items-center justify-center gap-2.5 rounded-2xl bg-guest-accent font-bold text-guest-accent-ink active:scale-[0.99] disabled:opacity-50";
+/** Charcoal – secondary main action ("View order", "Order something else"). */
+export const darkBtn =
+  "flex items-center justify-center gap-2.5 rounded-2xl bg-guest-ink font-bold text-white active:scale-[0.99] disabled:opacity-50";
+export const secondaryBtn = outlineBtn;
 
 /** Absolute paths inside the tablet app: usePath()("menu") → "/peshku-i-pite/t/7/menu". */
 export function usePath() {

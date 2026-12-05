@@ -194,6 +194,41 @@ event, each with `request_id` (also the `X-Request-ID` response header), `restau
 Limits: the publisher is per process. With several server processes each still delivers its own
 commits at once and the others' within the 2 s poll; nothing is lost.
 
+## Guest app (tablet landscape, phone portrait)
+
+One app at `/{slug}/t/{table}` for the restaurant's own tablets and for guests' phones via the
+QR code. Screens: welcome (logo, name, intro, table number) → menu (category pills, cards with
+photo, price and allergen tags, sold-out updated live) → dish (sizes = required choice, add-ons =
+optional, quantity, kitchen notes such as "pa qepë") → review (note for the whole order) → order
+tracker (Pranuar → Në përgatitje → Gati, live) → bill (receipt, split preview, rating).
+"Thirr kamarierin" (one tap, tap again to cancel) and "Kërko llogarinë" are on every screen;
+SQ/EN switch; "Powered by tablio" footer.
+
+States: loading skeleton, empty menu / category, offline banner with orders queued on the device
+(sent automatically, or "Dërgo tani"), refused order with the reason and "Provo sërish", and
+"Momentalisht jo në dispozicion" when the restaurant is suspended (every guest endpoint answers
+`403 restaurant_unavailable`). Only screens at least 900 px wide go back to the welcome screen
+after 2 idle minutes – a guest's phone stays where it is.
+
+**Restaurant texts and colour** come from `Restaurant.branding` (served by
+`GET /api/guest/{slug}/restaurant`, without settings). All keys are optional:
+
+| Key | Example | Used on |
+|---|---|---|
+| `logo_url`, `cover_url` | `/brand/logo-disc.png` | welcome, header, bill, about (initials tile when no logo) |
+| `accent` | `#E9963F` | main buttons, selected options, tracker; text on it is black or white, whichever contrasts more; default lime `#C8F135` |
+| `tagline`, `instagram`, `address` | `"peshkuipite"` | about, rating |
+| `intro`, `about`, `hours`, `highlights` | `{"sq": "…", "en": "…"}` | welcome, about |
+
+Status colours (blue new, amber preparing, green ready, violet bill, red waiter/late) are fixed
+and not themeable. Fonts and per-tenant uploads come with tenant theming.
+
+**Allergens.** `menu_items.allergens` holds codes from a fixed list (API `422` for anything else):
+the EU 14 – `gluten crustaceans eggs fish peanuts soy dairy nuts celery mustard sesame sulphites
+lupin molluscs` – and diet tags `gluten_free lactose_free vegetarian vegan spicy`. An empty list
+means *not recorded*, and the guest app then shows nothing – never "allergen-free". Owners set
+them in the menu manager ("Alergjenë" under each dish).
+
 ## Peshku i Pitë (tenant #1)
 
 | Who | URL | Login |
@@ -227,6 +262,8 @@ downgrade is lossless while Peshku i Pitë is the only restaurant, and refuses o
 `is_superadmin`; its downgrade turns owner/manager back into `admin`.
 `0008` adds the event log, `restaurants.event_seq` and `orders.client_request_id`; it changes no
 existing row.
+`0009` adds `menu_items.allergens` (empty) and copies Peshku i Pitë's guest texts (intro, about,
+hours, address, highlights) into its `branding`, adding only keys that are missing.
 
 ## Pre-commit hooks
 ```bash
