@@ -1,12 +1,13 @@
 """Menu category & item CRUD endpoints with pagination."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.ws import manager as ws_manager
-from app.core.deps import RoleChecker, get_current_user, get_db
-from app.core.security import Role
+from app.core.deps import get_db, require
+from app.core.permissions import Perm
 from app.models.menu import MenuCategory, MenuItem
 from app.schemas.menu import (
     MenuCategoryCreate,
@@ -21,9 +22,9 @@ from app.schemas.menu import (
 
 router = APIRouter()
 
-_admin_only = [Depends(RoleChecker([Role.ADMIN]))]
+_edit = [Depends(require(Perm.EDIT_MENU))]
 # Staff of the restaurant; guests read the menu via /api/guest/{slug}/menu
-_member = [Depends(get_current_user)]
+_member = [Depends(require(Perm.ORDERS_VIEW))]
 
 
 # ===================================================================
@@ -56,7 +57,7 @@ async def list_categories(db: AsyncSession = Depends(get_db)):
     "/categories",
     response_model=MenuCategoryRead,
     status_code=status.HTTP_201_CREATED,
-    dependencies=_admin_only,
+    dependencies=_edit,
     summary="Create a menu category",
 )
 async def create_category(body: MenuCategoryCreate, db: AsyncSession = Depends(get_db)):
@@ -87,7 +88,7 @@ async def get_category(category_id: str, db: AsyncSession = Depends(get_db)):
 @router.patch(
     "/categories/{category_id}",
     response_model=MenuCategoryRead,
-    dependencies=_admin_only,
+    dependencies=_edit,
     summary="Update a menu category",
 )
 async def update_category(
@@ -107,7 +108,7 @@ async def update_category(
 @router.delete(
     "/categories/{category_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=_admin_only,
+    dependencies=_edit,
     summary="Delete a category (cascades to items)",
 )
 async def delete_category(category_id: str, db: AsyncSession = Depends(get_db)):
@@ -159,7 +160,7 @@ async def list_items(
     "/items",
     response_model=MenuItemRead,
     status_code=status.HTTP_201_CREATED,
-    dependencies=_admin_only,
+    dependencies=_edit,
     summary="Create a menu item",
 )
 async def create_item(body: MenuItemCreate, db: AsyncSession = Depends(get_db)):
@@ -190,7 +191,7 @@ async def get_item(item_id: str, db: AsyncSession = Depends(get_db)):
 @router.patch(
     "/items/{item_id}",
     response_model=MenuItemRead,
-    dependencies=_admin_only,
+    dependencies=_edit,
     summary="Update a menu item",
 )
 async def update_item(
@@ -216,7 +217,7 @@ async def update_item(
 @router.delete(
     "/items/{item_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=_admin_only,
+    dependencies=_edit,
     summary="Delete a menu item",
 )
 async def delete_item(item_id: str, db: AsyncSession = Depends(get_db)):
@@ -225,3 +226,24 @@ async def delete_item(item_id: str, db: AsyncSession = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Menu item not found")
     await db.delete(item)
     await db.commit()
+
+
+class Availability(BaseModel):
+    available: bool
+
+
+@router.put(
+    "/items/{item_id}/availability",
+    response_model=MenuItemRead,
+    dependencies=[Depends(require(Perm.TOGGLE_SOLD_OUT))],
+    summary="Mark an item sold out / available again (kitchen and managers)",
+)
+async def set_availability(item_id: str, body: Availability, db: AsyncSession = Depends(get_db)):
+    item = await db.get(MenuItem, item_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Menu item not found")
+    item.available = body.available
+    await db.commit()
+    await db.refresh(item)
+    await ws_manager.broadcast({"event": "menu_changed", "item_id": item.id})
+    return item

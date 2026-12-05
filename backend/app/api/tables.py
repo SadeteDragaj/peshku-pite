@@ -5,14 +5,15 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import RoleChecker, get_db
+from app.core.deps import get_db, require
+from app.core.permissions import Perm
 from app.core.tenant import require_tenant
 from app.models.table import Table, new_device_key
 
 router = APIRouter()
 
-_admin_only = [Depends(RoleChecker(["admin"]))]
-_staff = [Depends(RoleChecker(["admin", "waiter", "kitchen"]))]
+_admin_only = [Depends(require(Perm.MANAGE_TABLES))]
+_staff = [Depends(require(Perm.ORDERS_VIEW))]
 
 
 class TableRead(BaseModel):
@@ -21,6 +22,7 @@ class TableRead(BaseModel):
     seats: int
     occupied: bool
     assigned_waiter_id: str | None = None
+    ordering_paused: bool = False
 
     model_config = {"from_attributes": True}
 

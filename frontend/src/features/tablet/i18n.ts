@@ -162,6 +162,7 @@ const sq = {
   keyInvalid: "Ky tablet nuk është lidhur me tavolinën.",
   keyInvalidBody: "Thirrni stafin për ta lidhur sërish.",
   errorGeneric: "Diçka shkoi keq. Provoni sërish.",
+  orderingPaused: "Porositë nga tableti janë ndalur për momentin. Thirrni kamarierin – shporta juaj ruhet.",
 };
 
 type Strings = typeof sq;
@@ -306,6 +307,7 @@ const en: Strings = {
   keyInvalid: "This tablet isn't linked to a table.",
   keyInvalidBody: "Please call a member of staff to link it again.",
   errorGeneric: "Something went wrong. Please try again.",
+  orderingPaused: "Tablet ordering is paused right now. Please call a waiter – your basket is kept.",
 };
 
 export const STRINGS: Record<Lang, Strings> = { sq, en };

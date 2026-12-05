@@ -20,8 +20,8 @@ class TokenResponse(BaseModel):
     access_token: str
     refresh_token: str
     token_type: str = "bearer"
-    role: str = ""
-    restaurant_slug: str = ""
+    role: str = ""  # owner | manager | waiter | kitchen | superadmin
+    restaurant_slug: str = ""  # empty for a platform (super-admin) sign-in
 
 
 class RestaurantBrief(BaseModel):
@@ -37,3 +37,7 @@ class MeResponse(BaseModel):
     role: str
     restaurant: RestaurantBrief
     created_at: datetime
+    # What the UI may offer; the API enforces it regardless (app.core.permissions)
+    permissions: list[str] = []
+    branch_ids: list[str] = []  # empty = every branch
+    is_device: bool = False  # a paired kitchen display, not a person

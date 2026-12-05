@@ -1,22 +1,23 @@
-"""Waiter-dashboard endpoints: table overview, transfer, split-bill, close order."""
+"""Waiter-dashboard endpoints: table overview, transfer, split-bill, close order, own report."""
 
-from datetime import datetime, timezone
+from collections import defaultdict
+from datetime import date, datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.ws import manager as ws_manager
-from app.core.deps import RoleChecker, get_current_user, get_db
+from app.core.deps import Principal, get_db, require
+from app.core.permissions import Perm, check, transition_perm
 from app.core.security import Role
+from app.core.tenant import require_tenant
 from app.models.order import Order, OrderItem, OrderStatus
 from app.models.service import RequestStatus, ServiceRequest
 from app.models.table import Table, new_session_id
-from app.models.user import User
 from app.schemas.guest import ServiceRequestRead
 from app.schemas.order import OrderRead
-from app.services import staff as staff_svc
-from app.services.staff import staff_name
 from app.schemas.waiter import (
     CloseOrderRequest,
     CloseOrderResponse,
@@ -25,15 +26,20 @@ from app.schemas.waiter import (
     TableOverview,
     TransferTableRequest,
     WaiterBrief,
+    WaiterDaySummary,
 )
+from app.services import staff as staff_svc
+from app.services.staff import staff_name
 
 router = APIRouter()
 
-_waiter_staff = [Depends(RoleChecker([Role.WAITER, Role.ADMIN]))]
+_floor = [Depends(require(Perm.FLOOR))]
+# Who can have tables assigned to them
+TABLE_ROLES = (Role.WAITER, Role.MANAGER, Role.OWNER)
 
 
 async def _waiter_names(db: AsyncSession) -> dict[str, str]:
-    return {u.id: staff_name(u) for u, _ in await staff_svc.members(db, roles=(Role.WAITER, Role.ADMIN))}
+    return {u.id: staff_name(u) for u, _ in await staff_svc.members(db, roles=TABLE_ROLES)}
 
 
 # ===================================================================
@@ -42,7 +48,7 @@ async def _waiter_names(db: AsyncSession) -> dict[str, str]:
 @router.get(
     "/staff",
     response_model=list[WaiterBrief],
-    dependencies=_waiter_staff,
+    dependencies=_floor,
     summary="Active waiters (for transferring a table)",
 )
 async def waiter_staff(db: AsyncSession = Depends(get_db)):
@@ -56,17 +62,16 @@ async def waiter_staff(db: AsyncSession = Depends(get_db)):
 @router.get(
     "/tables",
     response_model=list[TableOverview],
-    dependencies=_waiter_staff,
     summary="Table overview with occupancy & order status",
 )
 async def table_overview(
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    actor: Principal = Depends(require(Perm.FLOOR)),
     mine_only: bool = False,
 ):
     query = select(Table)
     if mine_only:
-        query = query.where(Table.assigned_waiter_id == current_user.id)
+        query = query.where(Table.assigned_waiter_id == actor.id)
     query = query.order_by(Table.number)
 
     tables = (await db.execute(query)).scalars().all()
@@ -112,8 +117,8 @@ async def table_overview(
 @router.post(
     "/tables/{table_id}/transfer",
     response_model=TableOverview,
-    dependencies=_waiter_staff,
-    summary="Transfer a table to another waiter",
+    dependencies=[Depends(require(Perm.REASSIGN_TABLES))],
+    summary="Transfer a table to another waiter (managers)",
 )
 async def transfer_table(
     table_id: str,
@@ -124,9 +129,9 @@ async def transfer_table(
     if not table:
         raise HTTPException(status_code=404, detail="Table not found")
 
-    # Validate target waiter exists and is a waiter/admin
+    # Validate target is an active member who can serve tables
     found = await staff_svc.member(db, body.target_waiter_id)
-    if not found or not found[0].active or not found[1].active or found[1].role not in (Role.WAITER, Role.ADMIN):
+    if not found or not found[0].active or not found[1].active or found[1].role not in TABLE_ROLES:
         raise HTTPException(status_code=400, detail="Target user is not a waiter")
     target = found[0]
 
@@ -138,6 +143,7 @@ async def transfer_table(
         {
             "event": "table_transferred",
             "table_id": table.id,
+            "branch_id": table.branch_id,
             "table_number": table.number,
             "new_waiter_id": body.target_waiter_id,
         }
@@ -174,7 +180,7 @@ async def transfer_table(
 @router.post(
     "/orders/{order_id}/split-bill",
     response_model=SplitBillResponse,
-    dependencies=_waiter_staff,
+    dependencies=_floor,
     summary="Split an order's bill into multiple sub-orders",
 )
 async def split_bill(
@@ -243,6 +249,7 @@ async def split_bill(
         {
             "event": "order_split",
             "original_order_id": order_id,
+            "branch_id": order.branch_id,
             "table_id": order.table_id,
             "new_order_ids": [o.id for o in new_orders],
         }
@@ -260,14 +267,15 @@ async def split_bill(
 @router.post(
     "/orders/{order_id}/close",
     response_model=CloseOrderResponse,
-    dependencies=_waiter_staff,
-    summary="Close (serve) or void an order, free table if no active orders remain",
+    summary="Close (serve) or void (managers) an order, free table if no active orders remain",
 )
 async def close_order(
     order_id: str,
     body: CloseOrderRequest,
     db: AsyncSession = Depends(get_db),
+    actor: Principal = Depends(require(Perm.FLOOR)),
 ):
+    check(actor.role, transition_perm(OrderStatus.VOIDED if body.void else OrderStatus.SERVED))
     order = await db.get(Order, order_id)
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
@@ -309,6 +317,7 @@ async def close_order(
         {
             "event": "order_closed",
             "order_id": order.id,
+            "branch_id": order.branch_id,
             "table_id": order.table_id,
             "old_status": old_status,
             "new_status": new_status,
@@ -329,7 +338,7 @@ async def close_order(
 @router.get(
     "/requests",
     response_model=list[ServiceRequestRead],
-    dependencies=_waiter_staff,
+    dependencies=_floor,
     summary="Open guest requests, oldest first",
 )
 async def open_requests(db: AsyncSession = Depends(get_db)):
@@ -350,7 +359,7 @@ async def open_requests(db: AsyncSession = Depends(get_db)):
 @router.post(
     "/requests/{request_id}/done",
     response_model=ServiceRequestRead,
-    dependencies=_waiter_staff,
+    dependencies=_floor,
     summary="Mark a guest request as handled",
 )
 async def resolve_request(request_id: str, db: AsyncSession = Depends(get_db)):
@@ -362,7 +371,14 @@ async def resolve_request(request_id: str, db: AsyncSession = Depends(get_db)):
         req.resolved_at = datetime.now(timezone.utc)
         await db.commit()
         await db.refresh(req)
-        await ws_manager.broadcast({"event": "service_request_closed", "request_id": req.id, "table_id": req.table_id})
+        await ws_manager.broadcast(
+            {
+                "event": "service_request_closed",
+                "request_id": req.id,
+                "table_id": req.table_id,
+                "branch_id": req.branch_id,
+            }
+        )
     return req
 
 
@@ -371,7 +387,7 @@ async def resolve_request(request_id: str, db: AsyncSession = Depends(get_db)):
 # ===================================================================
 @router.post(
     "/tables/{table_id}/clear",
-    dependencies=_waiter_staff,
+    dependencies=_floor,
     summary="Clear a table after guests leave: new tab on its tablet, open requests closed",
 )
 async def clear_table(table_id: str, db: AsyncSession = Depends(get_db)):
@@ -414,5 +430,60 @@ async def clear_table(table_id: str, db: AsyncSession = Depends(get_db)):
     table.occupied = False
     await db.commit()
 
-    await ws_manager.broadcast({"event": "table_cleared", "table_id": table.id, "table_number": table.number})
+    await ws_manager.broadcast(
+        {"event": "table_cleared", "table_id": table.id, "branch_id": table.branch_id, "table_number": table.number}
+    )
     return {"table_id": table.id, "session_id": table.session_id}
+
+
+# ===================================================================
+# GET /waiter/me/summary – the waiter's own day (Reports: "own")
+# ===================================================================
+@router.get(
+    "/me/summary",
+    response_model=WaiterDaySummary,
+    summary="My sales, orders and tables for one day",
+)
+async def my_summary(
+    day: date | None = Query(default=None, description="Local date, default today"),
+    db: AsyncSession = Depends(get_db),
+    actor: Principal = Depends(require(Perm.REPORTS_OWN)),
+):
+    tz = ZoneInfo(require_tenant().timezone)
+    day = day or datetime.now(tz).date()
+    lo = datetime.combine(day, time.min, tzinfo=tz).astimezone(timezone.utc)
+    hi = datetime.combine(day + timedelta(days=1), time.min, tzinfo=tz).astimezone(timezone.utc)
+    orders = (
+        (
+            await db.execute(
+                select(Order).where(
+                    Order.waiter_id == actor.id,
+                    Order.created_at >= lo,
+                    Order.created_at < hi,
+                    Order.status != OrderStatus.VOIDED,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    revenue = sum(i.subtotal for o in orders for i in o.items)
+    by_hour: dict[int, float] = defaultdict(float)
+    for o in orders:
+        created = o.created_at if o.created_at.tzinfo else o.created_at.replace(tzinfo=timezone.utc)
+        by_hour[created.astimezone(tz).hour] += sum(i.subtotal for i in o.items)
+    tables = (
+        (await db.execute(select(Table.number).where(Table.assigned_waiter_id == actor.id).order_by(Table.number)))
+        .scalars()
+        .all()
+    )
+    return WaiterDaySummary(
+        day=day,
+        revenue=round(revenue, 2),
+        orders=len(orders),
+        items_sold=sum(i.quantity for o in orders for i in o.items),
+        tabs=len({(o.table_id, o.session_id) for o in orders}),
+        served=sum(1 for o in orders if o.status == OrderStatus.SERVED),
+        table_numbers=list(tables),
+        by_hour={h: round(v, 2) for h, v in sorted(by_hour.items())},
+    )

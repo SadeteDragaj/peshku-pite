@@ -11,6 +11,9 @@ import InventoryPage from "./pages/InventoryPage";
 import AnalyticsPage from "./pages/AnalyticsPage";
 import MenuManagerPage from "./pages/MenuManagerPage";
 import ManagerPage from "./pages/ManagerPage";
+import PairPage from "./pages/PairPage";
+import InvitePage from "./pages/InvitePage";
+import AdminPage from "./pages/AdminPage";
 import {
   AttractScreen,
   BillScreen,
@@ -43,6 +46,8 @@ export default function App() {
     <Routes>
       <Route path="/" element={<HomePage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/admin" element={<AdminPage />} />
+      <Route path="/invite/:token" element={<InvitePage />} />
 
       {/* Pre-tenancy URLs */}
       <Route path="/t/:number/*" element={<LegacyRedirect />} />
@@ -57,6 +62,8 @@ export default function App() {
         <Route path="menu-manager" element={<MenuManagerPage />} />
         <Route path="inventory" element={<InventoryPage />} />
         <Route path="analytics" element={<AnalyticsPage />} />
+        {/* Kitchen displays and table tablets: enter the code from the manager board */}
+        <Route path="pair" element={<PairPage />} />
 
         {/* Guest tablet on each table – open /:slug/t/7?key=… once to link the device */}
         <Route path="t/:number" element={<TabletLayout />}>

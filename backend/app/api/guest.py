@@ -23,7 +23,7 @@ from app.models.menu import MenuCategory
 from app.models.order import Order, OrderStatus
 from app.models.service import Feedback, RequestKind, RequestStatus, ServiceRequest
 from app.models.table import Table
-from app.models.tenant import Restaurant
+from app.models.tenant import Branch, Restaurant
 from app.schemas.guest import (
     FeedbackCreate,
     GuestCategory,
@@ -89,8 +89,21 @@ async def guest_menu(db: AsyncSession = Depends(get_db)):
 # Table-scoped
 # ===================================================================
 @router.get("/tables/{number}", response_model=GuestTable, summary="Check the tablet's key and get table info")
-async def guest_table(table: Table = Depends(table_from_key)):
-    return GuestTable(id=table.id, number=table.number, seats=table.seats, session_id=table.session_id)
+async def guest_table(table: Table = Depends(table_from_key), db: AsyncSession = Depends(get_db)):
+    return GuestTable(
+        id=table.id,
+        number=table.number,
+        seats=table.seats,
+        session_id=table.session_id,
+        ordering_paused=await _ordering_paused(db, table),
+    )
+
+
+async def _ordering_paused(db: AsyncSession, table: Table) -> bool:
+    if table.ordering_paused:
+        return True
+    branch = await db.get(Branch, table.branch_id)
+    return bool(branch and branch.ordering_paused)
 
 
 @router.post(
@@ -106,6 +119,9 @@ async def guest_place_order(
 ):
     if not body.items:
         raise HTTPException(status_code=400, detail="Order is empty")
+    if await _ordering_paused(db, table):
+        # The tablet keeps the cart and tells the guest to ask a waiter
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="ordering_paused")
 
     order = Order(
         table_id=table.id,
@@ -130,6 +146,7 @@ async def guest_place_order(
             "event": "order_created",
             "order_id": order.id,
             "table_id": table.id,
+            "branch_id": table.branch_id,
             "table_number": table.number,
             "status": order.status,
             "order": order_payload(order),
@@ -245,7 +262,7 @@ async def guest_cancel_request(
         req.status = RequestStatus.CANCELLED
         req.resolved_at = datetime.now(timezone.utc)
         await db.commit()
-        await ws_manager.broadcast({"event": "service_request_closed", "request_id": req.id, "table_id": table.id})
+        await ws_manager.broadcast({"event": "service_request_closed", "request_id": req.id, "table_id": table.id, "branch_id": table.branch_id})
 
 
 @router.post(

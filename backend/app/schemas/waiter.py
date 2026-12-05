@@ -1,7 +1,9 @@
 """Pydantic schemas for the waiter dashboard."""
 
-from datetime import datetime
+from datetime import date
+
 from pydantic import BaseModel, Field
+
 from app.schemas.order import OrderRead
 
 
@@ -61,3 +63,16 @@ class CloseOrderResponse(BaseModel):
     order_id: str
     new_status: str
     table_freed: bool
+
+
+class WaiterDaySummary(BaseModel):
+    """One waiter's own day – what a waiter may see of the reports."""
+
+    day: date
+    revenue: float
+    orders: int
+    items_sold: int
+    tabs: int
+    served: int
+    table_numbers: list[int]
+    by_hour: dict[int, float]

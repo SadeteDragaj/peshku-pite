@@ -71,14 +71,14 @@ class TestPasswordHashing:
 # ======================================================================
 class TestJWT:
     def test_access_token_has_correct_type(self):
-        token = create_access_token({"sub": "u1", "role": "admin"})
+        token = create_access_token({"sub": "u1", "role": "owner"})
         payload = decode_token(token)
         assert payload is not None
         assert payload["type"] == "access"
         assert payload["sub"] == "u1"
 
     def test_refresh_token_has_correct_type(self):
-        token = create_refresh_token({"sub": "u1", "role": "admin"})
+        token = create_refresh_token({"sub": "u1", "role": "owner"})
         payload = decode_token(token)
         assert payload is not None
         assert payload["type"] == "refresh"
@@ -93,7 +93,7 @@ class TestJWT:
 @pytest.mark.asyncio
 async def test_register_endpoint_is_gone(client: AsyncClient):
     resp = await client.post(
-        "/api/auth/register", json={"email": "x@example.com", "password": "Str0ng!Pass", "role": "admin"}
+        "/api/auth/register", json={"email": "x@example.com", "password": "Str0ng!Pass", "role": "owner"}
     )
     assert resp.status_code in (404, 405)
 

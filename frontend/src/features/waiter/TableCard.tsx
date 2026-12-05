@@ -9,6 +9,8 @@ interface Props {
   onTransfer: (tableId: string, targetWaiterId: string) => void;
   onCloseOrder: (orderId: string, voidOrder: boolean) => void;
   onSplitBill: (orderId: string) => void;
+  /** Voiding orders and handing tables to someone else is for owners and managers */
+  canManage?: boolean;
 }
 
 const STATUS: Record<string, { label: string; dot: string }> = {
@@ -17,7 +19,7 @@ const STATUS: Record<string, { label: string; dot: string }> = {
   ready: { label: "Gati", dot: "bg-brand-teal" },
 };
 
-export default function TableCard({ table, onTransfer, onCloseOrder, onSplitBill }: Props) {
+export default function TableCard({ table, onTransfer, onCloseOrder, onSplitBill, canManage = true }: Props) {
   const [showTransfer, setShowTransfer] = useState(false);
   const [targetWaiter, setTargetWaiter] = useState("");
   const [waiters, setWaiters] = useState<WaiterBrief[]>([]);
@@ -82,12 +84,14 @@ export default function TableCard({ table, onTransfer, onCloseOrder, onSplitBill
                     Shërbeje
                   </button>
                 )}
-                <button
-                  onClick={() => onCloseOrder(order.id, true)}
-                  className="h-10 rounded-lg bg-brand-orange-tint px-3 text-sm font-bold text-brand-orange-deep"
-                >
-                  Anulo
-                </button>
+                {canManage && (
+                  <button
+                    onClick={() => onCloseOrder(order.id, true)}
+                    className="h-10 rounded-lg bg-brand-orange-tint px-3 text-sm font-bold text-brand-orange-deep"
+                  >
+                    Anulo
+                  </button>
+                )}
                 {order.items.length > 1 && (
                   <button onClick={() => onSplitBill(order.id)} className="h-10 rounded-lg bg-brand-chip px-3 text-sm font-bold">
                     Ndaj
@@ -103,7 +107,7 @@ export default function TableCard({ table, onTransfer, onCloseOrder, onSplitBill
 
       <div className="flex items-center justify-between border-t border-brand-hair pt-2 text-sm">
         <span className="font-semibold">Në pritje: €{table.total_pending.toFixed(2)}</span>
-        {!showTransfer ? (
+        {!canManage ? null : !showTransfer ? (
           <button onClick={openTransfer} className="text-sm font-semibold text-brand-tile">
             Transfero
           </button>

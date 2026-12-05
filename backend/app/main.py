@@ -8,7 +8,23 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import analytics, auth, guest, inventory, manager, menu, orders, tables, waiter, ws
+from app.api import (
+    analytics,
+    auth,
+    branches,
+    devices,
+    guest,
+    inventory,
+    invites,
+    manager,
+    menu,
+    orders,
+    platform,
+    restaurant,
+    tables,
+    waiter,
+    ws,
+)
 from app.core.config import settings
 from app.core.tenant import TenantContextMiddleware
 from app.db.session import engine
@@ -27,6 +43,11 @@ OPENAPI_TAGS = [
     {"name": "tables", "description": "Restaurant table management"},
     {"name": "manager", "description": "Manager board: daily sales, staff, table assignment, reviews"},
     {"name": "guest", "description": "Table tablet: menu, orders, tab, service requests, feedback"},
+    {"name": "branches", "description": "Branches: list (switcher), add, pause ordering"},
+    {"name": "devices", "description": "Pair kitchen displays and table tablets with a one-time code"},
+    {"name": "invites", "description": "Invite people to join the restaurant"},
+    {"name": "restaurant", "description": "Owner settings: billing, branding, deletion request"},
+    {"name": "platform", "description": "Tablio super-admin"},
     {"name": "websocket", "description": "Real-time order event stream"},
 ]
 
@@ -67,6 +88,11 @@ app.include_router(tables.router, prefix="/api/tables", tags=["tables"])
 app.include_router(guest.router, prefix="/api/guest/{slug}", tags=["guest"])
 app.include_router(guest.router, prefix="/api/guest", tags=["guest"], include_in_schema=False)
 app.include_router(manager.router, prefix="/api/manager", tags=["manager"])
+app.include_router(branches.router, prefix="/api/branches", tags=["branches"])
+app.include_router(devices.router, prefix="/api/devices", tags=["devices"])
+app.include_router(invites.router, prefix="/api/invites", tags=["invites"])
+app.include_router(restaurant.router, prefix="/api/restaurant", tags=["restaurant"])
+app.include_router(platform.router, prefix="/api/platform", tags=["platform"])
 
 # WebSocket
 app.include_router(ws.router, prefix="/ws", tags=["websocket"])

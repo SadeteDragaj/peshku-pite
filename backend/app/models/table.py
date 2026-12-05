@@ -41,3 +41,5 @@ class Table(TenantScoped, BranchScoped, Base):
     device_key: Mapped[str] = mapped_column(String(64), default=new_device_key, nullable=False)
     # The current guest "tab". Staff start a new session when the table is cleared.
     session_id: Mapped[str] = mapped_column(String(36), default=new_session_id, nullable=False)
+    # Guests at this table can't send new orders while paused
+    ordering_paused: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

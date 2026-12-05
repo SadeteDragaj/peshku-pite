@@ -5,6 +5,9 @@
 * ``do_orm_execute`` hook – adds ``restaurant_id = <current>`` to every ORM SELECT /
   UPDATE / DELETE touching a tenant model, including relationship loads; raises
   ``TenantContextMissing`` when a tenant model is queried with no restaurant in context.
+* Members limited to some branches only see (and write) those branches' rows:
+  ``TenantContext.branch_ids`` filters every ``BranchScoped`` model, and
+  ``allowed_branch_ids`` filters the branches themselves.
 * ``before_flush`` hook – fills ``restaurant_id`` / ``branch_id`` on new rows from the
   context and rejects any insert / update / delete of another restaurant's row.
 
@@ -76,9 +79,19 @@ def _filter_by_tenant(state: ORMExecuteState) -> None:
             )
         return
     rid = ctx.restaurant_id
-    state.statement = state.statement.options(
-        with_loader_criteria(TenantScoped, lambda cls: cls.restaurant_id == rid, include_aliases=True)
-    )
+    options = [with_loader_criteria(TenantScoped, lambda cls: cls.restaurant_id == rid, include_aliases=True)]
+    # Members limited to some branches (or a request narrowed with the branch switcher)
+    if ctx.branch_ids:
+        bids = ctx.branch_ids
+        options.append(
+            with_loader_criteria(BranchScoped, lambda cls: cls.branch_id.in_(bids), include_aliases=True)
+        )
+    if ctx.allowed_branch_ids:
+        allowed = ctx.allowed_branch_ids
+        from app.models.tenant import Branch  # the model module imports this one
+
+        options.append(with_loader_criteria(Branch, lambda cls: cls.id.in_(allowed), include_aliases=True))
+    state.statement = state.statement.options(*options)
 
 
 @event.listens_for(Session, "before_flush")
@@ -95,10 +108,13 @@ def _guard_writes(session: Session, flush_context, instances) -> None:
             obj.restaurant_id = ctx.restaurant_id
         elif not system and (ctx is None or obj.restaurant_id != ctx.restaurant_id):
             raise TenantViolation(f"Insert of {type(obj).__name__} into another restaurant")
-        if isinstance(obj, BranchScoped) and obj.branch_id is None:
-            if ctx is None or ctx.default_branch_id is None:
-                raise TenantContextMissing(f"{type(obj).__name__} needs a branch")
-            obj.branch_id = ctx.default_branch_id
+        if isinstance(obj, BranchScoped):
+            if obj.branch_id is None:
+                if ctx is None or ctx.default_branch_id is None:
+                    raise TenantContextMissing(f"{type(obj).__name__} needs a branch")
+                obj.branch_id = ctx.default_branch_id
+            elif not system and ctx is not None and ctx.branch_ids and obj.branch_id not in ctx.branch_ids:
+                raise TenantViolation(f"Insert of {type(obj).__name__} into a branch outside this request")
 
     if system:
         return  # deliberate, audited bypass (see app.core.tenant.system_scope)
@@ -111,6 +127,11 @@ def _guard_writes(session: Session, flush_context, instances) -> None:
         original = hist.deleted[0] if hist.deleted else obj.restaurant_id
         if original != ctx.restaurant_id or obj.restaurant_id != ctx.restaurant_id:
             raise TenantViolation(f"Write to another restaurant's {type(obj).__name__}")
+        if ctx.branch_ids and isinstance(obj, BranchScoped):
+            bhist = get_history(obj, "branch_id")
+            for branch in {bhist.deleted[0] if bhist.deleted else obj.branch_id, obj.branch_id}:
+                if branch not in ctx.branch_ids:
+                    raise TenantViolation(f"Write to {type(obj).__name__} of a branch outside this request")
 
 
 # ---------------------------------------------------------------------------

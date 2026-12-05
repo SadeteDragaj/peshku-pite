@@ -1,4 +1,4 @@
-/* Login page for staff (waiter / kitchen / admin). */
+/* Login page for staff (owner / manager / waiter / kitchen) and platform admins. */
 
 import { useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -30,6 +30,10 @@ export default function LoginPage() {
         // Not a member of the restaurant in `next`: sign into their own instead
         if (!(err instanceof ApiError && err.status === 401 && slugOf(next))) throw err;
         result = await login(email.trim(), password);
+      }
+      if (result.role === "superadmin") {
+        navigate("/admin", { replace: true });
+        return;
       }
       const home = tenantPath(result.restaurant_slug, HOME_BY_ROLE[result.role] ?? "");
       const sameRestaurant = next && slugOf(next) === result.restaurant_slug;

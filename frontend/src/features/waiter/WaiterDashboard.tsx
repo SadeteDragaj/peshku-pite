@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { toMs } from "../../lib/time";
-import { StaffHeader, currentUserId } from "../staff/StaffShell";
+import { MANAGERS, StaffHeader, currentRole, currentUserId } from "../staff/StaffShell";
 import type { Order } from "../kds/types";
 import SplitBillModal from "./SplitBillModal";
 import TableCard from "./TableCard";
@@ -51,6 +51,8 @@ export default function WaiterDashboard() {
   const loading = useWaiterStore((s) => s.loading);
   const connected = useWaiterStore((s) => s.connected);
   const { transferTable, splitBill, closeOrder, resolveRequest, clearTable } = useWaiterStore.getState();
+  const role = currentRole();
+  const canManage = !!role && MANAGERS.includes(role);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [splitOrder, setSplitOrder] = useState<Order | null>(null);
@@ -245,6 +247,7 @@ export default function WaiterDashboard() {
               table={selected}
               onTransfer={(id, w) => act(() => transferTable(id, w))}
               onCloseOrder={(id, v) => act(() => closeOrder(id, v))}
+              canManage={canManage}
               onSplitBill={(orderId) => setSplitOrder(selected.active_orders.find((o) => o.id === orderId) ?? null)}
             />
             <div className="flex-1" />

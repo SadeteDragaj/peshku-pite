@@ -1,22 +1,37 @@
-/* Manager board: Sot (today's money) · Stafi (add / edit / remove) · Tavolinat (table → waiter) · Vlerësimet (reviews).
+/* Manager board: Sot (today's money) · Stafi (add / invite / edit / remove) · Tavolinat (table → waiter, pause)
+ * · Pajisjet (pair kitchen displays and table tablets) · Vlerësimet (reviews).
  * The "Sot" tab refreshes live from the shared order socket. */
 
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api } from "../../lib/api";
 import { toDate } from "../../lib/time";
-import { StaffHeader, connectOrderSocket, currentUserId } from "../staff/StaffShell";
+import { StaffHeader, connectOrderSocket, currentRole, currentUserId } from "../staff/StaffShell";
+import { Devices, Invites } from "./DevicesAndInvites";
 import type { DaySummary, ManagerTable, ReviewsOverview, StaffMember, StaffRole } from "./types";
 
-type Tab = "today" | "staff" | "tables" | "reviews";
+type Tab = "today" | "staff" | "tables" | "devices" | "reviews";
 
 const TABS: [Tab, string][] = [
   ["today", "Sot"],
   ["staff", "Stafi"],
   ["tables", "Tavolinat"],
+  ["devices", "Pajisjet"],
   ["reviews", "Vlerësimet"],
 ];
 
-const ROLE_LABEL: Record<StaffRole, string> = { waiter: "Kamarier", kitchen: "Kuzhinë", admin: "Menaxher" };
+export const ROLE_LABEL: Record<StaffRole, string> = {
+  owner: "Pronar",
+  manager: "Menaxher",
+  waiter: "Kamarier",
+  kitchen: "Kuzhinë",
+};
+
+/** Roles the signed-in person may give: owners any, managers waiters and kitchen only (enforced by the API). */
+export function assignableRoles(): StaffRole[] {
+  return currentRole() === "owner" ? ["owner", "manager", "waiter", "kitchen"] : ["waiter", "kitchen"];
+}
+
+const TABLE_ROLES: StaffRole[] = ["waiter", "manager", "owner"];
 
 export const eur = (n: number) => `€${n.toFixed(2)}`;
 const localIsoDate = (d = new Date()) =>
@@ -27,7 +42,7 @@ const dayLabel = (iso: string) => {
   return `${WEEKDAY[d.getDay()]} ${d.getDate()}`;
 };
 
-const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Diçka shkoi keq");
+export const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Diçka shkoi keq");
 
 export default function ManagerBoard() {
   const [tab, setTab] = useState<Tab>("today");
@@ -65,6 +80,7 @@ export default function ManagerBoard() {
         {tab === "today" && <Today tick={tick} />}
         {tab === "staff" && <Staff tick={tick} />}
         {tab === "tables" && <Tables tick={tick} />}
+        {tab === "devices" && <Devices />}
         {tab === "reviews" && <Reviews />}
       </main>
     </div>
@@ -94,7 +110,7 @@ function useLoad<T>(path: string, deps: unknown[]) {
   return { data, error, setError, reload };
 }
 
-function Card({ title, aside, children, className = "" }: { title?: string; aside?: ReactNode; children: ReactNode; className?: string }) {
+export function Card({ title, aside, children, className = "" }: { title?: string; aside?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={`flex min-w-0 flex-col gap-3 rounded-[22px] border border-brand-line bg-brand-paper p-4 md:p-5 ${className}`}>
       {title && (
@@ -108,7 +124,7 @@ function Card({ title, aside, children, className = "" }: { title?: string; asid
   );
 }
 
-function ErrorNote({ text }: { text: string | null }) {
+export function ErrorNote({ text }: { text: string | null }) {
   if (!text) return null;
   return <p role="alert" className="rounded-xl bg-brand-orange-tint px-4 py-3 text-sm font-semibold text-brand-orange-deep">{text}</p>;
 }
@@ -294,7 +310,7 @@ function Today({ tick }: { tick: number }) {
 
 /* ------------------------------------------------------------------ Stafi */
 
-const inputCls = "h-12 rounded-xl border border-brand-line2 bg-brand-inset px-3 text-base outline-none focus:border-brand-teal";
+export const inputCls = "h-12 rounded-xl border border-brand-line2 bg-brand-inset px-3 text-base outline-none focus:border-brand-teal";
 
 function Staff({ tick }: { tick: number }) {
   const { data: staff, error, setError, reload } = useLoad<StaffMember[]>("/manager/staff", [tick]);
@@ -320,6 +336,7 @@ function Staff({ tick }: { tick: number }) {
       <h1 className="font-display text-3xl font-extrabold">Stafi</h1>
       <ErrorNote text={error} />
       <AddStaff onAdd={(body) => act(() => api.post("/manager/staff", body))} />
+      <Invites />
       <Card
         title={`Ekipi (${list.length})`}
         aside={
@@ -347,7 +364,7 @@ function Staff({ tick }: { tick: number }) {
               <span className="text-sm text-brand-muted2 sm:w-40">
                 {m.role === "kitchen" ? "" : m.table_numbers.length ? `Tavolinat ${m.table_numbers.join(", ")}` : "Pa tavolina"}
               </span>
-              {m.active ? (
+              {!assignableRoles().includes(m.role) && m.id !== me ? null : m.active ? (
                 <>
                   <button onClick={() => setEditing(m)} className="h-11 rounded-xl bg-brand-chip px-4 font-semibold">
                     Ndrysho
@@ -415,7 +432,7 @@ function AddStaff({ onAdd }: { onAdd: (body: { full_name: string; email: string;
           className={inputCls}
         />
         <select aria-label="Roli" value={form.role} onChange={set("role")} className={inputCls}>
-          {(Object.keys(ROLE_LABEL) as StaffRole[]).map((r) => (
+          {assignableRoles().map((r) => (
             <option key={r} value={r}>
               {ROLE_LABEL[r]}
             </option>
@@ -470,7 +487,7 @@ function EditStaff({
         <label className="flex flex-col gap-1.5 text-sm font-semibold">
           Roli
           <select value={role} disabled={isMe} onChange={(e) => setRole(e.target.value as StaffRole)} className={inputCls}>
-            {(Object.keys(ROLE_LABEL) as StaffRole[]).map((r) => (
+            {[...new Set([member.role, ...assignableRoles()])].map((r) => (
               <option key={r} value={r}>
                 {ROLE_LABEL[r]}
               </option>
@@ -502,13 +519,23 @@ function Tables({ tick }: { tick: number }) {
   const [bulkWaiter, setBulkWaiter] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
 
-  const waiters = (staff ?? []).filter((m) => m.active && (m.role === "waiter" || m.role === "admin"));
+  const waiters = (staff ?? []).filter((m) => m.active && TABLE_ROLES.includes(m.role));
 
   const assign = async (tableIds: string[], waiterId: string | null) => {
     setError(null);
     try {
       await Promise.all(tableIds.map((id) => api.put(`/manager/tables/${id}/waiter`, { waiter_id: waiterId })));
       setPicked(new Set());
+      await reload();
+    } catch (e) {
+      setError(errMsg(e));
+    }
+  };
+
+  const pause = async (t: ManagerTable) => {
+    setError(null);
+    try {
+      await api.put(`/manager/tables/${t.id}/pause`, { paused: !t.ordering_paused });
       await reload();
     } catch (e) {
       setError(errMsg(e));
@@ -584,6 +611,13 @@ function Tables({ tick }: { tick: number }) {
               {t.seats} vende · {t.occupied || t.open_orders ? <b className="text-brand-orange-deep">e zënë</b> : "e lirë"}
               {t.open_orders > 0 && ` · ${t.open_orders} porosi (${eur(t.pending_total)})`}
             </span>
+            <button
+              onClick={() => pause(t)}
+              aria-pressed={t.ordering_paused}
+              className={`h-10 rounded-xl text-sm font-bold ${t.ordering_paused ? "bg-brand-orange-tint text-brand-orange-deep" : "bg-brand-inset text-brand-muted2"}`}
+            >
+              {t.ordering_paused ? "Porositë të ndalura · Rihap" : "Ndal porositë"}
+            </button>
             <select
               value={t.assigned_waiter_id ?? ""}
               onChange={(e) => assign([t.id], e.target.value || null)}

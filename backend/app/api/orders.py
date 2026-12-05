@@ -6,18 +6,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.inventory import consume_for_order
 from app.api.ws import manager as ws_manager
-from app.core.deps import RoleChecker, get_current_user, get_db
-from app.core.security import Role
+from app.core.deps import Principal, get_db, require
+from app.core.permissions import Perm, check, transition_perm
 from app.models.order import Order, OrderStatus
 from app.models.table import Table
-from app.models.user import User
 from app.schemas.menu import PaginatedResponse
 from app.schemas.order import OrderCreate, OrderRead, OrderStatusUpdate
 from app.services.ordering import build_order_item, order_payload
 
 router = APIRouter()
 
-_staff = [Depends(RoleChecker([Role.WAITER, Role.KITCHEN, Role.ADMIN]))]
+_view = [Depends(require(Perm.ORDERS_VIEW))]
 
 # Valid state transitions: from → {to, …}
 _TRANSITIONS: dict[str, set[str]] = {
@@ -41,7 +40,7 @@ _TRANSITIONS: dict[str, set[str]] = {
 async def place_order(
     body: OrderCreate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    _: Principal = Depends(require(Perm.PLACE_ORDER)),
 ):
     # Validate table exists
     table = await db.get(Table, body.table_id)
@@ -88,7 +87,7 @@ async def place_order(
 @router.get(
     "/",
     response_model=PaginatedResponse[OrderRead],
-    dependencies=_staff,
+    dependencies=_view,
     summary="List orders (paginated)",
 )
 async def list_orders(
@@ -124,7 +123,7 @@ async def list_orders(
 @router.get(
     "/{order_id}",
     response_model=OrderRead,
-    dependencies=_staff,
+    dependencies=_view,
     summary="Get order details",
 )
 async def get_order(order_id: str, db: AsyncSession = Depends(get_db)):
@@ -140,14 +139,16 @@ async def get_order(order_id: str, db: AsyncSession = Depends(get_db)):
 @router.patch(
     "/{order_id}/status",
     response_model=OrderRead,
-    dependencies=_staff,
-    summary="Update order status (with transition validation)",
+    summary="Update order status (kitchen: preparing/ready, waiter: served, managers: any incl. void)",
 )
 async def update_order_status(
     order_id: str,
     body: OrderStatusUpdate,
     db: AsyncSession = Depends(get_db),
+    actor: Principal = Depends(require(Perm.ORDERS_VIEW)),
 ):
+    # Which transitions this role may make (app.core.permissions)
+    check(actor.role, transition_perm(body.status))
     order = await db.get(Order, order_id)
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")

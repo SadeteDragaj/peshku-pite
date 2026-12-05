@@ -4,8 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import RoleChecker, get_current_user, get_db
-from app.core.security import Role
+from app.core.deps import get_current_user, get_db, require
+from app.core.permissions import Perm
 from app.models.menu import MenuItem
 from app.models.inventory import (
     InventoryItem,
@@ -27,8 +27,8 @@ from app.schemas.menu import PaginatedResponse
 
 router = APIRouter()
 
-_admin = [Depends(RoleChecker([Role.ADMIN]))]
-_staff = [Depends(RoleChecker([Role.ADMIN, Role.KITCHEN, Role.WAITER]))]
+_admin = [Depends(require(Perm.INVENTORY))]
+_staff = [Depends(require(Perm.ORDERS_VIEW))]
 
 
 # ===================================================================

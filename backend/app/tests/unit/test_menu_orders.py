@@ -22,7 +22,7 @@ _ADMIN_EMAIL = "admin@example.com"
 _CUSTOMER_EMAIL = "customer@example.com"
 
 
-def _auth(role: str = "admin", user_id: str = "u-test") -> dict:
+def _auth(role: str = "owner", user_id: str = "u-test") -> dict:
     """Return Authorization header with a fresh access token."""
     token = token_for(user_id, role)
     return {"Authorization": f"Bearer {token}"}
@@ -33,7 +33,7 @@ async def _seed_admin_user(db: AsyncSession):
     from app.models.user import User
     from app.core.security import hash_password
 
-    u = User(id="u-test", email=_ADMIN_EMAIL, hashed_password=hash_password("Test1234!"), role="admin")
+    u = User(id="u-test", email=_ADMIN_EMAIL, hashed_password=hash_password("Test1234!"), role="owner")
     db.add(u)
     await db.commit()
 
@@ -466,7 +466,7 @@ class TestOrderStatusTransitions:
             await client.post(
                 "/api/orders/",
                 json={"table_id": "tbl-1", "items": [{"menu_item_id": item["id"]}]},
-                headers=_auth(role="customer", user_id="u-cust"),
+                headers=_auth(),
             )
         ).json()
         resp = await client.patch(

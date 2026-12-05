@@ -133,7 +133,7 @@ def test_tenancy_migration_moves_everything_into_peshku_and_back(fresh_db, monke
         assert slug == ["peshku-i-pite"]
         members = conn.execute(sa.text("SELECT user_id, role, active FROM memberships ORDER BY user_id")).all()
         assert [tuple(m) for m in members] == [
-            ("u-admin", "admin", True), ("u-gone", "waiter", False), ("u-kitchen", "kitchen", True),
+            ("u-admin", "owner", True), ("u-gone", "waiter", False), ("u-kitchen", "kitchen", True),
             ("u-waiter", "waiter", True),
         ]  # fmt: skip
         # Schema now matches the models exactly
@@ -161,12 +161,13 @@ def test_tenancy_migration_moves_everything_into_peshku_and_back(fresh_db, monke
 
     _run(check_upgraded)
 
-    # A role change made after the upgrade survives a downgrade
-    _run(lambda c: c.execute(sa.text("UPDATE memberships SET role = 'admin' WHERE user_id = 'u-waiter'")))
+    # A role change made after the upgrade survives a downgrade (manager → the old app's admin)
+    _run(lambda c: c.execute(sa.text("UPDATE memberships SET role = 'manager' WHERE user_id = 'u-waiter'")))
     _alembic(monkeypatch, "downgrade", "0005")
     assert _run(_counts) == counts
     assert _run(_schema) == schema_0005
     assert _run(lambda c: c.execute(sa.text("SELECT role FROM users WHERE id = 'u-waiter'")).scalar()) == "admin"
+    assert _run(lambda c: c.execute(sa.text("SELECT role FROM users WHERE id = 'u-admin'")).scalar()) == "admin"
 
     _alembic(monkeypatch, "upgrade", "head")  # and up again
     assert _run(_counts) == counts

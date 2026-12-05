@@ -3,13 +3,12 @@
 import pytest
 import pytest_asyncio
 
-from app.tests.conftest import staff_header
-
+from app.core.security import hash_password
 from app.models.menu import MenuCategory, MenuItem
 from app.models.order import Order, OrderItem, OrderStatus
 from app.models.table import Table
 from app.models.user import User
-from app.core.security import hash_password
+from app.tests.conftest import staff_header
 
 
 # ---------------------------------------------------------------------------
@@ -30,6 +29,12 @@ async def waiter2_header(client, db_session):
         "email": "waiter2@test.com", "password": "StrongPass1!"
     })
     return {"Authorization": f"Bearer {resp.json()['access_token']}"}
+
+
+@pytest_asyncio.fixture
+async def manager_header(client, db_session):
+    """Transfers and voids are for managers (app.core.permissions)."""
+    return await staff_header(client, db_session, "manager@test.com", "manager")
 
 
 @pytest_asyncio.fixture
@@ -85,7 +90,7 @@ class TestTableOverview:
 # ---------------------------------------------------------------------------
 @pytest.mark.asyncio
 class TestTransferTable:
-    async def test_transfer_success(self, client, waiter_header, waiter2_header, seed_tables, db_session):
+    async def test_transfer_success(self, client, manager_header, waiter2_header, seed_tables, db_session):
         # Get waiter2 id
         resp = await client.get("/api/auth/me", headers=waiter2_header)
         w2_id = resp.json()["id"]
@@ -93,14 +98,14 @@ class TestTransferTable:
         resp = await client.post(
             "/api/waiter/tables/t1/transfer",
             json={"target_waiter_id": w2_id},
-            headers=waiter_header,
+            headers=manager_header,
         )
         assert resp.status_code == 200
         assert resp.json()["assigned_waiter_id"] == w2_id
 
-    async def test_transfer_to_non_waiter_fails(self, client, waiter_header, seed_tables, db_session):
-        from app.models.user import User as U
+    async def test_transfer_to_non_waiter_fails(self, client, manager_header, seed_tables, db_session):
         from app.core.security import hash_password as hp
+        from app.models.user import User as U
         cust = U(id="cust1", email="cust@test.com", hashed_password=hp("Pass1!"), role="customer")
         db_session.add(cust)
         await db_session.commit()
@@ -108,7 +113,7 @@ class TestTransferTable:
         resp = await client.post(
             "/api/waiter/tables/t1/transfer",
             json={"target_waiter_id": "cust1"},
-            headers=waiter_header,
+            headers=manager_header,
         )
         assert resp.status_code == 400
 
@@ -161,11 +166,11 @@ class TestCloseOrder:
         assert resp.status_code == 200
         assert resp.json()["new_status"] == "served"
 
-    async def test_close_void(self, client, waiter_header, seed_tables):
+    async def test_close_void(self, client, manager_header, seed_tables):
         resp = await client.post(
             "/api/waiter/orders/ord1/close",
             json={"void": True},
-            headers=waiter_header,
+            headers=manager_header,
         )
         assert resp.status_code == 200
         assert resp.json()["new_status"] == "voided"

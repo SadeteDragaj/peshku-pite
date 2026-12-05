@@ -1,6 +1,6 @@
 /* Manager board API shapes (backend/app/schemas/manager.py). */
 
-export type StaffRole = "waiter" | "kitchen" | "admin";
+export type StaffRole = "owner" | "manager" | "waiter" | "kitchen";
 
 export interface StaffMember {
   id: string;
@@ -10,6 +10,7 @@ export interface StaffMember {
   active: boolean;
   created_at: string;
   table_numbers: number[];
+  branch_ids: string[]; // empty = every branch
 }
 
 export interface ManagerTable {
@@ -19,6 +20,7 @@ export interface ManagerTable {
   occupied: boolean;
   assigned_waiter_id: string | null;
   assigned_waiter_name: string;
+  ordering_paused: boolean;
   open_orders: number;
   pending_total: number;
 }
@@ -57,4 +59,31 @@ export interface ReviewsOverview {
   distribution: number[];
   top_tags: { tag: string; count: number }[];
   reviews: Review[];
+}
+
+export interface Invite {
+  id: string;
+  email: string;
+  role: StaffRole;
+  branch_ids: string[];
+  expires_at: string;
+  created_at: string;
+  url?: string; // only right after creating it
+}
+
+export interface Device {
+  id: string;
+  kind: "kitchen" | "table";
+  name: string;
+  branch_id: string;
+  table_id: string | null;
+  paired_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
+}
+
+export interface PairingCode {
+  device: Device;
+  code: string;
+  expires_at: string;
 }

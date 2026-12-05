@@ -21,7 +21,7 @@ async def _login(client, email: str, password: str = "StrongPass1!") -> dict:
 @pytest_asyncio.fixture
 async def admin_header(client, db_session):
     db_session.add(
-        User(id="adm", email="boss@test.com", full_name="Boss", hashed_password=hash_password("StrongPass1!"), role="admin")
+        User(id="adm", email="boss@test.com", full_name="Boss", hashed_password=hash_password("StrongPass1!"), role="owner")
     )
     await db_session.commit()
     return await _login(client, "boss@test.com")

@@ -129,7 +129,13 @@ function ConfirmSend({ onCancel }: { onCancel: () => void }) {
       await sendOrder();
       navigate(path("status"), { replace: true });
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 400 ? e.detail : t.errorGeneric);
+      setError(
+        e instanceof ApiError && e.status === 409 && e.detail === "ordering_paused"
+          ? t.orderingPaused
+          : e instanceof ApiError && e.status === 400
+            ? e.detail
+            : t.errorGeneric,
+      );
       setSending(false);
     }
   };

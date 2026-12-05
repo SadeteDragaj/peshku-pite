@@ -17,7 +17,7 @@ from app.core.security import hash_password
 # ---------------------------------------------------------------------------
 @pytest_asyncio.fixture
 async def admin_header(client, db_session):
-    return await staff_header(client, db_session, "inv_admin@test.com", "admin")
+    return await staff_header(client, db_session, "inv_admin@test.com", "owner")
 
 
 @pytest_asyncio.fixture

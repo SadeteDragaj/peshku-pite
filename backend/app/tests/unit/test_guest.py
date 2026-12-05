@@ -19,6 +19,7 @@ def _staff(role: str = "waiter", user_id: str = "u-waiter") -> dict:
 @pytest.fixture
 async def seeded(db_session: AsyncSession):
     db_session.add(User(id="u-waiter", email="w@example.com", hashed_password="x", role="waiter"))
+    db_session.add(User(id="u-kitchen", email="k@example.com", hashed_password="x", role="kitchen"))
     db_session.add(Table(id="t7", number=7, seats=4, device_key=KEY, session_id="s-1"))
     cat = MenuCategory(id="c-fish", name="Peshku", name_en="Fish")
     db_session.add(cat)
@@ -117,7 +118,8 @@ async def test_tab_only_shows_current_session(client: AsyncClient, seeded):
 
     order_id = tab["orders"][0]["id"]
     for s in ("preparing", "ready", "served"):
-        r = await client.patch(f"/api/orders/{order_id}/status", json={"status": s}, headers=_staff())
+        who = _staff() if s == "served" else _staff("kitchen", "u-kitchen")  # kitchen preps, waiter serves
+        r = await client.patch(f"/api/orders/{order_id}/status", json={"status": s}, headers=who)
         assert r.status_code == 200
     assert (await client.post("/api/waiter/tables/t7/clear", headers=_staff())).status_code == 200
 

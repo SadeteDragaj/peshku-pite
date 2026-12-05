@@ -4,13 +4,13 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { useSlug } from "../lib/tenant";
-import { RequireStaff, StaffHeader } from "../features/staff/StaffShell";
+import { RequireStaff, StaffHeader, MANAGERS } from "../features/staff/StaffShell";
 import type { Category, MenuItem, SizeOption } from "../features/tablet/types";
 import { DishPhoto } from "../features/tablet/ui";
 
 export default function MenuManagerPage() {
   return (
-    <RequireStaff roles={["admin"]}>
+    <RequireStaff roles={MANAGERS}>
       <MenuManager />
     </RequireStaff>
   );

@@ -253,7 +253,7 @@ PHOTOS = {
 }
 
 DEV_STAFF = [
-    ("admin@example.com", "admin", "Menaxheri"),
+    ("admin@example.com", "owner", "Menaxheri"),
     ("kamarieri@example.com", "waiter", "Kamarieri"),
     ("kuzhina@example.com", "kitchen", "Kuzhina"),
 ]

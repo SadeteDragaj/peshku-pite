@@ -6,6 +6,8 @@ import type { Order, OrderItem, OrderStatus, StationFilter } from "./types";
 interface Props {
   order: Order;
   onUpdateStatus: (orderId: string, status: OrderStatus) => void;
+  /** Kitchen, owners and managers start / finish tickets; waiters only watch */
+  canPrep?: boolean;
   /** Show only kitchen or bar lines of the order */
   station?: StationFilter;
   /** Current time, passed in so all tickets tick together */
@@ -31,7 +33,7 @@ function mmss(ms: number) {
 
 const STATE_LABEL: Partial<Record<OrderStatus, string>> = { pending: "E re", preparing: "Në përgatitje", ready: "Gati" };
 
-export default function OrderCard({ order, onUpdateStatus, station = "all", now = Date.now() }: Props) {
+export default function OrderCard({ order, onUpdateStatus, station = "all", now = Date.now(), canPrep = true }: Props) {
   const age = now - toMs(order.created_at);
   const band = ageBand(age / 60000);
   const items = visibleItems(order, station);
@@ -85,7 +87,12 @@ export default function OrderCard({ order, onUpdateStatus, station = "all", now 
       {order.notes && <p className="mx-5 mb-3 rounded-lg bg-brand-inset px-3 py-2 text-base font-semibold">{order.notes}</p>}
 
       <div className="mt-auto px-4 pb-4">
-        {order.status === "pending" && (
+        {!canPrep && order.status !== "ready" && (
+          <div className="flex h-[72px] items-center justify-center rounded-2xl bg-brand-inset text-xl font-bold text-brand-muted">
+            {order.status === "pending" ? "Në radhë" : "Po gatuhet"}
+          </div>
+        )}
+        {canPrep && order.status === "pending" && (
           <button
             onClick={() => onUpdateStatus(order.id, "preparing")}
             className="h-[72px] w-full rounded-2xl bg-brand-chip text-2xl font-extrabold text-brand-ink active:scale-[0.99]"
@@ -93,7 +100,7 @@ export default function OrderCard({ order, onUpdateStatus, station = "all", now 
             Fillo
           </button>
         )}
-        {order.status === "preparing" && (
+        {canPrep && order.status === "preparing" && (
           <button
             onClick={() => onUpdateStatus(order.id, "ready")}
             className="h-[72px] w-full rounded-2xl bg-brand-ink text-2xl font-extrabold text-brand-paper active:scale-[0.99]"

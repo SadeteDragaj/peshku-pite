@@ -32,10 +32,17 @@ def verify_password(plain: str, hashed: str) -> bool:
 # Roles
 # ---------------------------------------------------------------------------
 class Role(StrEnum):
-    CUSTOMER = "customer"
+    """A member's role in one restaurant (``Membership.role``). Platform super-admins are
+    ``User.is_superadmin`` and have no restaurant role. What each role may do is in
+    ``app.core.permissions``."""
+
+    OWNER = "owner"
+    MANAGER = "manager"
     WAITER = "waiter"
     KITCHEN = "kitchen"
-    ADMIN = "admin"
+
+
+STAFF_ROLES = (Role.OWNER, Role.MANAGER, Role.WAITER, Role.KITCHEN)
 
 
 # ---------------------------------------------------------------------------
@@ -58,6 +65,14 @@ def create_refresh_token(data: dict, expires_delta: timedelta | None = None) -> 
         expires_delta or timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
     )
     to_encode.update({"exp": expire, "type": "refresh"})
+    return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+
+
+def create_device_token(data: dict, expires_delta: timedelta | None = None) -> str:
+    """Long-lived token for a paired kitchen tablet (default 1 year); revocable in the DB."""
+    to_encode = data.copy()
+    expire = datetime.now(timezone.utc) + (expires_delta or timedelta(days=settings.DEVICE_TOKEN_EXPIRE_DAYS))
+    to_encode.update({"exp": expire, "type": "device"})
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 

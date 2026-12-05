@@ -24,6 +24,7 @@ class GuestTable(BaseModel):
     number: int
     seats: int
     session_id: str
+    ordering_paused: bool = False
 
 
 class GuestTab(BaseModel):
@@ -43,6 +44,7 @@ class ServiceRequestCreate(BaseModel):
 class ServiceRequestRead(BaseModel):
     id: str
     table_id: str
+    branch_id: str | None = None
     table_number: int | None = None
     kind: str
     payment_method: str

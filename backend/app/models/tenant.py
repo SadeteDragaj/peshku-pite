@@ -1,4 +1,4 @@
-"""Tenancy models: Restaurant (the tenant), Branch, Zone, Membership, AuditLog."""
+"""Tenancy models: Restaurant (the tenant), Branch, Zone, Membership, Invite, Device, AuditLog."""
 
 import uuid
 from datetime import datetime, timezone
@@ -40,6 +40,8 @@ RESERVED_SLUGS = frozenset(
         "logout",
         "signup",
         "onboarding",
+        "invite",
+        "pair",
         "demo",
         "t",
         "menu",
@@ -98,6 +100,8 @@ class Branch(TenantScoped, Base):
     slug: Mapped[str] = mapped_column(String(63), nullable=False)
     address: Mapped[str] = mapped_column(String(300), default="", nullable=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Guests can't send new orders while paused (kitchen overloaded, closing time)
+    ordering_paused: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
 
 
@@ -126,6 +130,51 @@ class Membership(TenantScoped, Base):
     # Branch ids this member works in; empty list = every branch
     branch_ids: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
+
+
+class Invite(TenantScoped, Base):
+    """A link that lets someone join the restaurant with a role. Only the token's hash is stored."""
+
+    __tablename__ = "invites"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    email: Mapped[str] = mapped_column(String(254), nullable=False)
+    role: Mapped[str] = mapped_column(String(20), nullable=False)
+    branch_ids: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    invited_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
+
+
+class DeviceKind(StrEnum):
+    KITCHEN = "kitchen"  # kitchen display: gets a long-lived device token
+    TABLE = "table"  # guest tablet on one table: gets the table's device key
+
+
+class Device(TenantScoped, BranchScoped, Base):
+    """A tablet paired with a one-time code, so it stays signed in for the whole shift (and after).
+
+    Only the pairing code's hash is stored; it expires after a few minutes and works once.
+    Revoking a kitchen device invalidates its token; revoking a table device rotates the
+    table's key.
+    """
+
+    __tablename__ = "devices"
+    __table_args__ = tenant_table_args("devices", refs={"table_id": "tables"}, branch=True)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    name: Mapped[str] = mapped_column(String(80), default="", nullable=False)
+    table_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    pairing_code_hash: Mapped[str | None] = mapped_column(String(64), unique=True, index=True, nullable=True)
+    pairing_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    paired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
 
 

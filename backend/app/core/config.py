@@ -10,6 +10,10 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+    # Paired kitchen tablets stay signed in this long (revocable any time)
+    DEVICE_TOKEN_EXPIRE_DAYS: int = 365
+    # Where invite links point (the frontend)
+    PUBLIC_APP_URL: str = "http://localhost:5173"
     CORS_ORIGINS: list[str] = ["http://localhost:5173"]
     # Pre-tenancy URLs (/t/7, /api/guest/…, /ws/orders without a slug) belong to this restaurant,
     # so printed QR codes and tablets set up before multi-tenancy keep working.

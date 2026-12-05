@@ -6,6 +6,17 @@ export default {
       // Peshku i Pitë palette – taken from the logo (teal fish, orange fins,
       // deep-teal lettering on a cream disc) and the blue mosaic wall.
       colors: {
+        // Tablio platform (screens that aren't a restaurant's own): white, charcoal, lime as a fill only
+        tablio: {
+          bg: "#F5F5F2",
+          card: "#FFFFFF",
+          ink: "#1D1F21",
+          muted: "#62676C",
+          line: "#E3E4E1",
+          lime: "#C8F135",
+          error: "#B42318",
+          "error-tint": "#FDECEA",
+        },
         brand: {
           cream: "#F3EAD8",
           paper: "#FFFDF8",

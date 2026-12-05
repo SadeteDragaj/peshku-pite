@@ -13,7 +13,7 @@ from app.models.table import Table
 
 @pytest_asyncio.fixture
 async def admin_header(client, db_session):
-    return await staff_header(client, db_session, "analytics_admin@test.com", "admin")
+    return await staff_header(client, db_session, "analytics_admin@test.com", "owner")
 
 
 @pytest_asyncio.fixture

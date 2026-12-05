@@ -2,14 +2,17 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { isLoggedIn, logout } from "../../lib/api";
+import { api, currentBranch, isLoggedIn, logout, setCurrentBranch } from "../../lib/api";
 import { tenantPath, useSlug } from "../../lib/tenant";
 import { staffSocketUrl } from "../../lib/ws";
 import { FishMark } from "../tablet/ui";
 
-export type StaffRole = "waiter" | "kitchen" | "admin" | "customer";
+/** A member's role in this restaurant. What each may do is decided by the API
+ * (backend app/core/permissions.py); the UI only hides what would be refused. */
+export type StaffRole = "owner" | "manager" | "waiter" | "kitchen";
+export const MANAGERS: StaffRole[] = ["owner", "manager"];
 
-function tokenPayload(): { sub?: string; role?: StaffRole; rs?: string } | null {
+function tokenPayload(): { sub?: string; did?: string; role?: string; rs?: string; type?: string } | null {
   const token = localStorage.getItem("token");
   if (!token) return null;
   try {
@@ -20,11 +23,18 @@ function tokenPayload(): { sub?: string; role?: StaffRole; rs?: string } | null 
 }
 
 export function currentRole(): StaffRole | null {
-  return tokenPayload()?.role ?? null;
+  const role = tokenPayload()?.role;
+  // Tokens issued before owner/manager existed say "admin" until their next refresh
+  return role === "admin" ? "owner" : ((role as StaffRole | undefined) ?? null);
 }
 
 export function currentUserId(): string | null {
   return tokenPayload()?.sub ?? null;
+}
+
+/** A paired kitchen display (device token), not a person. */
+export function isDevice(): boolean {
+  return tokenPayload()?.type === "device";
 }
 
 /** Slug of the restaurant the stored token belongs to. */
@@ -43,15 +53,59 @@ export function RequireStaff({ roles, children }: { roles: StaffRole[]; children
   return <>{children}</>;
 }
 
-const NAV = [
-  { to: "manager", label: "Menaxheri", roles: ["admin"] },
-  { to: "waiter", label: "Kamarieri", roles: ["waiter", "admin"] },
-  { to: "menu-manager", label: "Menyja", roles: ["admin"] },
-  { to: "kitchen", label: "Kuzhina", roles: ["kitchen", "waiter", "admin"] },
+const NAV: { to: string; label: string; roles: StaffRole[] }[] = [
+  { to: "manager", label: "Menaxheri", roles: MANAGERS },
+  { to: "waiter", label: "Kamarieri", roles: ["waiter", ...MANAGERS] },
+  { to: "menu-manager", label: "Menyja", roles: MANAGERS },
+  { to: "kitchen", label: "Kuzhina", roles: ["kitchen", "waiter", ...MANAGERS] },
 ];
 
-/** Where each role starts after signing in. */
-export const HOME_BY_ROLE: Record<string, string> = { kitchen: "kitchen", waiter: "waiter", admin: "manager" };
+/** Where each role starts after signing in (super-admins go to /admin). */
+export const HOME_BY_ROLE: Record<string, string> = {
+  owner: "manager",
+  manager: "manager",
+  waiter: "waiter",
+  kitchen: "kitchen",
+  admin: "manager",
+};
+
+interface Branch {
+  id: string;
+  name: string;
+}
+
+/** Owners and managers with more than one branch pick which one the screens show. */
+function BranchSwitcher() {
+  const slug = useSlug();
+  const role = currentRole();
+  const [branches, setBranches] = useState<Branch[]>([]);
+  useEffect(() => {
+    if (!role || !MANAGERS.includes(role)) return;
+    api.get<Branch[]>("/branches/").then(setBranches, () => setBranches([]));
+  }, [role, slug]);
+  if (branches.length < 2) return null;
+  return (
+    <label className="flex flex-none items-center gap-2 text-sm font-semibold text-[#D2E4DF]">
+      <span className="hidden sm:inline">Dega</span>
+      <select
+        aria-label="Dega"
+        value={currentBranch(slug) ?? ""}
+        onChange={(e) => {
+          setCurrentBranch(slug, e.target.value || null);
+          window.location.reload(); // every screen and its socket start over in the new branch
+        }}
+        className="h-11 rounded-xl bg-[#24504F] px-3 text-brand-paper"
+      >
+        <option value="">Të gjitha degët</option>
+        {branches.map((b) => (
+          <option key={b.id} value={b.id}>
+            {b.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 export function useClock() {
   const [now, setNow] = useState(() => new Date());
@@ -109,6 +163,7 @@ export function StaffHeader({ title, connected, children, large = false }: {
         <div className="order-last flex w-full flex-wrap items-center gap-3 lg:order-none lg:w-auto lg:flex-nowrap">{children}</div>
       )}
       <div className="flex-1" />
+      <BranchSwitcher />
       {connected !== undefined && (
         <span
           className={`flex flex-none items-center gap-2 text-sm font-semibold ${connected ? "text-[#A5CFC8]" : "text-brand-amber"}`}
@@ -121,8 +176,9 @@ export function StaffHeader({ title, connected, children, large = false }: {
       <span className={`hidden flex-none font-display font-bold tabular-nums lg:inline ${large ? "text-[34px]" : "text-2xl"}`}>{clock(now)}</span>
       <button
         onClick={() => {
+          const device = isDevice();
           logout();
-          navigate("/login");
+          navigate(device ? tenantPath(slug, "pair") : "/login");
         }}
         className="h-11 flex-none rounded-xl px-3 text-sm font-semibold text-[#D2E4DF] hover:bg-white/10"
       >

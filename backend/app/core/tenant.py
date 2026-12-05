@@ -31,8 +31,11 @@ class TenantContext:
     timezone: str = "Europe/Tirane"
     # Branch new rows go to when the code doesn't set one (single-branch restaurants)
     default_branch_id: str | None = None
-    # Branches the caller may act on; empty = all branches of the restaurant
+    # Branches whose rows this request sees and may write; empty = every branch.
+    # The member's branches, or the one picked in the branch switcher (X-Branch).
     branch_ids: tuple[str, ...] = field(default_factory=tuple)
+    # Branches the member may work in at all (which ``Branch`` rows they see); empty = every branch
+    allowed_branch_ids: tuple[str, ...] = field(default_factory=tuple)
 
 
 _current: ContextVar[TenantContext | None] = ContextVar("tenant", default=None)

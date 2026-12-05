@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toMs } from "../../lib/time";
-import { StaffHeader } from "../staff/StaffShell";
+import { StaffHeader, currentRole } from "../staff/StaffShell";
 import OrderCard, { visibleItems } from "./OrderCard";
 import { connectKdsSocket, useKdsStore } from "./kdsStore";
 import type { Order, StationFilter } from "./types";
@@ -18,6 +18,7 @@ export default function KdsBoard() {
   const updateStatus = useKdsStore((s) => s.updateStatus);
   const connected = useKdsStore((s) => s.connected);
   const [filter, setFilter] = useState<StationFilter>("kitchen");
+  const canPrep = currentRole() !== "waiter"; // waiters can watch the kitchen, not run it
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => connectKdsSocket(), []);
@@ -70,7 +71,7 @@ export default function KdsBoard() {
 
       <main className="grid min-h-0 flex-1 auto-rows-min grid-cols-[repeat(auto-fill,minmax(min(340px,100%),1fr))] gap-3 overflow-y-auto p-3 md:gap-5 md:p-6">
         {tickets.map((order) => (
-          <OrderCard key={order.id} order={order} station={filter} now={now} onUpdateStatus={updateStatus} />
+          <OrderCard key={order.id} order={order} station={filter} now={now} onUpdateStatus={updateStatus} canPrep={canPrep} />
         ))}
         {tickets.length === 0 && (
           <p className="col-span-full mt-24 text-center font-display text-3xl font-bold text-brand-muted">

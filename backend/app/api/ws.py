@@ -2,14 +2,16 @@
 
 Every connection must authenticate when it opens:
 
-* staff screens:  ``/ws/orders?token=<access token>`` (waiter, kitchen or admin)
+* staff screens:  ``/ws/orders?token=<access token>`` (any staff role), or a paired kitchen
+  tablet's device token
 * table tablets:  ``/ws/orders?slug=<restaurant>&table=<number>&key=<device key>``
   (no ``slug`` = settings.LEGACY_TENANT_SLUG, for tablets set up before multi-tenancy)
 
 Every connection belongs to one restaurant and only ever receives that restaurant's events.
 ``broadcast()`` stamps each message with the restaurant of the current request context, so
 callers can't forget it; with no restaurant in context the message is dropped.
-Staff receive all of their restaurant's events. A tablet only receives events about its own
+Staff receive their restaurant's events, limited to their branches when their membership (or
+device) is limited to some. A tablet only receives events about its own
 table, plus ``menu_changed`` so sold-out items update live.
 """
 
@@ -23,16 +25,15 @@ from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.deps import get_db, tenant_context_for
-from app.core.security import Role, decode_token
+from app.core.security import STAFF_ROLES, decode_token
 from app.core.tenant import current_tenant
 from app.models.table import Table
-from app.models.tenant import Membership, Restaurant, RestaurantStatus
+from app.models.tenant import Device, DeviceKind, Membership, Restaurant, RestaurantStatus
 from app.models.user import User
 
 router = APIRouter()
 log = logging.getLogger(__name__)
 
-STAFF_ROLES = {Role.WAITER, Role.KITCHEN, Role.ADMIN}
 SEND_TIMEOUT_S = 5
 # Events every tablet gets, whatever table they concern
 _TABLET_BROADCASTS = {"menu_changed"}
@@ -43,6 +44,14 @@ class Subscriber:
     restaurant_id: str
     kind: str  # "staff" | "table"
     table_id: str | None = None
+    branch_ids: frozenset[str] = frozenset()  # staff limited to some branches; empty = all
+
+
+def event_branch_id(message: dict) -> str | None:
+    for source in (message, message.get("order") or {}, message.get("request") or {}):
+        if source.get("branch_id"):
+            return source["branch_id"]
+    return None
 
 
 def event_table_id(message: dict) -> str | None:
@@ -56,7 +65,8 @@ def should_receive(sub: Subscriber, message: dict) -> bool:
     if message.get("restaurant_id") != sub.restaurant_id:
         return False
     if sub.kind == "staff":
-        return True
+        branch = event_branch_id(message)
+        return not (sub.branch_ids and branch and branch not in sub.branch_ids)
     if message.get("event") in _TABLET_BROADCASTS:
         return True
     return sub.table_id is not None and event_table_id(message) == sub.table_id
@@ -107,19 +117,28 @@ async def _authenticate(
     try:
         if token:
             payload = decode_token(token)
-            if not payload or payload.get("type") != "access":
+            if not payload or payload.get("type") not in ("access", "device"):
                 return None
-            user = await db.get(User, payload.get("sub"))
             restaurant = await db.get(Restaurant, payload.get("rid") or "")
-            if user is None or not user.active or restaurant is None:
+            if restaurant is None or restaurant.slug != payload.get("rs"):
                 return None
             await tenant_context_for(db, restaurant)
+            if payload["type"] == "device":
+                device = await db.get(Device, payload.get("did") or "")
+                if device is None or device.revoked_at is not None or device.kind != DeviceKind.KITCHEN:
+                    return None
+                return Subscriber(restaurant_id=restaurant.id, kind="staff", branch_ids=frozenset({device.branch_id}))
+            user = await db.get(User, payload.get("sub") or "")
+            if user is None or not user.active:
+                return None
             membership = (
                 await db.execute(select(Membership).where(Membership.user_id == user.id, Membership.active.is_(True)))
             ).scalar_one_or_none()
             if membership is None or membership.role not in STAFF_ROLES:
                 return None
-            return Subscriber(restaurant_id=restaurant.id, kind="staff")
+            return Subscriber(
+                restaurant_id=restaurant.id, kind="staff", branch_ids=frozenset(membership.branch_ids or ())
+            )
         if table is not None and key:
             restaurant = (
                 await db.execute(select(Restaurant).where(Restaurant.slug == (slug or settings.LEGACY_TENANT_SLUG)))

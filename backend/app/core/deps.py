@@ -1,4 +1,6 @@
-"""Shared FastAPI dependencies: DB session, current staff member (+ tenant), guest tenant, roles.
+"""Shared FastAPI dependencies: DB session, the caller (+ tenant), guest tenant, permissions.
+
+Endpoints declare what they need with ``require(Perm.X)`` (``app.core.permissions``).
 
 Staff requests are bound to the restaurant in their JWT (claim ``rid``). If the request
 also names a restaurant – ``X-Restaurant`` header or a ``{slug}`` path segment – it must
@@ -8,6 +10,7 @@ All tenant dependencies are ``async`` so the ContextVar they set is visible to t
 (sync dependencies run in a thread with a copied context).
 """
 
+from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException, Request, status
@@ -16,10 +19,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.permissions import Perm, check
 from app.core.security import Role, decode_token
 from app.core.tenant import TenantContext, set_tenant
 from app.db.session import async_session
-from app.models.tenant import Branch, Membership, Restaurant, RestaurantStatus
+from app.models.tenant import Branch, Device, DeviceKind, Membership, Restaurant, RestaurantStatus
 from app.models.user import User
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
@@ -37,11 +41,17 @@ async def get_db() -> AsyncSession:  # type: ignore[misc]
 # Tenant helpers
 # ---------------------------------------------------------------------------
 async def tenant_context_for(
-    db: AsyncSession, restaurant: Restaurant, branch_ids: tuple[str, ...] = ()
+    db: AsyncSession,
+    restaurant: Restaurant,
+    branch_ids: tuple[str, ...] = (),
+    allowed_branch_ids: tuple[str, ...] = (),
 ) -> TenantContext:
-    """Build the context for *restaurant*. Branch is the only one, or the first allowed."""
-    ctx = TenantContext(restaurant_id=restaurant.id, slug=restaurant.slug, timezone=restaurant.timezone)
-    set_tenant(ctx)  # Branch is tenant-scoped: bind first, then look it up
+    """Bind the request to *restaurant*, limited to *branch_ids* (empty = every branch).
+
+    New rows default to the first active branch in scope.
+    """
+    base = TenantContext(restaurant_id=restaurant.id, slug=restaurant.slug, timezone=restaurant.timezone)
+    set_tenant(base)  # Branch is tenant-scoped: bind first, then look it up
     query = select(Branch.id).where(Branch.active.is_(True)).order_by(Branch.created_at)
     if branch_ids:
         query = query.where(Branch.id.in_(branch_ids))
@@ -51,7 +61,8 @@ async def tenant_context_for(
         slug=restaurant.slug,
         timezone=restaurant.timezone,
         default_branch_id=default_branch,
-        branch_ids=branch_ids,
+        branch_ids=tuple(branch_ids),
+        allowed_branch_ids=tuple(allowed_branch_ids),
     )
     set_tenant(ctx)
     return ctx
@@ -64,47 +75,109 @@ def _unauthorized(detail: str) -> HTTPException:
 
 
 # ---------------------------------------------------------------------------
-# Current staff member – binds the request to their restaurant
+# Who is calling: a staff member, or a paired kitchen tablet
 # ---------------------------------------------------------------------------
-async def get_current_user(
+@dataclass
+class Principal:
+    """The caller of a staff endpoint, in the restaurant the request is bound to."""
+
+    role: str
+    restaurant: Restaurant
+    user: User | None = None  # a person signed in with email + password
+    device: Device | None = None  # a paired kitchen tablet (no person)
+    branch_ids: tuple[str, ...] = ()  # branches they may work in; empty = all
+
+    @property
+    def id(self) -> str:
+        return self.user.id if self.user is not None else self.device.id  # type: ignore[union-attr]
+
+
+async def authenticate(
     request: Request,
     token: Annotated[str, Depends(oauth2_scheme)],
     db: AsyncSession = Depends(get_db),
     x_restaurant: str | None = Header(default=None, alias="X-Restaurant"),
-) -> User:
-    """Validate the access token, bind the request to its restaurant and return the ``User``.
+    x_branch: str | None = Header(default=None, alias="X-Branch"),
+) -> Principal:
+    """Validate the token, bind the request to its restaurant (and branches) and return the caller.
 
-    ``user.membership`` holds the caller's Membership in that restaurant.
+    * ``X-Restaurant`` / a ``{slug}`` path segment must name the token's restaurant (else 403).
+    * ``X-Branch`` (branch switcher) narrows the request to one branch the caller may use.
     """
     payload = decode_token(token)
-    if payload is None or payload.get("type") != "access":
+    kind = payload.get("type") if payload else None
+    if kind not in ("access", "device"):
         raise _unauthorized("Invalid or expired access token")
-    user_id, restaurant_id = payload.get("sub"), payload.get("rid")
-    if not user_id or not restaurant_id:
+    restaurant_id = payload.get("rid")
+    if not restaurant_id:
         raise _unauthorized("Token has no restaurant – sign in again")
 
     # The route and the token must name the same restaurant
     claimed_slug = payload.get("rs")
-    route_slug = request.path_params.get("slug")
-    for named in (x_restaurant, route_slug):
+    for named in (x_restaurant, request.path_params.get("slug")):
         if named and named != claimed_slug:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not a member of this restaurant")
 
-    user = await db.get(User, user_id)
     restaurant = await db.get(Restaurant, restaurant_id)
-    if user is None or not user.active or restaurant is None or restaurant.slug != claimed_slug:
-        raise _unauthorized("User not found")
-
+    if restaurant is None or restaurant.slug != claimed_slug:
+        raise _unauthorized("Restaurant not found")
     await tenant_context_for(db, restaurant)
-    membership = (
-        await db.execute(select(Membership).where(Membership.user_id == user.id, Membership.active.is_(True)))
-    ).scalar_one_or_none()
-    if membership is None:
-        raise _unauthorized("No longer a member of this restaurant")
-    if membership.branch_ids:
-        await tenant_context_for(db, restaurant, tuple(membership.branch_ids))
-    user.membership = membership
-    return user
+
+    if kind == "access":
+        user = await db.get(User, payload.get("sub") or "")
+        if user is None or not user.active:
+            raise _unauthorized("User not found")
+        membership = (
+            await db.execute(select(Membership).where(Membership.user_id == user.id, Membership.active.is_(True)))
+        ).scalar_one_or_none()
+        if membership is None:
+            raise _unauthorized("No longer a member of this restaurant")
+        user.membership = membership
+        principal = Principal(
+            role=membership.role, restaurant=restaurant, user=user, branch_ids=tuple(membership.branch_ids or ())
+        )
+    else:
+        device = await db.get(Device, payload.get("did") or "")
+        if device is None or device.revoked_at is not None or device.kind != DeviceKind.KITCHEN:
+            raise _unauthorized("This device was unpaired – pair it again")
+        principal = Principal(
+            role=Role.KITCHEN, restaurant=restaurant, device=device, branch_ids=(device.branch_id,)
+        )
+
+    scope = principal.branch_ids
+    if x_branch:
+        if scope and x_branch not in scope:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not your branch")
+        exists = (await db.execute(select(Branch.id).where(Branch.id == x_branch))).scalar_one_or_none()
+        if exists is None:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not your branch")
+        scope = (x_branch,)
+    if scope or principal.branch_ids:
+        await tenant_context_for(db, restaurant, scope, principal.branch_ids)
+    return principal
+
+
+async def get_current_user(principal: Principal = Depends(authenticate)) -> User:
+    """The signed-in *person* (not a paired device). ``user.membership`` is their Membership here."""
+    if principal.user is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Staff sign-in required")
+    return principal.user
+
+
+def require(*perms: Perm):
+    """Dependency: the caller's role here must have every permission in *perms*.
+
+    Usage: ``@router.get(..., dependencies=[Depends(require(Perm.REPORTS))])`` or
+    ``actor: Principal = Depends(require(Perm.STAFF_MANAGE))``.
+    """
+
+    async def _require(principal: Principal = Depends(authenticate)) -> Principal:
+        for perm in perms:
+            check(principal.role, perm)
+        return principal
+
+    _require.perms = perms  # type: ignore[attr-defined]  # read by the policy-coverage test
+    return _require
 
 
 # ---------------------------------------------------------------------------
@@ -124,24 +197,15 @@ async def guest_restaurant(request: Request, db: AsyncSession = Depends(get_db))
 
 
 # ---------------------------------------------------------------------------
-# Role-based access
+# Platform (Tablio super-admin) – not bound to any restaurant
 # ---------------------------------------------------------------------------
-def tenant_role(user: User) -> str | None:
-    return user.membership.role if user.membership is not None else None
-
-
-class RoleChecker:
-    """Dependency that ensures the caller's role *in this restaurant* is one of the allowed roles.
-
-    Usage::
-
-        @router.get("/admin", dependencies=[Depends(RoleChecker([Role.ADMIN]))])
-    """
-
-    def __init__(self, allowed_roles: list[Role | str]):
-        self.allowed_roles = [str(r) for r in allowed_roles]
-
-    async def __call__(self, user: Annotated[User, Depends(get_current_user)]) -> User:
-        if tenant_role(user) not in self.allowed_roles:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permissions")
-        return user
+async def require_superadmin(
+    token: Annotated[str, Depends(oauth2_scheme)], db: AsyncSession = Depends(get_db)
+) -> User:
+    payload = decode_token(token)
+    if payload is None or payload.get("type") != "access" or not payload.get("sa"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Platform admins only")
+    user = await db.get(User, payload.get("sub") or "")
+    if user is None or not user.active or not user.is_superadmin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Platform admins only")
+    return user

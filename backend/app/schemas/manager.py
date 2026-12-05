@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field
 
-StaffRole = Literal["waiter", "kitchen", "admin"]
+StaffRole = Literal["owner", "manager", "waiter", "kitchen"]
 
 
 # ---------------------------------------------------------------------------
@@ -19,6 +19,7 @@ class StaffMember(BaseModel):
     active: bool
     created_at: datetime
     table_numbers: list[int] = []
+    branch_ids: list[str] = []  # empty = every branch
 
 
 class StaffCreate(BaseModel):
@@ -26,6 +27,7 @@ class StaffCreate(BaseModel):
     full_name: str = Field(min_length=1, max_length=120)
     password: str = Field(min_length=8, max_length=128)
     role: StaffRole = "waiter"
+    branch_ids: list[str] = []
 
 
 class StaffUpdate(BaseModel):
@@ -33,6 +35,7 @@ class StaffUpdate(BaseModel):
     role: StaffRole | None = None
     password: str | None = Field(default=None, min_length=8, max_length=128)
     active: bool | None = None
+    branch_ids: list[str] | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -45,8 +48,13 @@ class ManagerTable(BaseModel):
     occupied: bool
     assigned_waiter_id: str | None = None
     assigned_waiter_name: str = ""
+    ordering_paused: bool = False
     open_orders: int = 0
     pending_total: float = 0.0
+
+
+class PauseRequest(BaseModel):
+    paused: bool
 
 
 class TableAssignment(BaseModel):

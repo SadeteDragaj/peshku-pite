@@ -53,9 +53,24 @@ async function refreshToken(): Promise<boolean> {
   return refreshing;
 }
 
+/* ---------------------------------------------------------------- branch switcher */
+
+const branchKey = (slug: string) => `tablio.branch.${slug}`;
+
+/** Branch the owner/manager picked for this restaurant's screens; null = all branches. */
+export function currentBranch(slug: string | null): string | null {
+  return slug ? localStorage.getItem(branchKey(slug)) : null;
+}
+
+export function setCurrentBranch(slug: string, branchId: string | null) {
+  if (branchId) localStorage.setItem(branchKey(slug), branchId);
+  else localStorage.removeItem(branchKey(slug));
+}
+
 export async function request<T>(path: string, init?: RequestInit, retry = true): Promise<T> {
   const token = localStorage.getItem("token");
   const slug = currentSlug();
+  const branch = token ? currentBranch(slug) : null;
   const res = await fetch(`${BASE}${path}`, {
     ...init,
     headers: {
@@ -63,11 +78,24 @@ export async function request<T>(path: string, init?: RequestInit, retry = true)
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       // The server refuses a token from another restaurant than the screen's
       ...(token && slug ? { "X-Restaurant": slug } : {}),
+      ...(branch ? { "X-Branch": branch } : {}),
       ...init?.headers,
     },
   });
+  if (res.status === 403 && branch && retry) {
+    const err = await parseError(res);
+    if (err.detail !== "Not your branch") throw err;
+    // The picked branch is no longer ours (or gone): fall back to all of ours
+    setCurrentBranch(slug!, null);
+    return request<T>(path, init, false);
+  }
   if (res.status === 401 && retry && token && (await refreshToken())) {
     return request<T>(path, init, false);
+  }
+  if (res.status === 401 && token && isDeviceToken(token) && slug) {
+    // A kitchen display that was unpaired: show the pairing screen
+    logout();
+    window.location.assign(`/${slug}/pair`);
   }
   if (!res.ok) throw await parseError(res);
   if (res.status === 204) return undefined as T;
@@ -87,10 +115,27 @@ export const api = {
 
 /* ---------------------------------------------------------------- staff auth */
 
+function isDeviceToken(token: string): boolean {
+  try {
+    return JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).type === "device";
+  } catch {
+    return false;
+  }
+}
+
 export interface StaffUser {
   id: string;
   email: string;
-  role: "customer" | "waiter" | "kitchen" | "admin";
+  role: "owner" | "manager" | "waiter" | "kitchen";
+  permissions: string[];
+  is_device: boolean;
+}
+
+/** Store a token pair (sign-in, invite accepted) or a paired kitchen display's device token. */
+export function storeTokens(access: string, refresh?: string) {
+  localStorage.setItem("token", access);
+  if (refresh) localStorage.setItem("refresh_token", refresh);
+  else localStorage.removeItem("refresh_token");
 }
 
 export interface LoginResult {
@@ -105,8 +150,7 @@ export async function login(email: string, password: string, restaurant?: string
     { method: "POST", body: JSON.stringify({ email, password, ...(restaurant ? { restaurant } : {}) }) },
     false,
   );
-  localStorage.setItem("token", body.access_token);
-  localStorage.setItem("refresh_token", body.refresh_token);
+  storeTokens(body.access_token, body.refresh_token);
   return { role: body.role, restaurant_slug: body.restaurant_slug };
 }
 

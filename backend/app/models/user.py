@@ -27,6 +27,8 @@ class User(Base):
         String(20), default="customer", nullable=False
     )  # legacy, pre-tenancy role; authority now comes from Membership.role
     full_name: Mapped[str] = mapped_column(String(120), default="", nullable=False)
+    # Tablio platform operator (super-admin): sees every restaurant, belongs to none
+    is_superadmin: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     # Removed staff are deactivated, not deleted, so their sales history stays intact
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
