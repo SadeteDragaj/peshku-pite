@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -25,7 +25,14 @@ class OrderStatus(StrEnum):
 
 class Order(TenantScoped, BranchScoped, Base):
     __tablename__ = "orders"
-    __table_args__ = tenant_table_args("orders", refs={"table_id": "tables"}, branch=True, referenced=True)
+    __table_args__ = tenant_table_args(
+        "orders",
+        # A retried request (lost response, offline queue, double tap) never makes a second order
+        UniqueConstraint("restaurant_id", "client_request_id", name="uq_orders_restaurant_client_request"),
+        refs={"table_id": "tables"},
+        branch=True,
+        referenced=True,
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     table_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
@@ -35,6 +42,8 @@ class Order(TenantScoped, BranchScoped, Base):
     # Waiter responsible for the table when the order was placed (for per-waiter sales)
     waiter_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
     notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    # Idempotency-Key the client sent with the order (None for orders made before Phase 3)
+    client_request_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),

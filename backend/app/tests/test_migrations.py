@@ -194,3 +194,32 @@ def test_empty_database_migrates_cleanly(fresh_db, monkeypatch):
     _alembic(monkeypatch, "upgrade", "head")
     assert _run(lambda c: c.execute(sa.text("SELECT count(*) FROM restaurants")).scalar()) == 0
     assert _run(lambda c: compare_metadata(MigrationContext.configure(c), Base.metadata)) == []
+
+
+def test_realtime_migration_keeps_every_order(fresh_db, monkeypatch):
+    _alembic(monkeypatch, "upgrade", "0005")
+    _run(_script(PRE_TENANCY_DATA))
+    _alembic(monkeypatch, "upgrade", "0007")
+    counts = _run(_counts)
+    schema_0007 = _run(_schema)
+
+    _alembic(monkeypatch, "upgrade", "0008")
+
+    def check(conn):
+        assert _counts(conn) == counts
+        assert conn.execute(sa.text("SELECT event_seq FROM restaurants")).scalars().all() == [0]
+        keys = conn.execute(sa.text("SELECT DISTINCT client_request_id FROM orders")).scalars().all()
+        assert keys == [None]  # old orders have no key, and NULLs never collide
+        # The database itself refuses a second order with the same key
+        conn.execute(
+            sa.text("UPDATE orders SET client_request_id = 'same-key-1' WHERE id = (SELECT min(id) FROM orders)")
+        )
+        with pytest.raises(sa.exc.IntegrityError):
+            with conn.begin_nested():
+                conn.execute(sa.text("UPDATE orders SET client_request_id = 'same-key-1'"))
+        conn.execute(sa.text("UPDATE orders SET client_request_id = NULL"))
+
+    _run(check)
+    _alembic(monkeypatch, "downgrade", "0007")
+    assert _run(_counts) == counts
+    assert _run(_schema) == schema_0007

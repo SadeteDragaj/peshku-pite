@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api } from "../../lib/api";
 import { toDate } from "../../lib/time";
+import type { ConnState } from "../../lib/realtime";
 import { StaffHeader, connectOrderSocket, currentRole, currentUserId } from "../staff/StaffShell";
 import { Devices, Invites } from "./DevicesAndInvites";
 import type { DaySummary, ManagerTable, ReviewsOverview, StaffMember, StaffRole } from "./types";
@@ -46,24 +47,28 @@ export const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Diçka 
 
 export default function ManagerBoard() {
   const [tab, setTab] = useState<Tab>("today");
-  const [connected, setConnected] = useState(false);
+  const [conn, setConn] = useState<ConnState>("connecting");
   // Bumped on every live order/table event so the open tab can refetch
   const [tick, setTick] = useState(0);
 
   useEffect(
     () =>
-      connectOrderSocket((evt) => {
-        const e = String(evt?.event ?? "");
-        if (e.startsWith("order") || e.startsWith("table") || e.startsWith("service_request") || e === "staff_changed") {
-          setTick((t) => t + 1);
-        }
-      }, setConnected),
+      connectOrderSocket(
+        (evt) => {
+          const e = String(evt?.event ?? "");
+          if (e.startsWith("order") || e.startsWith("table") || e.startsWith("service_request") || e === "staff_changed") {
+            setTick((t) => t + 1);
+          }
+        },
+        setConn,
+        () => setTick((t) => t + 1), // missed too much: the open tab refetches
+      ),
     [],
   );
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-brand-cream text-brand-ink">
-      <StaffHeader title="Stafi" connected={connected} />
+      <StaffHeader title="Stafi" conn={conn} />
       <nav className="scroll-thin flex flex-none gap-1 overflow-x-auto border-b border-brand-line bg-brand-paper px-3 py-2 md:px-6" aria-label="Seksionet e menaxherit">
         {TABS.map(([id, label]) => (
           <button

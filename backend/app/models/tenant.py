@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -85,6 +85,9 @@ class Restaurant(Base):
     branding: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     # Operational settings, e.g. {"kds_amber_min": 8, "kds_red_min": 15}
     settings: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    # Last real-time event number (app.models.event). Bumped under the row lock in the same
+    # transaction as the change, so events are numbered in commit order without gaps.
+    event_seq: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now, nullable=False)
 

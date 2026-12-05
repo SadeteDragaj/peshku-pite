@@ -3,12 +3,21 @@
 Prices are always computed here from the menu – never trusted from the client.
 """
 
+import logging
+import re
+
 from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.menu import MenuItem
 from app.models.order import Order, OrderItem
+from app.models.table import Table
 from app.schemas.order import OrderItemCreate, OrderRead
+from app.services import events
+
+log = logging.getLogger("tablio.orders")
 
 
 async def build_order_item(line: OrderItemCreate, db: AsyncSession) -> OrderItem:
@@ -59,3 +68,97 @@ async def build_order_item(line: OrderItemCreate, db: AsyncSession) -> OrderItem
 def order_payload(order: Order) -> dict:
     """JSON-safe order dict for WebSocket events."""
     return OrderRead.model_validate(order).model_dump(mode="json")
+
+
+# ---------------------------------------------------------------------------
+# Creating an order – idempotent
+# ---------------------------------------------------------------------------
+IDEMPOTENCY_KEY = re.compile(r"^[A-Za-z0-9_\-:.]{8,64}$")
+
+
+def check_idempotency_key(key: str | None) -> str | None:
+    if key is not None and not IDEMPOTENCY_KEY.match(key):
+        raise HTTPException(status_code=400, detail="Idempotency-Key must be 8–64 letters, digits, - _ : .")
+    return key
+
+
+async def _order_with_key(db: AsyncSession, key: str) -> Order | None:
+    return (await db.execute(select(Order).where(Order.client_request_id == key))).scalar_one_or_none()
+
+
+def _replay(order: Order, table: Table, key: str) -> Order:
+    if order.table_id != table.id:
+        raise HTTPException(status_code=409, detail="This Idempotency-Key was already used for another order")
+    log.info("order replayed", extra={"order_id": order.id, "table_number": table.number, "idempotency_key": key})
+    return order
+
+
+async def create_order(
+    db: AsyncSession,
+    table: Table,
+    lines: list[OrderItemCreate],
+    notes: str = "",
+    idempotency_key: str | None = None,
+    occupy_table: bool = False,
+) -> tuple[Order, bool]:
+    """Create an order for *table* and publish ``order_created``. Returns ``(order, created)``.
+
+    The same *idempotency_key* always yields the same order: a retry after a lost response,
+    a tablet's offline queue sending again, or two taps at once never make a second order
+    (the database's unique (restaurant_id, client_request_id) settles concurrent duplicates).
+    """
+    from app.api.inventory import consume_for_order  # api module imports this one
+
+    if idempotency_key:
+        existing = await _order_with_key(db, idempotency_key)
+        if existing is not None:
+            return _replay(existing, table, idempotency_key), False
+
+    order = Order(
+        table_id=table.id,
+        branch_id=table.branch_id,
+        session_id=table.session_id,
+        waiter_id=table.assigned_waiter_id,
+        notes=notes,
+        client_request_id=idempotency_key,
+    )
+    for line in lines:
+        order.items.append(await build_order_item(line, db))
+    if occupy_table:
+        table.occupied = True
+    db.add(order)
+    try:
+        await db.flush()  # a concurrent duplicate fails here, on the unique key
+        for line in lines:
+            await consume_for_order(order.id, line.menu_item_id, line.quantity, db)
+        await db.refresh(order)
+        events.record(
+            db,
+            {
+                "event": "order_created",
+                "order_id": order.id,
+                "table_id": table.id,
+                "branch_id": table.branch_id,
+                "table_number": table.number,
+                "status": order.status,
+                "order": order_payload(order),
+            },
+        )
+        await events.commit_and_publish(db)
+    except IntegrityError:
+        await db.rollback()
+        events.discard(db)
+        existing = await _order_with_key(db, idempotency_key) if idempotency_key else None
+        if existing is None:
+            raise
+        return _replay(existing, table, idempotency_key), False
+    log.info(
+        "order created",
+        extra={
+            "order_id": order.id,
+            "table_number": table.number,
+            "items": len(lines),
+            "idempotency_key": idempotency_key,
+        },
+    )
+    return order, True

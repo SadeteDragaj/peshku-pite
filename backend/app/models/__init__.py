@@ -1,5 +1,6 @@
 """Re-export all models so Alembic and Base.metadata see them."""
 
+from app.models.event import Event  # noqa: F401
 from app.models.inventory import InventoryItem, InventoryTransaction, MenuItemIngredient  # noqa: F401
 from app.models.menu import MenuCategory, MenuItem  # noqa: F401
 from app.models.order import Order, OrderItem  # noqa: F401

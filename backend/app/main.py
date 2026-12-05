@@ -8,6 +8,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+# Ensure all models are imported so Base.metadata is complete
+import app.models  # noqa: F401
 from app.api import (
     analytics,
     auth,
@@ -25,13 +27,11 @@ from app.api import (
     waiter,
     ws,
 )
+from app.api.ws import manager as realtime
 from app.core.config import settings
+from app.core.logging import RequestLogMiddleware, configure_logging
 from app.core.tenant import TenantContextMiddleware
-from app.db.session import engine
-
-# Ensure all models are imported so Base.metadata is complete
-import app.models  # noqa: F401
-
+from app.db.session import async_session, engine
 
 OPENAPI_TAGS = [
     {"name": "auth", "description": "Authentication: login, token refresh, whoami"},
@@ -52,10 +52,15 @@ OPENAPI_TAGS = [
 ]
 
 
+configure_logging(settings.LOG_FORMAT, settings.LOG_LEVEL)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Schema is managed by Alembic only: `alembic upgrade head`
+    await realtime.start(realtime.session_factory or async_session)  # only events committed from now on
     yield
+    await realtime.stop()
     await engine.dispose()
 
 
@@ -66,6 +71,8 @@ app = FastAPI(
     openapi_tags=OPENAPI_TAGS,
 )
 
+# Innermost first: the access log is written while the request's tenant is still known
+app.add_middleware(RequestLogMiddleware)
 app.add_middleware(TenantContextMiddleware)
 app.add_middleware(
     CORSMiddleware,
@@ -73,6 +80,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Request-ID", "Idempotent-Replayed"],
 )
 
 # REST routers

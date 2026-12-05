@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { api } from "../../lib/api";
+import { connectRealtime, type ConnState } from "../../lib/realtime";
 import { staffSocketUrl } from "../../lib/ws";
 import type { CloseOrderResponse, ServiceRequest, SplitBillResponse, TableOverview } from "./types";
 
@@ -11,9 +12,11 @@ interface WaiterState {
   loading: boolean;
   error: string | null;
   connected: boolean;
+  conn: ConnState;
 
   /* Actions */
   setConnected: (v: boolean) => void;
+  setConn: (conn: ConnState) => void;
   loadTables: (mineOnly?: boolean) => Promise<void>;
   loadRequests: () => Promise<void>;
   resolveRequest: (requestId: string) => Promise<void>;
@@ -30,8 +33,10 @@ export const useWaiterStore = create<WaiterState>((set, get) => ({
   loading: false,
   error: null,
   connected: false,
+  conn: "connecting",
 
-  setConnected: (v) => set({ connected: v }),
+  setConnected: (v) => set({ connected: v, conn: v ? "live" : "reconnecting" }),
+  setConn: (conn) => set({ conn, connected: conn === "live" }),
 
   loadTables: async (mineOnly = false) => {
     set({ loading: true, error: null });
@@ -93,10 +98,6 @@ export const useWaiterStore = create<WaiterState>((set, get) => ({
 /* --------------------------------------------------------------------------
  * WebSocket hook for waiter dashboard
  * -------------------------------------------------------------------------- */
-let ws: WebSocket | null = null;
-let timer: ReturnType<typeof setTimeout> | null = null;
-let closedByUs = false;
-
 const REQUEST_TEXT: Record<string, string> = {
   waiter: "Thirri kamarierin",
   water: "Kërkoi ujë",
@@ -104,50 +105,26 @@ const REQUEST_TEXT: Record<string, string> = {
 };
 
 export function connectWaiterSocket() {
-  const store = useWaiterStore.getState();
-  closedByUs = false;
-
-  async function open() {
-    const url = await staffSocketUrl();
-    if (closedByUs) return;
-    ws = new WebSocket(url);
-
-    ws.onopen = () => {
-      store.setConnected(true);
-      store.loadTables();
-      store.loadRequests();
-    };
-
-    ws.onmessage = (e) => {
-      try {
-        const data = JSON.parse(e.data);
-        store.handleWsEvent(data);
-
-        if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
-        if (data.event === "order_created") {
-          new Notification(`Tavolina ${data.table_number ?? ""} · porosi e re`, { tag: data.order_id });
-        } else if (data.event === "order_status_changed" && data.new_status === "ready") {
-          new Notification(`Tavolina ${data.order?.table_number ?? ""} · porosia gati`, { tag: `${data.order_id}-ready` });
-        } else if (data.event === "service_request") {
-          const r = data.request;
-          new Notification(`Tavolina ${r.table_number} · ${REQUEST_TEXT[r.kind] ?? r.kind}`, { tag: r.id });
-        }
-      } catch {
-        /* ignore */
+  const live = connectRealtime({
+    url: staffSocketUrl,
+    onResync: () => {
+      const store = useWaiterStore.getState();
+      void store.loadTables();
+      void store.loadRequests();
+    },
+    onState: (conn) => useWaiterStore.getState().setConn(conn),
+    onEvent: (data: Record<string, any>) => {
+      useWaiterStore.getState().handleWsEvent(data);
+      if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+      if (data.event === "order_created") {
+        new Notification(`Tavolina ${data.table_number ?? ""} · porosi e re`, { tag: data.order_id });
+      } else if (data.event === "order_status_changed" && data.new_status === "ready") {
+        new Notification(`Tavolina ${data.order?.table_number ?? ""} · porosia gati`, { tag: `${data.order_id}-ready` });
+      } else if (data.event === "service_request") {
+        const r = data.request;
+        new Notification(`Tavolina ${r.table_number} · ${REQUEST_TEXT[r.kind] ?? r.kind}`, { tag: r.id });
       }
-    };
-
-    ws.onclose = () => {
-      store.setConnected(false);
-      if (!closedByUs) timer = setTimeout(() => void open(), 2000);
-    };
-  }
-
-  void open();
-
-  return () => {
-    closedByUs = true;
-    if (timer) clearTimeout(timer);
-    ws?.close();
-  };
+    },
+  });
+  return () => live.close();
 }

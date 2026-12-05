@@ -1,18 +1,18 @@
 """Inventory management endpoints."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select, func
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_user, get_db, require
 from app.core.permissions import Perm
-from app.models.menu import MenuItem
 from app.models.inventory import (
     InventoryItem,
     InventoryTransaction,
     MenuItemIngredient,
     TransactionType,
 )
+from app.models.menu import MenuItem
 from app.models.user import User
 from app.schemas.inventory import (
     IngredientLinkCreate,
@@ -277,12 +277,23 @@ async def consume_for_order(order_id: str, menu_item_id: str, quantity: int, db:
         if not item:
             continue
         change = -(link.quantity_needed * quantity)
-        if item.quantity_on_hand + change < 0:
+        # Atomic in the database: two orders at once can't both spend the same stock
+        done = await db.execute(
+            update(InventoryItem)
+            .where(InventoryItem.id == item.id, InventoryItem.quantity_on_hand + change >= 0)
+            .values(quantity_on_hand=InventoryItem.quantity_on_hand + change)
+            .execution_options(synchronize_session=False)
+        )
+        if done.rowcount != 1:
+            await db.refresh(item)
             raise HTTPException(
                 status_code=400,
-                detail=f"Insufficient stock for '{item.name}' (need {abs(change)} {item.unit}, have {item.quantity_on_hand})",
+                detail=(
+                    f"Insufficient stock for '{item.name}' "
+                    f"(need {abs(change)} {item.unit}, have {item.quantity_on_hand})"
+                ),
             )
-        item.quantity_on_hand += change
+        await db.refresh(item)
         db.add(
             InventoryTransaction(
                 inventory_item_id=item.id,

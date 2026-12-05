@@ -163,6 +163,11 @@ const sq = {
   keyInvalidBody: "Thirrni stafin për ta lidhur sërish.",
   errorGeneric: "Diçka shkoi keq. Provoni sërish.",
   orderingPaused: "Porositë nga tableti janë ndalur për momentin. Thirrni kamarierin – shporta juaj ruhet.",
+  reconnecting: "Po rilidhemi… Porositë ruhen dhe dërgohen vetë.",
+  queuedTitle: "Në pritje të lidhjes",
+  queuedBody: "Porosia është ruajtur në tablet dhe dërgohet automatikisht sapo të kthehet lidhja.",
+  queuedBadge: "Në pritje",
+  orderRejected: "Një porosi nuk u pranua. Artikujt u kthyen në shportë – kontrollojini dhe dërgojeni sërish.",
 };
 
 type Strings = typeof sq;
@@ -308,6 +313,11 @@ const en: Strings = {
   keyInvalidBody: "Please call a member of staff to link it again.",
   errorGeneric: "Something went wrong. Please try again.",
   orderingPaused: "Tablet ordering is paused right now. Please call a waiter – your basket is kept.",
+  reconnecting: "Reconnecting… Orders are kept and sent automatically.",
+  queuedTitle: "Waiting for connection",
+  queuedBody: "Your order is saved on this tablet and will be sent automatically as soon as the connection is back.",
+  queuedBadge: "Waiting",
+  orderRejected: "An order could not be accepted. Its items are back in your basket – check them and send again.",
 };
 
 export const STRINGS: Record<Lang, Strings> = { sq, en };

@@ -44,10 +44,23 @@ TEST_POSTGRES_URL=postgresql+asyncpg://…/scratch pytest app/tests/test_migrati
 cd frontend && npm test
 ```
 
-End-to-end smoke test against a running server (guest orders → kitchen receives → status updates):
+End-to-end smoke test against a running server (guest orders → kitchen receives → status
+updates; also an idempotent resend and a kitchen reconnect with `last_seq`). It places a real
+order on that table:
 
 ```bash
 python backend/scripts/smoke_e2e.py --base http://localhost:8000 --slug peshku-i-pite --table 7 --key <device key>
+```
+
+Load test – a busy evening with misbehaving devices. It creates a scratch database
+`tablio_load` (dropped and re-created; it refuses any other name), starts a real server and runs
+tablets that double-tap, lose answers and retry, against kitchen displays that keep losing
+their connection. It fails unless every order exists exactly once and every display saw every
+event exactly once, in order:
+
+```bash
+cd backend && python scripts/load_test.py --pg postgresql+asyncpg://postgres:postgres@localhost:55432
+python scripts/load_test.py --tables 80 --orders 25 --kitchens 5   # 2,000 orders
 ```
 
 ## Environment variables (backend)
@@ -62,6 +75,10 @@ python backend/scripts/smoke_e2e.py --base http://localhost:8000 --slug peshku-i
 | `SEED_STAFF_PASSWORD` | `ndrysho-kete` | Password for seeded dev staff |
 | `PUBLIC_APP_URL` | `http://localhost:5173` | Base of invite links |
 | `DEVICE_TOKEN_EXPIRE_DAYS` | `365` | How long a paired kitchen display stays signed in (revocable any time) |
+| `EVENT_RETENTION_HOURS` | `48` | How long live events are kept for replay |
+| `EVENT_REPLAY_LIMIT` | `500` | A screen that missed more reloads instead of replaying |
+| `LOG_FORMAT` | `json` | `json` (one object per line) or `text` |
+| `LOG_LEVEL` | `INFO` | |
 
 Frontend: `VITE_LEGACY_TENANT_SLUG` (default `peshku-i-pite`).
 
@@ -121,6 +138,62 @@ from app.core.tenant import TenantContext, system_scope, tenant_scope
 #    menu, then User + Membership(user_id=…, role="owner")
 ```
 
+## Real-time and reliability
+
+The rule: during a busy evening no order is lost or created twice, and every screen sees
+every change it may see exactly once, in order – also after its connection drops.
+
+**Event log.** Every live update is written to `events` in the same transaction as the change
+(`app/services/events.py`), numbered per restaurant (`restaurants.event_seq`, bumped under the
+row lock right before commit, so numbers follow commit order with no gaps). A failed request
+leaves no event. After the commit the request publishes the log in order; a poller (every 2 s)
+picks up anything a crashed request did not send. Events are pruned after
+`EVENT_RETENTION_HOURS`.
+
+**Groups.** A socket joins `staff[restaurant][role][branch]` or `tablets[restaurant][table]`
+(`app/api/ws.py`). `ROUTES` says which roles and tablets get each event type – e.g. kitchens
+don't get service requests, a tablet only gets its own table. Each socket has its own queue and
+writer, so a slow or dead screen is disconnected (it replays on reconnect) instead of holding up
+the others.
+
+**Protocol** (`/ws/orders`):
+
+| | |
+|---|---|
+| connect | staff `?token=…`, tablet `?slug=…&table=…&key=…`; add `&last_seq=<n>` when reconnecting |
+| ← `{"event":"hello","seq":<latest>}` | always first |
+| ← replay | every event after `last_seq` this screen may see, then live ones (never twice) |
+| ← `{"event":"resync_required"}` | missed more than `EVENT_REPLAY_LIMIT`, or pruned: reload from the API |
+| → any text | ← `{"event":"pong"}` (heartbeat) |
+
+The browser side is `frontend/src/lib/realtime.ts`, used by the kitchen, waiter, manager and
+tablet screens: exponential backoff with jitter (0.5 s → 30 s), ping every 20 s and reconnect
+after 45 s of silence, reconnect at once when the browser comes back online, dedupe by `seq`.
+Staff headers show **Live / Po rilidhet… / Pa internet**; the tablet shows a banner.
+
+**Idempotent orders.** `POST …/orders` accepts an `Idempotency-Key` header (8–64 of
+`A-Z a-z 0-9 _ - : .`). The same key always returns the same order – `200` with
+`Idempotent-Replayed: true` instead of `201` – even when two copies arrive at once
+(`UNIQUE (restaurant_id, client_request_id)` settles the race). A key reused for another table
+is refused (`409`). Repeating a status change or closing an order twice is a no-op.
+
+**Tablet outbox.** The tablet writes every order to localStorage (`tablio.outbox.{slug}.{table}`)
+with its key *before* sending. No answer (offline, timeout after 10 s, 5xx) → the cart is emptied,
+the order shows as "Në pritje të lidhjes" on the status screen and is sent again with the same
+key: with backoff, when the browser is back online, when the live connection returns, and after a
+reload. Refused at once (sold out, ordering paused) → the review screen says why and the cart is
+kept; refused later → the lines go back into the cart with a message.
+
+**Stock.** Inventory is deducted with one conditional `UPDATE` (never below zero), so two orders
+can't both take the last portion.
+
+**Logs.** One JSON line per request (`tablio.http`: method, path, status, duration) and per
+event, each with `request_id` (also the `X-Request-ID` response header), `restaurant_id`,
+`restaurant` and `branch_id`.
+
+Limits: the publisher is per process. With several server processes each still delivers its own
+commits at once and the others' within the 2 s poll; nothing is lost.
+
 ## Peshku i Pitë (tenant #1)
 
 | Who | URL | Login |
@@ -152,6 +225,8 @@ alembic upgrade head   # 0005 adds tables the old migrations lacked; 0006 moves 
 downgrade is lossless while Peshku i Pitë is the only restaurant, and refuses otherwise.
 `0007` renames the role `admin` to `owner` and adds devices, invites, pause flags and
 `is_superadmin`; its downgrade turns owner/manager back into `admin`.
+`0008` adds the event log, `restaurants.event_seq` and `orders.client_request_id`; it changes no
+existing row.
 
 ## Pre-commit hooks
 ```bash

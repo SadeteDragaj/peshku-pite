@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { api, currentBranch, isLoggedIn, logout, setCurrentBranch } from "../../lib/api";
 import { tenantPath, useSlug } from "../../lib/tenant";
+import { connectRealtime, type ConnState } from "../../lib/realtime";
 import { staffSocketUrl } from "../../lib/ws";
 import { FishMark } from "../tablet/ui";
 
@@ -118,9 +119,35 @@ export function useClock() {
 
 export const clock = (d: Date) => d.toLocaleTimeString("sq-AL", { hour: "2-digit", minute: "2-digit", hour12: false });
 
-export function StaffHeader({ title, connected, children, large = false }: {
+const CONN_LABEL: Record<ConnState, string> = {
+  connecting: "Po lidhet…",
+  live: "Live",
+  reconnecting: "Po rilidhet…",
+  offline: "Pa internet",
+};
+
+/** Live / reconnecting / offline, always visible: a screen that isn't live may be missing orders. */
+export function ConnBadge({ conn }: { conn: ConnState }) {
+  const live = conn === "live";
+  const tone = live ? "text-[#A5CFC8]" : conn === "offline" ? "text-[#F4A29A]" : "text-brand-amber";
+  const dot = live ? "bg-brand-teal" : conn === "offline" ? "bg-[#E5534B]" : "animate-pulse bg-brand-amber";
+  return (
+    <span
+      role="status"
+      data-testid="conn-badge"
+      data-state={conn}
+      className={`flex flex-none items-center gap-2 text-sm font-semibold ${tone}`}
+      title={CONN_LABEL[conn]}
+    >
+      <span className={`h-2.5 w-2.5 rounded-full ${dot}`} />
+      <span className="hidden sm:inline">{CONN_LABEL[conn]}</span>
+    </span>
+  );
+}
+
+export function StaffHeader({ title, conn, children, large = false }: {
   title: string;
-  connected?: boolean;
+  conn?: ConnState;
   children?: ReactNode;
   large?: boolean;
 }) {
@@ -164,15 +191,7 @@ export function StaffHeader({ title, connected, children, large = false }: {
       )}
       <div className="flex-1" />
       <BranchSwitcher />
-      {connected !== undefined && (
-        <span
-          className={`flex flex-none items-center gap-2 text-sm font-semibold ${connected ? "text-[#A5CFC8]" : "text-brand-amber"}`}
-          title={connected ? "Live" : "Po rilidhet…"}
-        >
-          <span className={`h-2.5 w-2.5 rounded-full ${connected ? "bg-brand-teal" : "animate-pulse bg-brand-amber"}`} />
-          <span className="hidden sm:inline">{connected ? "Live" : "Po rilidhet…"}</span>
-        </span>
-      )}
+      {conn !== undefined && <ConnBadge conn={conn} />}
       <span className={`hidden flex-none font-display font-bold tabular-nums lg:inline ${large ? "text-[34px]" : "text-2xl"}`}>{clock(now)}</span>
       <button
         onClick={() => {
@@ -188,32 +207,12 @@ export function StaffHeader({ title, connected, children, large = false }: {
   );
 }
 
-/** Shared order WebSocket for staff screens, with reconnect. */
-export function connectOrderSocket(onEvent: (evt: any) => void, onStatus: (connected: boolean) => void) {
-  let ws: WebSocket | null = null;
-  let retry: number | undefined;
-  let closed = false;
-  const open = async () => {
-    const url = await staffSocketUrl();
-    if (closed) return;
-    ws = new WebSocket(url);
-    ws.onopen = () => onStatus(true);
-    ws.onmessage = (e) => {
-      try {
-        onEvent(JSON.parse(e.data));
-      } catch {
-        /* ignore malformed */
-      }
-    };
-    ws.onclose = () => {
-      onStatus(false);
-      if (!closed) retry = window.setTimeout(() => void open(), 2000);
-    };
-  };
-  void open();
-  return () => {
-    closed = true;
-    window.clearTimeout(retry);
-    ws?.close();
-  };
+/** Live events for staff screens: replay after reconnect, `onResync` when the screen must reload. */
+export function connectOrderSocket(
+  onEvent: (evt: any) => void,
+  onState: (conn: ConnState) => void,
+  onResync: () => void = () => {},
+) {
+  const live = connectRealtime({ url: staffSocketUrl, onEvent, onState, onResync });
+  return () => live.close();
 }

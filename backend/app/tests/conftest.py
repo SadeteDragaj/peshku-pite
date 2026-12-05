@@ -90,6 +90,10 @@ def auth_for(user_id: str, role: str, ctx: TenantContext = TENANT_A) -> dict:
 @pytest_asyncio.fixture(autouse=True)
 async def setup_db():
     """Create all tables and tenant A before each test, drop them after."""
+    from app.api.ws import manager
+
+    manager.reset()  # fresh groups and publisher; the log restarts with the database
+    manager.session_factory = async_session_test
     async with engine_test.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     async with async_session_test() as db:

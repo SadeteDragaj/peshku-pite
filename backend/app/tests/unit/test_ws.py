@@ -1,18 +1,15 @@
 """WebSocket security and fan-out: who may connect, and who receives which events."""
 
-import asyncio
-
 import pytest
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from app.api.ws import ConnectionManager, Subscriber, should_receive
+from app.api.ws import Subscriber, should_receive
 from app.core.security import hash_password
-from app.core.tenant import tenant_scope
 from app.main import app
 from app.models.table import Table
 from app.models.user import User
-from app.tests.conftest import TENANT_A, token_for
+from app.tests.conftest import token_for
 
 
 async def _seed(db):
@@ -82,43 +79,20 @@ def test_nobody_sees_another_restaurants_events():
         assert not should_receive(sub, {"event": "order_created"})  # unstamped = nobody
 
 
-class _FakeWs:
-    def __init__(self, fail=False, slow=False):
-        self.sent, self.fail, self.slow = [], fail, slow
+def test_events_are_stamped_from_the_log_not_the_payload():
+    """The restaurant on a delivered event comes from its log row; a payload can't spoof it."""
+    from datetime import datetime, timezone
 
-    async def accept(self):
-        pass
+    from app.api.ws import envelope
+    from app.models.event import Event
 
-    async def send_json(self, msg):
-        if self.slow:
-            await asyncio.sleep(60)
-        if self.fail:
-            raise RuntimeError("gone")
-        self.sent.append(msg)
-
-
-@pytest.mark.asyncio
-async def test_broadcast_survives_dead_and_slow_clients(monkeypatch):
-    monkeypatch.setattr("app.api.ws.SEND_TIMEOUT_S", 0.05)
-    mgr = ConnectionManager()
-    good, dead, slow = _FakeWs(), _FakeWs(fail=True), _FakeWs(slow=True)
-    for ws in (good, dead, slow):
-        await mgr.connect(ws, Subscriber(restaurant_id="rest-a", kind="staff"))
-    with tenant_scope(TENANT_A):
-        await mgr.broadcast({"event": "order_created"})
-    assert good.sent == [{"event": "order_created", "restaurant_id": "rest-a"}]
-    assert len(mgr._connections) == 1  # dead and slow clients dropped, they resync on reconnect
-    mgr.disconnect(dead)  # second removal is harmless
-
-
-@pytest.mark.asyncio
-async def test_broadcast_is_stamped_with_the_current_restaurant():
-    mgr = ConnectionManager()
-    mine, theirs = _FakeWs(), _FakeWs()
-    await mgr.connect(mine, Subscriber(restaurant_id="rest-a", kind="staff"))
-    await mgr.connect(theirs, Subscriber(restaurant_id="rest-b", kind="staff"))
-    with tenant_scope(TENANT_A):
-        await mgr.broadcast({"event": "order_created", "restaurant_id": "rest-b"})  # can't be spoofed
-    await mgr.broadcast({"event": "order_created"})  # no restaurant in context: dropped
-    assert mine.sent == [{"event": "order_created", "restaurant_id": "rest-a"}]
-    assert theirs.sent == []
+    evt = Event(
+        restaurant_id="rest-a",
+        seq=7,
+        type="order_created",
+        payload={"event": "order_created", "restaurant_id": "rest-b"},
+        created_at=datetime.now(timezone.utc),
+    )
+    msg = envelope(evt)
+    assert msg["restaurant_id"] == "rest-a" and msg["seq"] == 7
+    assert not should_receive(Subscriber(restaurant_id="rest-b", kind="staff"), msg)

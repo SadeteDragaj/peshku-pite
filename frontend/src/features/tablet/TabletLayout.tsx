@@ -6,6 +6,7 @@ import { Outlet, useLocation, useNavigate, useParams, useSearchParams } from "re
 import AboutSheet from "./AboutSheet";
 import ServiceSheet from "./ServiceSheet";
 import { useSlug } from "../../lib/tenant";
+import { connectRealtime } from "../../lib/realtime";
 import { tableSocketUrl } from "../../lib/ws";
 import { useTablet } from "./store";
 import { FishMark, Icon, Toast, useT } from "./ui";
@@ -24,6 +25,8 @@ export default function TabletLayout() {
   const table = useTablet((s) => s.table);
   const panel = useTablet((s) => s.panel);
   const init = useTablet((s) => s.init);
+  const conn = useTablet((s) => s.conn);
+  const queuedCount = useTablet((s) => s.outbox.length);
 
   const tableNumber = Number(number);
   const home = `/${slug}/t/${tableNumber}`;
@@ -40,27 +43,20 @@ export default function TabletLayout() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug, tableNumber]);
 
-  // 2. Live updates for this table over the shared order WebSocket, plus a slow poll as a safety net.
+  // 2. Live updates for this table (replayed after a reconnect), plus a slow poll as a safety net.
   useEffect(() => {
     if (!table) return;
-    let ws: WebSocket | null = null;
-    let retry: number | undefined;
-    let closed = false;
     const s = useTablet.getState;
-
-    const open = () => {
-      ws = new WebSocket(tableSocketUrl(s().slug, table.number, s().key ?? ""));
-      ws.onopen = () => {
-        void s().refreshTab();
-        void s().refreshRequests();
-      };
-      ws.onmessage = (e) => {
-        let evt: Record<string, any>;
-        try {
-          evt = JSON.parse(e.data);
-        } catch {
-          return;
-        }
+    const reload = () => {
+      void s().refreshTab();
+      void s().refreshRequests();
+      void s().loadMenu();
+    };
+    const live = connectRealtime({
+      url: () => tableSocketUrl(s().slug, table.number, s().key ?? ""),
+      onResync: reload,
+      onState: (conn) => s().setConn(conn),
+      onEvent: (evt: Record<string, any>) => {
         if (evt.event === "menu_changed") void s().loadMenu();
         const tableId = evt.table_id ?? evt.order?.table_id ?? evt.request?.table_id;
         if (tableId !== table.id) return;
@@ -71,24 +67,15 @@ export default function TabletLayout() {
         } else if (String(evt.event).startsWith("service_request")) {
           void s().refreshRequests();
         }
-      };
-      ws.onclose = () => {
-        if (!closed) retry = window.setTimeout(open, 2000);
-      };
-    };
-    open();
-
-    const poll = window.setInterval(() => {
-      void s().refreshTab();
-      void s().refreshRequests();
-      void s().loadMenu();
-    }, 60_000);
-
+      },
+    });
+    const poll = window.setInterval(reload, 60_000);
+    const online = () => s().retryQueued();
+    window.addEventListener("online", online);
     return () => {
-      closed = true;
-      window.clearTimeout(retry);
+      live.close();
       window.clearInterval(poll);
-      ws?.close();
+      window.removeEventListener("online", online);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [table?.id]);
@@ -134,6 +121,16 @@ export default function TabletLayout() {
       <Outlet />
       {panel === "service" && <ServiceSheet />}
       {panel === "about" && <AboutSheet />}
+      {phase !== "offline" && (conn === "reconnecting" || conn === "offline" || queuedCount > 0) && (
+        <div
+          role="status"
+          data-testid="conn-banner"
+          className="fixed left-1/2 top-4 z-50 flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2 rounded-full bg-brand-ink px-5 py-2.5 text-[15px] font-semibold text-brand-paper"
+        >
+          <span className="h-2.5 w-2.5 flex-none animate-pulse rounded-full bg-brand-amber" />
+          {conn === "live" ? t.queuedTitle : t.reconnecting}
+        </div>
+      )}
       {phase === "offline" && (
         <div className="fixed left-1/2 top-4 z-50 flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2 rounded-full bg-brand-ink px-5 py-2.5 text-[15px] font-semibold text-brand-paper">
           <Icon.Info size={18} /> {t.offline}

@@ -13,7 +13,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.ws import manager as ws_manager
 from app.core.deps import Principal, get_db, require
 from app.core.permissions import Perm, check_manage_role
 from app.core.security import STAFF_ROLES, Role, hash_password
@@ -39,6 +38,7 @@ from app.schemas.manager import (
     TagCount,
     WaiterSales,
 )
+from app.services import events
 from app.services import staff as staff_svc
 from app.services.staff import staff_name
 
@@ -87,9 +87,7 @@ async def day_summary(
     day = day or _local_today()
     week_start = day - timedelta(days=6)
     lo, hi = _day_bounds(week_start, 7)
-    week = (
-        (await db.execute(select(Order).where(Order.created_at >= lo, Order.created_at < hi))).scalars().all()
-    )
+    week = (await db.execute(select(Order).where(Order.created_at >= lo, Order.created_at < hi))).scalars().all()
 
     per_day: dict[date, list[Order]] = defaultdict(list)
     for o in week:
@@ -115,9 +113,7 @@ async def day_summary(
             items[i.name][0] += i.quantity
             items[i.name][1] += i.subtotal
 
-    open_orders = len(
-        (await db.execute(select(Order.id).where(Order.status.in_(OPEN_STATUSES)))).all()
-    )
+    open_orders = len((await db.execute(select(Order.id).where(Order.status.in_(OPEN_STATUSES)))).all())
     open_requests = len(
         (await db.execute(select(ServiceRequest.id).where(ServiceRequest.status == RequestStatus.OPEN))).all()
     )
@@ -308,8 +304,8 @@ async def update_staff(
         membership.active = body.active
         if not body.active:
             await _unassign_tables(db, user.id)
-    await db.commit()
-    await ws_manager.broadcast({"event": "staff_changed"})
+    events.record(db, {"event": "staff_changed"})
+    await events.commit_and_publish(db)
     return await _staff_member(db, user, membership)
 
 
@@ -366,16 +362,17 @@ async def assign_table(table_id: str, body: TableAssignment, db: AsyncSession = 
             raise HTTPException(status_code=400, detail="Not an active waiter")
         name = staff_name(found[0])
     table.assigned_waiter_id = body.waiter_id or None
-    await db.commit()
-    await ws_manager.broadcast(
+    events.record(
+        db,
         {
             "event": "table_transferred",
             "table_id": table.id,
             "branch_id": table.branch_id,
             "table_number": table.number,
             "new_waiter_id": table.assigned_waiter_id,
-        }
+        },
     )
+    await events.commit_and_publish(db)
     return ManagerTable(
         id=table.id,
         number=table.number,
@@ -398,15 +395,16 @@ async def pause_table(table_id: str, body: PauseRequest, db: AsyncSession = Depe
     if not table:
         raise HTTPException(status_code=404, detail="Table not found")
     table.ordering_paused = body.paused
-    await db.commit()
-    await ws_manager.broadcast(
+    events.record(
+        db,
         {
             "event": "ordering_paused",
             "table_id": table.id,
             "branch_id": table.branch_id,
             "paused": table.ordering_paused,
-        }
+        },
     )
+    await events.commit_and_publish(db)
     return ManagerTable(
         id=table.id,
         number=table.number,

@@ -184,7 +184,14 @@ class TestCloseOrder:
         )
         assert resp.status_code == 400
 
-    async def test_close_already_closed_fails(self, client, waiter_header, seed_tables):
-        await client.post("/api/waiter/orders/ord2/close", json={"void": False}, headers=waiter_header)
-        resp = await client.post("/api/waiter/orders/ord2/close", json={"void": False}, headers=waiter_header)
+    async def test_repeated_close_is_a_no_op(self, client, waiter_header, seed_tables):
+        # A retried tap (flaky Wi-Fi) must not fail or emit a second event
+        first = await client.post("/api/waiter/orders/ord2/close", json={"void": False}, headers=waiter_header)
+        again = await client.post("/api/waiter/orders/ord2/close", json={"void": False}, headers=waiter_header)
+        assert first.status_code == again.status_code == 200
+        assert again.json()["table_freed"] is False
+
+    async def test_close_already_closed_the_other_way_fails(self, client, manager_header, seed_tables):
+        await client.post("/api/waiter/orders/ord2/close", json={"void": False}, headers=manager_header)
+        resp = await client.post("/api/waiter/orders/ord2/close", json={"void": True}, headers=manager_header)
         assert resp.status_code == 400

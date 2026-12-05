@@ -8,7 +8,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.ws import manager as ws_manager
 from app.core.deps import Principal, get_db, require
 from app.core.permissions import Perm, check, transition_perm
 from app.core.security import Role
@@ -28,6 +27,7 @@ from app.schemas.waiter import (
     WaiterBrief,
     WaiterDaySummary,
 )
+from app.services import events
 from app.services import staff as staff_svc
 from app.services.staff import staff_name
 
@@ -136,18 +136,18 @@ async def transfer_table(
     target = found[0]
 
     table.assigned_waiter_id = body.target_waiter_id
-    await db.commit()
-    await db.refresh(table)
-
-    await ws_manager.broadcast(
+    events.record(
+        db,
         {
             "event": "table_transferred",
             "table_id": table.id,
             "branch_id": table.branch_id,
             "table_number": table.number,
             "new_waiter_id": body.target_waiter_id,
-        }
+        },
     )
+    await events.commit_and_publish(db)
+    await db.refresh(table)
 
     # Return updated overview for this table
     active = (
@@ -240,20 +240,21 @@ async def split_bill(
     # Void the original order
     order.status = OrderStatus.VOIDED
     order.notes = f"{order.notes} [split into {len(new_orders)} orders]".strip()
-    await db.commit()
-
-    for o in new_orders:
-        await db.refresh(o)
-
-    await ws_manager.broadcast(
+    await db.flush()
+    events.record(
+        db,
         {
             "event": "order_split",
             "original_order_id": order_id,
             "branch_id": order.branch_id,
             "table_id": order.table_id,
             "new_order_ids": [o.id for o in new_orders],
-        }
+        },
     )
+    await events.commit_and_publish(db)
+
+    for o in new_orders:
+        await db.refresh(o)
 
     return SplitBillResponse(
         original_order_id=order_id,
@@ -280,19 +281,22 @@ async def close_order(
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
 
+    new_status = OrderStatus.VOIDED if body.void else OrderStatus.SERVED
+    if order.status == new_status:
+        # A retried tap that already went through
+        return CloseOrderResponse(order_id=order.id, new_status=new_status, table_freed=False)
     if order.status in (OrderStatus.SERVED, OrderStatus.VOIDED):
         raise HTTPException(status_code=400, detail="Order already closed")
 
-    new_status = OrderStatus.VOIDED if body.void else OrderStatus.SERVED
     # Validate transition
     if new_status == OrderStatus.SERVED and order.status != OrderStatus.READY:
         raise HTTPException(status_code=400, detail="Can only serve orders that are ready")
 
     old_status = order.status
     order.status = new_status
-    await db.commit()
+    await db.flush()
 
-    # Check if table can be freed
+    # Check if table can be freed (same transaction)
     remaining = (
         (
             await db.execute(
@@ -311,9 +315,9 @@ async def close_order(
         if table and table.occupied:
             table.occupied = False
             table_freed = True
-            await db.commit()
 
-    await ws_manager.broadcast(
+    events.record(
+        db,
         {
             "event": "order_closed",
             "order_id": order.id,
@@ -322,8 +326,9 @@ async def close_order(
             "old_status": old_status,
             "new_status": new_status,
             "table_freed": table_freed,
-        }
+        },
     )
+    await events.commit_and_publish(db)
 
     return CloseOrderResponse(
         order_id=order.id,
@@ -369,16 +374,17 @@ async def resolve_request(request_id: str, db: AsyncSession = Depends(get_db)):
     if req.status == RequestStatus.OPEN:
         req.status = RequestStatus.DONE
         req.resolved_at = datetime.now(timezone.utc)
-        await db.commit()
-        await db.refresh(req)
-        await ws_manager.broadcast(
+        events.record(
+            db,
             {
                 "event": "service_request_closed",
                 "request_id": req.id,
                 "table_id": req.table_id,
                 "branch_id": req.branch_id,
-            }
+            },
         )
+        await events.commit_and_publish(db)
+        await db.refresh(req)
     return req
 
 
@@ -428,11 +434,11 @@ async def clear_table(table_id: str, db: AsyncSession = Depends(get_db)):
 
     table.session_id = new_session_id()
     table.occupied = False
-    await db.commit()
-
-    await ws_manager.broadcast(
-        {"event": "table_cleared", "table_id": table.id, "branch_id": table.branch_id, "table_number": table.number}
+    events.record(
+        db,
+        {"event": "table_cleared", "table_id": table.id, "branch_id": table.branch_id, "table_number": table.number},
     )
+    await events.commit_and_publish(db)
     return {"table_id": table.id, "session_id": table.session_id}
 
 

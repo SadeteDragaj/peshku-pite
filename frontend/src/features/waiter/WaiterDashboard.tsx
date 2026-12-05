@@ -49,7 +49,7 @@ export default function WaiterDashboard() {
   const tables = useWaiterStore((s) => s.tables);
   const requests = useWaiterStore((s) => s.requests);
   const loading = useWaiterStore((s) => s.loading);
-  const connected = useWaiterStore((s) => s.connected);
+  const conn = useWaiterStore((s) => s.conn);
   const { transferTable, splitBill, closeOrder, resolveRequest, clearTable } = useWaiterStore.getState();
   const role = currentRole();
   const canManage = !!role && MANAGERS.includes(role);
@@ -109,7 +109,7 @@ export default function WaiterDashboard() {
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-brand-cream text-brand-ink">
-      <StaffHeader title="Kamarieri" connected={connected} />
+      <StaffHeader title="Kamarieri" conn={conn} />
 
       {/* Phones / portrait tablets: one scrolling column (tables, then alerts); landscape: side by side */}
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3 md:p-5 lg:flex-row lg:gap-5 lg:overflow-hidden">

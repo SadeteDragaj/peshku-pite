@@ -1,9 +1,11 @@
 /* Zustand store for the guest tablet: table identity, menu, cart, tab and service requests. */
 
 import { create } from "zustand";
-import { ApiError, api } from "../../lib/api";
+import { ApiError, api, request } from "../../lib/api";
+import type { ConnState } from "../../lib/realtime";
 import { LEGACY_SLUG } from "../../lib/tenant";
 import { NOTE_CHIPS } from "./i18n";
+import { createOutbox, newIdempotencyKey, type Outbox, type OutboxEntry } from "./outbox";
 import type {
   CartLine,
   Category,
@@ -41,6 +43,12 @@ const nextUid = () => `l${Date.now().toString(36)}${(uidCounter++).toString(36)}
 
 export type Phase = "loading" | "ready" | "badKey" | "offline";
 export type Panel = null | "service" | "about";
+export type SendResult = { queued: false; order: Order } | { queued: true };
+
+const outboxStorage = (slug: string, n: number) => `tablio.outbox.${slug}.${n}`;
+/** Give up on one attempt after this long: the order stays queued and is sent again. */
+const SEND_TIMEOUT_MS = 10_000;
+let outbox: Outbox<Order, CartLine> | null = null;
 
 interface TabletState {
   slug: string;
@@ -56,6 +64,12 @@ interface TabletState {
   ageOkSession: string | null;
   panel: Panel;
   toast: string | null;
+  /** Live connection (TabletLayout keeps it up to date). */
+  conn: ConnState;
+  /** Orders saved on the tablet, not yet confirmed by the server. */
+  outbox: OutboxEntry<CartLine>[];
+  /** A queued order the server later refused (its lines are back in the cart). */
+  rejected: boolean;
 
   init: (slug: string, tableNumber: number, keyFromUrl: string | null) => Promise<void>;
   setLang: (lang: Lang) => void;
@@ -75,7 +89,12 @@ interface TabletState {
   replaceLine: (uid: string, line: Omit<CartLine, "uid">) => void;
   setQty: (uid: string, qty: number) => void;
   removeLine: (uid: string) => void;
-  sendOrder: () => Promise<Order>;
+  /** Queue the cart as an order and try to send it now. Throws if the server refuses it. */
+  sendOrder: () => Promise<SendResult>;
+  /** Send queued orders now (back online / live again). */
+  retryQueued: () => void;
+  setConn: (conn: ConnState) => void;
+  dismissRejected: () => void;
 
   createRequest: (kind: RequestKind, method?: PaymentMethod) => Promise<void>;
   cancelRequest: (kind: RequestKind) => Promise<void>;
@@ -86,6 +105,39 @@ export const useTablet = create<TabletState>((set, get) => {
   const headers = () => ({ "X-Table-Key": get().key ?? "" });
   const guest = () => `/guest/${encodeURIComponent(get().slug)}`;
   const base = () => `${guest()}/tables/${get().tableNumber}`;
+
+  /** One outbox per table; it survives reloads in localStorage. */
+  function setUpOutbox(slug: string, tableNumber: number): Outbox<Order, CartLine> {
+    outbox?.dispose();
+    const box = createOutbox<Order, CartLine>({
+      storageKey: outboxStorage(slug, tableNumber),
+      send: async (entry) => {
+        const abort = new AbortController();
+        const timer = window.setTimeout(() => abort.abort(), SEND_TIMEOUT_MS);
+        try {
+          return await request<Order>(`${base()}/orders`, {
+            method: "POST",
+            body: JSON.stringify(entry.body),
+            headers: { ...headers(), "Idempotency-Key": entry.key },
+            signal: abort.signal,
+          });
+        } finally {
+          window.clearTimeout(timer);
+        }
+      },
+      onChange: (entries) => set({ outbox: entries }),
+      onSent: () => void get().refreshTab(),
+      onRejected: (entry, _error, immediate) => {
+        if (immediate) return; // sendOrder reports it on the review screen
+        // Refused later (e.g. sold out meanwhile): give the guest the lines back
+        set({ cart: [...get().cart, ...entry.lines], rejected: true });
+        void get().loadMenu();
+      },
+    });
+    outbox = box;
+    set({ outbox: box.list() });
+    return box;
+  }
 
   /** Run a table-scoped call; flips the screen to "bad key" / "offline" when needed. */
   async function guarded<T>(fn: () => Promise<T>): Promise<T | undefined> {
@@ -114,6 +166,9 @@ export const useTablet = create<TabletState>((set, get) => {
     ageOkSession: readStorage(AGE_STORAGE),
     panel: null,
     toast: null,
+    conn: "connecting",
+    outbox: [],
+    rejected: false,
 
     init: async (slug, tableNumber, keyFromUrl) => {
       // A tablet paired before multi-tenancy keeps its key under the old name: adopt it
@@ -122,6 +177,7 @@ export const useTablet = create<TabletState>((set, get) => {
       const key = keyFromUrl ?? stored;
       if (key && key !== readStorage(keyStorage(slug, tableNumber))) writeStorage(keyStorage(slug, tableNumber), key);
       set({ slug, tableNumber, key, phase: key ? "loading" : "badKey" });
+      setUpOutbox(slug, tableNumber);
       if (!key) return;
 
       try {
@@ -135,6 +191,7 @@ export const useTablet = create<TabletState>((set, get) => {
         return;
       }
       await Promise.all([get().loadMenu(), get().refreshTab(), get().refreshRequests()]);
+      get().retryQueued(); // orders left from before a reload
     },
 
     setLang: (lang) => set({ lang }),
@@ -198,7 +255,8 @@ export const useTablet = create<TabletState>((set, get) => {
     removeLine: (uid) => set({ cart: get().cart.filter((l) => l.uid !== uid) }),
 
     sendOrder: async () => {
-      const items = get().cart.map((l) => ({
+      const cart = get().cart;
+      const items = cart.map((l) => ({
         menu_item_id: l.item.id,
         quantity: l.qty,
         size: l.size,
@@ -210,17 +268,26 @@ export const useTablet = create<TabletState>((set, get) => {
           .filter(Boolean)
           .join(", "),
       }));
-      try {
-        const order = await api.post<Order>(`${base()}/orders`, { items }, headers());
-        set({ cart: [] });
-        await get().refreshTab();
-        return order;
-      } catch (e) {
-        // An item may have sold out while the guest was choosing
-        if (e instanceof ApiError && e.status === 400) await get().loadMenu();
-        throw e;
+      const box = outbox ?? setUpOutbox(get().slug, get().tableNumber ?? 0);
+      const result = await box.submit({ items }, cart, newIdempotencyKey(`t${get().tableNumber}`));
+      if (result.status === "rejected") {
+        // Refused at once (sold out, ordering paused…): the guest is still here, the cart stays
+        if (result.error.status === 400) await get().loadMenu();
+        throw result.error;
       }
+      set({ cart: [] });
+      if (result.status === "sent") return { queued: false, order: result.value };
+      return { queued: true };
     },
+    retryQueued: () => {
+      if (outbox?.list().length) void outbox.retryNow();
+    },
+    setConn: (conn) => {
+      const was = get().conn;
+      set({ conn });
+      if (conn === "live" && was !== "live") get().retryQueued();
+    },
+    dismissRejected: () => set({ rejected: false }),
 
     createRequest: async (kind, method = "") => {
       await api.post(`${base()}/requests`, { kind, payment_method: method }, headers());

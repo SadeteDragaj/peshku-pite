@@ -15,6 +15,13 @@ class Settings(BaseSettings):
     # Where invite links point (the frontend)
     PUBLIC_APP_URL: str = "http://localhost:5173"
     CORS_ORIGINS: list[str] = ["http://localhost:5173"]
+    # Real-time: how long the event log is kept, and how many missed events a reconnecting
+    # screen gets replayed before it is told to reload instead
+    EVENT_RETENTION_HOURS: int = 48
+    EVENT_REPLAY_LIMIT: int = 500
+    # "json" (one JSON object per line, with restaurant_id / branch_id) or "text"
+    LOG_FORMAT: str = "json"
+    LOG_LEVEL: str = "INFO"
     # Pre-tenancy URLs (/t/7, /api/guest/…, /ws/orders without a slug) belong to this restaurant,
     # so printed QR codes and tablets set up before multi-tenancy keep working.
     LEGACY_TENANT_SLUG: str = "peshku-i-pite"

@@ -10,13 +10,11 @@ in the ``X-Table-Key`` header with every table-scoped call.
 import hmac
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Path, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.inventory import consume_for_order
 from app.api.tables import TabletSetup, _setup
-from app.api.ws import manager as ws_manager
 from app.core.config import settings
 from app.core.deps import get_db, guest_restaurant
 from app.models.menu import MenuCategory
@@ -34,7 +32,8 @@ from app.schemas.guest import (
     ServiceRequestRead,
 )
 from app.schemas.order import OrderCreate, OrderItemCreate, OrderRead
-from app.services.ordering import build_order_item, order_payload
+from app.services import events
+from app.services.ordering import check_idempotency_key, create_order
 
 router = APIRouter(dependencies=[Depends(guest_restaurant)])
 
@@ -114,44 +113,25 @@ async def _ordering_paused(db: AsyncSession, table: Table) -> bool:
 )
 async def guest_place_order(
     body: GuestOrderCreate,
+    response: Response,
     table: Table = Depends(table_from_key),
     db: AsyncSession = Depends(get_db),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ):
+    """The tablet sends a fresh ``Idempotency-Key`` per order and reuses it on every retry
+    (lost connection, offline queue), so a guest's order is never placed twice."""
     if not body.items:
         raise HTTPException(status_code=400, detail="Order is empty")
+    key = check_idempotency_key(idempotency_key)
     if await _ordering_paused(db, table):
-        # The tablet keeps the cart and tells the guest to ask a waiter
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="ordering_paused")
-
-    order = Order(
-        table_id=table.id,
-        branch_id=table.branch_id,
-        session_id=table.session_id,
-        waiter_id=table.assigned_waiter_id,
-        notes=body.notes,
-    )
-    for line in body.items:
-        order.items.append(await build_order_item(line, db))
-
-    table.occupied = True
-    db.add(order)
-    await db.flush()
-    for line in body.items:
-        await consume_for_order(order.id, line.menu_item_id, line.quantity, db)
-    await db.commit()
-    await db.refresh(order)
-
-    await ws_manager.broadcast(
-        {
-            "event": "order_created",
-            "order_id": order.id,
-            "table_id": table.id,
-            "branch_id": table.branch_id,
-            "table_number": table.number,
-            "status": order.status,
-            "order": order_payload(order),
-        }
-    )
+        # A retry of an order that already went through still gets its order back
+        if not key or (await db.execute(select(Order.id).where(Order.client_request_id == key))).first() is None:
+            # The tablet keeps the cart and tells the guest to ask a waiter
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="ordering_paused")
+    order, created = await create_order(db, table, body.items, body.notes, key, occupy_table=True)
+    if not created:
+        response.status_code = status.HTTP_200_OK
+        response.headers["Idempotent-Replayed"] = "true"
     return order
 
 
@@ -234,14 +214,13 @@ async def guest_create_request(
         payment_method=body.payment_method if body.kind == RequestKind.BILL else "",
     )
     db.add(req)
-    await db.commit()
+    await db.flush()
     await db.refresh(req)
-    await ws_manager.broadcast(
-        {
-            "event": "service_request",
-            "request": ServiceRequestRead.model_validate(req).model_dump(mode="json"),
-        }
+    events.record(
+        db,
+        {"event": "service_request", "request": ServiceRequestRead.model_validate(req).model_dump(mode="json")},
     )
+    await events.commit_and_publish(db)
     return req
 
 
@@ -261,8 +240,16 @@ async def guest_cancel_request(
     if req.status == RequestStatus.OPEN:
         req.status = RequestStatus.CANCELLED
         req.resolved_at = datetime.now(timezone.utc)
-        await db.commit()
-        await ws_manager.broadcast({"event": "service_request_closed", "request_id": req.id, "table_id": table.id, "branch_id": table.branch_id})
+        events.record(
+            db,
+            {
+                "event": "service_request_closed",
+                "request_id": req.id,
+                "table_id": table.id,
+                "branch_id": table.branch_id,
+            },
+        )
+        await events.commit_and_publish(db)
 
 
 @router.post(
@@ -276,7 +263,12 @@ async def guest_feedback(
     db: AsyncSession = Depends(get_db),
 ):
     fb = Feedback(
-        table_id=table.id, branch_id=table.branch_id, session_id=table.session_id, rating=body.rating, tags=body.tags, comment=body.comment.strip()
+        table_id=table.id,
+        branch_id=table.branch_id,
+        session_id=table.session_id,
+        rating=body.rating,
+        tags=body.tags,
+        comment=body.comment.strip(),
     )
     db.add(fb)
     await db.commit()

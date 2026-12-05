@@ -25,3 +25,4 @@ pgdata/
 # SQLite dev DB
 *.db
 .github/workflows/
+backend/load_test_server.log

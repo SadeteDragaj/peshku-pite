@@ -13,6 +13,7 @@ import argparse
 import asyncio
 import json
 import sys
+import uuid
 
 import httpx
 import websockets
@@ -70,14 +71,27 @@ async def main(a) -> None:
             if item.get("sizes"):
                 line["size"] = item["sizes"][0]["code"]
 
-            r = await http.post(
-                f"{guest}/tables/{a.table}/orders", json={"items": [line]}, headers={"X-Table-Key": a.key}
+            hello = json.loads(await asyncio.wait_for(kitchen.recv(), 5))
+            check(
+                hello.get("event") == "hello" and isinstance(hello.get("seq"), int), f"hello at seq {hello.get('seq')}"
             )
+            key = f"smoke-{uuid.uuid4().hex}"
+            order_headers = {"X-Table-Key": a.key, "Idempotency-Key": key}
+            r = await http.post(f"{guest}/tables/{a.table}/orders", json={"items": [line]}, headers=order_headers)
             check(r.status_code == 201, f"guest order placed at table {a.table} ({item['name']})")
             order_id = r.json()["id"]
+            again = await http.post(f"{guest}/tables/{a.table}/orders", json={"items": [line]}, headers=order_headers)
+            check(
+                again.status_code == 200
+                and again.json()["id"] == order_id
+                and again.headers.get("Idempotent-Replayed"),
+                "the same order sent again (lost answer) is not a second order",
+            )
 
             evt = await next_event(kitchen, "order_created", order_id)
             check(evt["table_number"] == a.table, "kitchen received the order live")
+            created_seq = evt["seq"]
+            check(created_seq > hello["seq"], f"event numbered (seq {created_seq})")
             await next_event(tablet, "order_created", order_id)
             check(True, "tablet received its own order event")
             await next_event(legacy_tablet, "order_created", order_id)
@@ -91,6 +105,18 @@ async def main(a) -> None:
 
             r = await http.get(f"/api/guest/tables/{a.table}/tab", headers={"X-Table-Key": a.key})  # legacy path
             check(any(o["id"] == order_id and o["status"] == "ready" for o in r.json()["orders"]), "order on the tab")
+            check(sum(o["id"] == order_id for o in r.json()["orders"]) == 1, "exactly once on the tab")
+
+        # The kitchen's Wi-Fi dropped right after the order: it reconnects and gets what it missed
+        token = staff["Authorization"][7:]
+        async with websockets.connect(f"{ws_base}?token={token}&last_seq={created_seq - 1}") as kitchen:
+            replayed = [json.loads(await asyncio.wait_for(kitchen.recv(), 5)) for _ in range(4)]
+        check(replayed[0]["event"] == "hello", "kitchen reconnected with last_seq")
+        mine = [m for m in replayed[1:] if (m.get("order") or {}).get("id") == order_id]
+        check(
+            [m["event"] for m in mine] == ["order_created", "order_status_changed", "order_status_changed"],
+            "missed events replayed once, in order",
+        )
     print("SMOKE OK")
 
 

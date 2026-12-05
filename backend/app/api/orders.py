@@ -1,18 +1,17 @@
 """Order CRUD endpoints with pagination and WebSocket event emission."""
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.inventory import consume_for_order
-from app.api.ws import manager as ws_manager
 from app.core.deps import Principal, get_db, require
 from app.core.permissions import Perm, check, transition_perm
 from app.models.order import Order, OrderStatus
 from app.models.table import Table
 from app.schemas.menu import PaginatedResponse
 from app.schemas.order import OrderCreate, OrderRead, OrderStatusUpdate
-from app.services.ordering import build_order_item, order_payload
+from app.services import events
+from app.services.ordering import check_idempotency_key, create_order, order_payload
 
 router = APIRouter()
 
@@ -39,45 +38,19 @@ _TRANSITIONS: dict[str, set[str]] = {
 )
 async def place_order(
     body: OrderCreate,
+    response: Response,
     db: AsyncSession = Depends(get_db),
     _: Principal = Depends(require(Perm.PLACE_ORDER)),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ):
-    # Validate table exists
+    """Send the same ``Idempotency-Key`` when retrying: the order is created once."""
     table = await db.get(Table, body.table_id)
     if not table:
         raise HTTPException(status_code=404, detail="Table not found")
-
-    order = Order(
-        table_id=body.table_id,
-        branch_id=table.branch_id,
-        session_id=table.session_id,
-        waiter_id=table.assigned_waiter_id,
-        notes=body.notes,
-    )
-    for line in body.items:
-        order.items.append(await build_order_item(line, db))
-
-    db.add(order)
-    await db.flush()  # get order.id for inventory refs
-
-    # Deduct inventory for each line item (no-op if no ingredients linked)
-    for line in body.items:
-        await consume_for_order(order.id, line.menu_item_id, line.quantity, db)
-
-    await db.commit()
-    await db.refresh(order)
-
-    # Broadcast new-order event via WebSocket
-    await ws_manager.broadcast(
-        {
-            "event": "order_created",
-            "order_id": order.id,
-            "table_id": order.table_id,
-            "table_number": table.number,
-            "status": order.status,
-            "order": order_payload(order),
-        }
-    )
+    order, created = await create_order(db, table, body.items, body.notes, check_idempotency_key(idempotency_key))
+    if not created:
+        response.status_code = status.HTTP_200_OK
+        response.headers["Idempotent-Replayed"] = "true"
     return order
 
 
@@ -153,27 +126,34 @@ async def update_order_status(
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
 
+    if order.status == body.status:
+        return order  # a retried tap that already went through: nothing to do
+
     allowed_next = _TRANSITIONS.get(order.status, set())
     if body.status not in allowed_next:
         raise HTTPException(
             status_code=400,
-            detail=f"Cannot transition from '{order.status}' to '{body.status}'. Allowed: {sorted(allowed_next) or 'none (terminal)'}",
+            detail=(
+                f"Cannot transition from '{order.status}' to '{body.status}'. "
+                f"Allowed: {sorted(allowed_next) or 'none (terminal)'}"
+            ),
         )
 
     old_status = order.status
     order.status = body.status
-    await db.commit()
+    await db.flush()
     await db.refresh(order)
-
-    # Broadcast status-change event via WebSocket
-    await ws_manager.broadcast(
+    events.record(
+        db,
         {
             "event": "order_status_changed",
             "order_id": order.id,
             "table_id": order.table_id,
+            "branch_id": order.branch_id,
             "old_status": old_status,
             "new_status": order.status,
             "order": order_payload(order),
-        }
+        },
     )
+    await events.commit_and_publish(db)
     return order

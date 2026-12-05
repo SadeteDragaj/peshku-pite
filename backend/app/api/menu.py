@@ -5,7 +5,6 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.ws import manager as ws_manager
 from app.core.deps import get_db, require
 from app.core.permissions import Perm
 from app.models.menu import MenuCategory, MenuItem
@@ -19,6 +18,7 @@ from app.schemas.menu import (
     MenuItemUpdate,
     PaginatedResponse,
 )
+from app.services import events
 
 router = APIRouter()
 
@@ -47,9 +47,7 @@ async def _paginate(db: AsyncSession, stmt, total_stmt, page: int, page_size: in
     summary="List all menu categories",
 )
 async def list_categories(db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(MenuCategory).order_by(MenuCategory.sort_order)
-    )
+    result = await db.execute(select(MenuCategory).order_by(MenuCategory.sort_order))
     return result.scalars().all()
 
 
@@ -91,16 +89,15 @@ async def get_category(category_id: str, db: AsyncSession = Depends(get_db)):
     dependencies=_edit,
     summary="Update a menu category",
 )
-async def update_category(
-    category_id: str, body: MenuCategoryUpdate, db: AsyncSession = Depends(get_db)
-):
+async def update_category(category_id: str, body: MenuCategoryUpdate, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(MenuCategory).where(MenuCategory.id == category_id))
     cat = result.scalar_one_or_none()
     if not cat:
         raise HTTPException(status_code=404, detail="Category not found")
     for field, value in body.model_dump(exclude_unset=True).items():
         setattr(cat, field, value)
-    await db.commit()
+    events.record(db, {"event": "menu_changed", "category_id": cat.id})
+    await events.commit_and_publish(db)
     await db.refresh(cat)
     return cat
 
@@ -117,7 +114,8 @@ async def delete_category(category_id: str, db: AsyncSession = Depends(get_db)):
     if not cat:
         raise HTTPException(status_code=404, detail="Category not found")
     await db.delete(cat)
-    await db.commit()
+    events.record(db, {"event": "menu_changed", "category_id": category_id})
+    await events.commit_and_publish(db)
 
 
 # ===================================================================
@@ -170,7 +168,9 @@ async def create_item(body: MenuItemCreate, db: AsyncSession = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Category not found")
     item = MenuItem(**body.model_dump())
     db.add(item)
-    await db.commit()
+    await db.flush()
+    events.record(db, {"event": "menu_changed", "item_id": item.id})
+    await events.commit_and_publish(db)
     await db.refresh(item)
     return item
 
@@ -194,9 +194,7 @@ async def get_item(item_id: str, db: AsyncSession = Depends(get_db)):
     dependencies=_edit,
     summary="Update a menu item",
 )
-async def update_item(
-    item_id: str, body: MenuItemUpdate, db: AsyncSession = Depends(get_db)
-):
+async def update_item(item_id: str, body: MenuItemUpdate, db: AsyncSession = Depends(get_db)):
     item = await db.get(MenuItem, item_id)
     if not item:
         raise HTTPException(status_code=404, detail="Menu item not found")
@@ -207,10 +205,10 @@ async def update_item(
             raise HTTPException(status_code=404, detail="Category not found")
     for field, value in updates.items():
         setattr(item, field, value)
-    await db.commit()
-    await db.refresh(item)
     # Tablets refresh their menu (sold out, price, photo) as soon as this arrives
-    await ws_manager.broadcast({"event": "menu_changed", "item_id": item.id})
+    events.record(db, {"event": "menu_changed", "item_id": item.id})
+    await events.commit_and_publish(db)
+    await db.refresh(item)
     return item
 
 
@@ -225,7 +223,8 @@ async def delete_item(item_id: str, db: AsyncSession = Depends(get_db)):
     if not item:
         raise HTTPException(status_code=404, detail="Menu item not found")
     await db.delete(item)
-    await db.commit()
+    events.record(db, {"event": "menu_changed", "item_id": item_id})
+    await events.commit_and_publish(db)
 
 
 class Availability(BaseModel):
@@ -243,7 +242,7 @@ async def set_availability(item_id: str, body: Availability, db: AsyncSession = 
     if not item:
         raise HTTPException(status_code=404, detail="Menu item not found")
     item.available = body.available
-    await db.commit()
+    events.record(db, {"event": "menu_changed", "item_id": item.id})
+    await events.commit_and_publish(db)
     await db.refresh(item)
-    await ws_manager.broadcast({"event": "menu_changed", "item_id": item.id})
     return item

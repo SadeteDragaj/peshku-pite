@@ -2,7 +2,7 @@
 
 import { Link } from "react-router-dom";
 import { toDate } from "../../lib/time";
-import { eur, round2 } from "./pricing";
+import { cartTotal, eur, itemName, round2 } from "./pricing";
 import { useTablet } from "./store";
 import type { Order, OrderStatus } from "./types";
 import { BackButton, Icon, TableChip, TopBar, usePath, useSentName, useT } from "./ui";
@@ -18,6 +18,10 @@ export default function StatusScreen() {
   const t = useT();
   const tab = useTablet((s) => s.tab);
   const tableNumber = useTablet((s) => s.tableNumber) ?? 0;
+  const queued = useTablet((s) => s.outbox);
+  const rejected = useTablet((s) => s.rejected);
+  const dismissRejected = useTablet((s) => s.dismissRejected);
+  const lang = useTablet((s) => s.lang);
   const path = usePath();
   const sentName = useSentName();
 
@@ -40,12 +44,39 @@ export default function StatusScreen() {
       />
       <div className="scroll-thin flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3 md:p-6 lg:flex-row lg:gap-6 lg:overflow-hidden">
         <section className="scroll-thin flex min-w-0 flex-none flex-col gap-4 lg:flex-1 lg:overflow-y-auto">
+          {rejected && (
+            <div role="alert" className="flex items-start gap-3 rounded-[20px] border border-[#E7A39B] bg-[#FBEDEB] px-4 py-4 md:px-6">
+              <Icon.Info size={22} className="mt-0.5 flex-none text-[#B3261E]" />
+              <p className="flex-1 text-[16px] font-semibold text-[#7A1A14]">{t.orderRejected}</p>
+              <Link to={path("review")} onClick={dismissRejected} className="flex-none rounded-xl bg-brand-ink px-4 py-2 text-[15px] font-bold text-brand-paper">
+                {t.review}
+              </Link>
+            </div>
+          )}
+          {queued.map((q) => (
+            <div
+              key={q.key}
+              data-testid="queued-order"
+              className="flex flex-col gap-2 rounded-[20px] border-2 border-dashed border-brand-line2 bg-brand-paper px-4 py-4 md:px-7 md:py-5"
+            >
+              <div className="flex items-center gap-3">
+                <Icon.Clock size={22} className="flex-none animate-pulse text-brand-muted" />
+                <span className="flex-1 font-display text-xl font-extrabold">{t.queuedTitle}</span>
+                <span className="rounded-full bg-brand-inset px-3 py-1 text-sm font-bold text-brand-muted">{t.queuedBadge}</span>
+                <span className="text-[17px] font-bold text-brand-muted">{eur(cartTotal(q.lines))}</span>
+              </div>
+              <p className="text-[15px] text-brand-muted2">{t.queuedBody}</p>
+              <span className="line-clamp-2 text-[15px]">{q.lines.map((l) => `${l.qty}× ${itemName(l.item, lang)}`).join(" · ")}</span>
+            </div>
+          ))}
           {!featured ? (
+            queued.length === 0 && (
             <div className="flex min-h-[240px] flex-1 flex-col items-center justify-center gap-3 rounded-3xl border border-brand-line bg-brand-paper p-6 text-center">
               <Icon.Clock size={48} className="text-brand-line2" />
               <h2 className="font-display text-[28px] font-bold">{t.noOrdersTitle}</h2>
               <p className="max-w-sm text-[17px] text-brand-muted">{t.noOrdersBody}</p>
             </div>
+            )
           ) : (
             <Featured order={featured.order} round={featured.round} />
           )}

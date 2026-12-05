@@ -17,6 +17,7 @@ export default function KdsBoard() {
   const orders = useKdsStore((s) => s.orders);
   const updateStatus = useKdsStore((s) => s.updateStatus);
   const connected = useKdsStore((s) => s.connected);
+  const conn = useKdsStore((s) => s.conn);
   const [filter, setFilter] = useState<StationFilter>("kitchen");
   const canPrep = currentRole() !== "waiter"; // waiters can watch the kitchen, not run it
   const [now, setNow] = useState(() => Date.now());
@@ -36,7 +37,7 @@ export default function KdsBoard() {
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-brand-sand text-brand-ink">
-      <StaffHeader title="Peshku i Pitë · KDS" connected={connected} large>
+      <StaffHeader title="Peshku i Pitë · KDS" conn={conn} large>
         <div role="group" aria-label="Filtri" className="scroll-thin flex max-w-full gap-1.5 overflow-x-auto rounded-[18px] bg-[#24504F] p-1.5">
           {FILTERS.map((f) => {
             const on = filter === f.id;

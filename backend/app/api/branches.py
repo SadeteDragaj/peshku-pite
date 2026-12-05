@@ -11,11 +11,11 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.ws import manager as ws_manager
 from app.core.deps import get_db, require
 from app.core.permissions import Perm
 from app.models.tenant import Branch
 from app.schemas.manager import PauseRequest
+from app.services import events
 
 router = APIRouter()
 
@@ -84,7 +84,7 @@ async def pause_branch(branch_id: str, body: PauseRequest, db: AsyncSession = De
     if branch is None:
         raise HTTPException(status_code=404, detail="Branch not found")
     branch.ordering_paused = body.paused
-    await db.commit()
+    events.record(db, {"event": "ordering_paused", "branch_id": branch.id, "paused": branch.ordering_paused})
+    await events.commit_and_publish(db)
     await db.refresh(branch)
-    await ws_manager.broadcast({"event": "ordering_paused", "branch_id": branch.id, "paused": branch.ordering_paused})
     return branch
