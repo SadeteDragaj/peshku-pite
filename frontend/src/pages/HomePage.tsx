@@ -1,22 +1,24 @@
-/* Landing page – entry points for staff; guests use the tablet on their table (/t/:number).
-   In demo mode the server also hands out the table links, so the menu opens straight from here. */
+/* Landing page for tenant #1 (pre-tenancy root URL) – entry points for staff; guests use the tablet
+   on their table (/:slug/t/:number). In demo mode the server also hands out the table links.
+   Replaced by the Tablio landing / onboarding in Phase 7. */
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
+import { LEGACY_SLUG, tenantPath } from "../lib/tenant";
 
 interface DemoTable {
   number: number;
   device_key: string;
 }
 
-const menuPath = (t: DemoTable) => `/t/${t.number}/menu?key=${encodeURIComponent(t.device_key)}`;
+const menuPath = (t: DemoTable) => tenantPath(LEGACY_SLUG, `t/${t.number}/menu?key=${encodeURIComponent(t.device_key)}`);
 
 export default function HomePage() {
   const navigate = useNavigate();
   const [tables, setTables] = useState<DemoTable[]>([]);
 
   useEffect(() => {
-    api.get<DemoTable[]>("/guest/demo/tables").then(setTables, () => setTables([])); // 404 outside demo mode
+    api.get<DemoTable[]>(`/guest/${LEGACY_SLUG}/demo/tables`).then(setTables, () => setTables([])); // 404 outside demo mode
   }, []);
 
   return (
@@ -49,11 +51,11 @@ export default function HomePage() {
 
       <div className="flex flex-wrap justify-center gap-3">
         {[
-          ["/manager", "Menaxheri"],
-          ["/waiter", "Kamarieri"],
-          ["/kitchen", "Kuzhina"],
-          ["/menu-manager", "Menaxho menynë"],
-        ].map(([to, label]) => (
+          ["manager", "Menaxheri"],
+          ["waiter", "Kamarieri"],
+          ["kitchen", "Kuzhina"],
+          ["menu-manager", "Menaxho menynë"],
+        ].map(([sub, label]) => [tenantPath(LEGACY_SLUG, sub), label]).map(([to, label]) => (
           <Link key={to} to={to} className="flex h-14 items-center rounded-2xl bg-brand-ink px-6 text-lg font-bold text-brand-paper">
             {label}
           </Link>
@@ -61,7 +63,7 @@ export default function HomePage() {
       </div>
       {tables.length === 0 && (
         <p className="max-w-md text-brand-muted">
-          Tabletët e tavolinave hapin <code>/t/&lt;numri&gt;?key=…</code> një herë – lidhjet i printon <code>python -m app.seed</code>.
+          Tabletët e tavolinave hapin <code>/{LEGACY_SLUG}/t/&lt;numri&gt;?key=…</code> një herë – lidhjet i printon <code>python -m app.seed</code>.
         </p>
       )}
     </div>

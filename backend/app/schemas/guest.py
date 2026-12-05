@@ -56,3 +56,16 @@ class FeedbackCreate(BaseModel):
     rating: int = Field(ge=1, le=5)
     tags: list[str] = Field(default=[], max_length=10)
     comment: str = Field(default="", max_length=1000)
+
+
+class GuestRestaurant(BaseModel):
+    """Public restaurant info for the guest app (no internal settings)."""
+
+    name: str
+    slug: str
+    status: str
+    default_language: str
+    currency: str
+    branding: dict
+
+    model_config = {"from_attributes": True}

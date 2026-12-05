@@ -3,12 +3,13 @@
 import asyncio
 from logging.config import fileConfig
 
-from alembic import context
+from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import create_async_engine
 
+import app.models  # noqa: F401 – ensure models are registered
+from alembic import context
 from app.core.config import settings
 from app.db.base import Base
-import app.models  # noqa: F401 – ensure models are registered
 
 config = context.config
 if config.config_file_name is not None:
@@ -23,11 +24,17 @@ def run_migrations_offline():
         context.run_migrations()
 
 
+def _run_migrations(connection):
+    context.configure(connection=connection, target_metadata=target_metadata)
+    # begin_transaction() commits at the end – without it every upgrade was rolled back
+    with context.begin_transaction():
+        context.run_migrations()
+
+
 async def run_migrations_online():
-    engine = create_async_engine(settings.DATABASE_URL)
+    engine = create_async_engine(settings.DATABASE_URL, poolclass=pool.NullPool)
     async with engine.connect() as conn:
-        await conn.run_sync(lambda c: context.configure(connection=c, target_metadata=target_metadata))
-        await conn.run_sync(lambda c: context.run_migrations())
+        await conn.run_sync(_run_migrations)
     await engine.dispose()
 
 

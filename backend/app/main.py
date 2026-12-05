@@ -8,20 +8,19 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import auth, menu, orders, payments, tables, waiter, inventory, analytics, ws, guest, manager
+from app.api import analytics, auth, guest, inventory, manager, menu, orders, tables, waiter, ws
 from app.core.config import settings
+from app.core.tenant import TenantContextMiddleware
 from app.db.session import engine
-from app.db.base import Base
 
 # Ensure all models are imported so Base.metadata is complete
 import app.models  # noqa: F401
 
 
 OPENAPI_TAGS = [
-    {"name": "auth", "description": "Authentication: register, login, token refresh"},
+    {"name": "auth", "description": "Authentication: login, token refresh, whoami"},
     {"name": "menu", "description": "Menu categories & items CRUD"},
     {"name": "orders", "description": "Order placement, listing & status management"},
-    {"name": "payments", "description": "Stripe payment intents & webhooks"},
     {"name": "waiter", "description": "Waiter dashboard: table overview, transfer, split, close"},
     {"name": "inventory", "description": "Inventory items, stock transactions, ingredient linkage"},
     {"name": "analytics", "description": "Sales analytics, daily summaries, top items"},
@@ -34,9 +33,7 @@ OPENAPI_TAGS = [
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Create tables (dev only – use Alembic migrations in prod)
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    # Schema is managed by Alembic only: `alembic upgrade head`
     yield
     await engine.dispose()
 
@@ -48,6 +45,7 @@ app = FastAPI(
     openapi_tags=OPENAPI_TAGS,
 )
 
+app.add_middleware(TenantContextMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
@@ -60,12 +58,14 @@ app.add_middleware(
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 app.include_router(menu.router, prefix="/api/menu", tags=["menu"])
 app.include_router(orders.router, prefix="/api/orders", tags=["orders"])
-app.include_router(payments.router, prefix="/api/payments", tags=["payments"])
 app.include_router(waiter.router, prefix="/api/waiter", tags=["waiter"])
 app.include_router(inventory.router, prefix="/api/inventory", tags=["inventory"])
 app.include_router(analytics.router, prefix="/api/analytics", tags=["analytics"])
 app.include_router(tables.router, prefix="/api/tables", tags=["tables"])
-app.include_router(guest.router, prefix="/api/guest", tags=["guest"])
+# Guests: /api/guest/{slug}/… – plus the pre-tenancy /api/guest/… for tablets still running an
+# old bundle (resolves to settings.LEGACY_TENANT_SLUG). Slug routes first.
+app.include_router(guest.router, prefix="/api/guest/{slug}", tags=["guest"])
+app.include_router(guest.router, prefix="/api/guest", tags=["guest"], include_in_schema=False)
 app.include_router(manager.router, prefix="/api/manager", tags=["manager"])
 
 # WebSocket

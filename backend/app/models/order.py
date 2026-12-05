@@ -9,6 +9,7 @@ from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.db.tenancy import BranchScoped, TenantScoped, tenant_table_args
 
 if TYPE_CHECKING:
     from app.models.table import Table
@@ -22,11 +23,12 @@ class OrderStatus(StrEnum):
     VOIDED = "voided"
 
 
-class Order(Base):
+class Order(TenantScoped, BranchScoped, Base):
     __tablename__ = "orders"
+    __table_args__ = tenant_table_args("orders", refs={"table_id": "tables"}, branch=True, referenced=True)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
-    table_id: Mapped[str] = mapped_column(ForeignKey("tables.id"), nullable=False, index=True)
+    table_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
     # Which guest tab this order belongs to (copied from Table.session_id at order time)
     session_id: Mapped[str] = mapped_column(String(36), default="", nullable=False, index=True)
     status: Mapped[str] = mapped_column(String(30), default=OrderStatus.PENDING, nullable=False)
@@ -55,12 +57,13 @@ class Order(Base):
         return self.table.number if self.table is not None else None
 
 
-class OrderItem(Base):
+class OrderItem(TenantScoped, Base):
     __tablename__ = "order_items"
+    __table_args__ = tenant_table_args("order_items", refs={"order_id": "orders", "menu_item_id": "menu_items"})
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
-    order_id: Mapped[str] = mapped_column(ForeignKey("orders.id"), nullable=False, index=True)
-    menu_item_id: Mapped[str] = mapped_column(ForeignKey("menu_items.id"), nullable=False)
+    order_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    menu_item_id: Mapped[str] = mapped_column(String(36), nullable=False)
     # Snapshots so tickets and bills stay correct if the menu changes later
     name: Mapped[str] = mapped_column(String(200), default="", nullable=False)
     station: Mapped[str] = mapped_column(String(20), default="kitchen", nullable=False)

@@ -12,7 +12,8 @@ import pytest_asyncio
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import create_access_token, Role
+from app.core.security import Role
+from app.tests.conftest import token_for
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -23,7 +24,7 @@ _CUSTOMER_EMAIL = "customer@example.com"
 
 def _auth(role: str = "admin", user_id: str = "u-test") -> dict:
     """Return Authorization header with a fresh access token."""
-    token = create_access_token({"sub": user_id, "role": role})
+    token = token_for(user_id, role)
     return {"Authorization": f"Bearer {token}"}
 
 
@@ -99,7 +100,7 @@ class TestMenuCategory:
         await _seed_admin_user(db_session)
         await _create_category(client, "A")
         await _create_category(client, "B")
-        resp = await client.get("/api/menu/categories")
+        resp = await client.get("/api/menu/categories", headers=_auth())
         assert resp.status_code == 200
         assert len(resp.json()) == 2
 
@@ -109,7 +110,7 @@ class TestMenuCategory:
         cat = (await _create_category(client)).json()
         await _create_item(client, cat["id"], "Item A")
         await _create_item(client, cat["id"], "Item B")
-        resp = await client.get(f"/api/menu/categories/{cat['id']}")
+        resp = await client.get(f"/api/menu/categories/{cat['id']}", headers=_auth())
         assert resp.status_code == 200
         assert len(resp.json()["items"]) == 2
 
@@ -133,12 +134,13 @@ class TestMenuCategory:
         resp = await client.delete(f"/api/menu/categories/{cat['id']}", headers=_auth())
         assert resp.status_code == 204
         # Verify items also gone
-        items = await client.get("/api/menu/items")
+        items = await client.get("/api/menu/items", headers=_auth())
         assert items.json()["total"] == 0
 
     @pytest.mark.asyncio
-    async def test_category_not_found(self, client: AsyncClient):
-        resp = await client.get("/api/menu/categories/nonexistent")
+    async def test_category_not_found(self, client: AsyncClient, db_session: AsyncSession):
+        await _seed_admin_user(db_session)
+        resp = await client.get("/api/menu/categories/nonexistent", headers=_auth())
         assert resp.status_code == 404
 
     @pytest.mark.asyncio
@@ -174,7 +176,7 @@ class TestMenuItem:
         cat = (await _create_category(client)).json()
         for i in range(5):
             await _create_item(client, cat["id"], name=f"Item {i}", price=float(i + 1))
-        resp = await client.get("/api/menu/items?page=1&page_size=2")
+        resp = await client.get("/api/menu/items?page=1&page_size=2", headers=_auth())
         data = resp.json()
         assert data["total"] == 5
         assert len(data["items"]) == 2
@@ -187,7 +189,7 @@ class TestMenuItem:
         cat_b = (await _create_category(client, "Cat B")).json()
         await _create_item(client, cat_a["id"], "A1")
         await _create_item(client, cat_b["id"], "B1")
-        resp = await client.get(f"/api/menu/items?category_id={cat_a['id']}")
+        resp = await client.get(f"/api/menu/items?category_id={cat_a['id']}", headers=_auth())
         assert resp.json()["total"] == 1
         assert resp.json()["items"][0]["name"] == "A1"
 
@@ -198,7 +200,7 @@ class TestMenuItem:
         item_resp = await _create_item(client, cat["id"], "Sold Out")
         item_id = item_resp.json()["id"]
         await client.patch(f"/api/menu/items/{item_id}", json={"available": False}, headers=_auth())
-        resp = await client.get("/api/menu/items?available=true")
+        resp = await client.get("/api/menu/items?available=true", headers=_auth())
         assert resp.json()["total"] == 0
 
     @pytest.mark.asyncio
@@ -207,7 +209,7 @@ class TestMenuItem:
         cat = (await _create_category(client)).json()
         await _create_item(client, cat["id"], "Caesar Salad")
         await _create_item(client, cat["id"], "Garlic Bread")
-        resp = await client.get("/api/menu/items?q=caesar")
+        resp = await client.get("/api/menu/items?q=caesar", headers=_auth())
         assert resp.json()["total"] == 1
 
     @pytest.mark.asyncio
@@ -215,7 +217,7 @@ class TestMenuItem:
         await _seed_admin_user(db_session)
         cat = (await _create_category(client)).json()
         item = (await _create_item(client, cat["id"])).json()
-        resp = await client.get(f"/api/menu/items/{item['id']}")
+        resp = await client.get(f"/api/menu/items/{item['id']}", headers=_auth())
         assert resp.status_code == 200
         assert resp.json()["id"] == item["id"]
 
@@ -240,7 +242,7 @@ class TestMenuItem:
         item = (await _create_item(client, cat["id"])).json()
         resp = await client.delete(f"/api/menu/items/{item['id']}", headers=_auth())
         assert resp.status_code == 204
-        resp2 = await client.get(f"/api/menu/items/{item['id']}")
+        resp2 = await client.get(f"/api/menu/items/{item['id']}", headers=_auth())
         assert resp2.status_code == 404
 
 

@@ -390,10 +390,11 @@ export const primaryBtn =
 export const secondaryBtn =
   "flex items-center justify-center gap-2 rounded-[18px] bg-brand-line font-bold text-brand-ink active:scale-[0.99]";
 
-/** Absolute paths inside the tablet app: usePath()("menu") → "/t/7/menu". */
+/** Absolute paths inside the tablet app: usePath()("menu") → "/peshku-i-pite/t/7/menu". */
 export function usePath() {
+  const slug = useTablet((s) => s.slug);
   const n = useTablet((s) => s.tableNumber);
-  return (sub = "") => `/t/${n}${sub ? `/${sub}` : ""}`;
+  return (sub = "") => `/${slug}/t/${n}${sub ? `/${sub}` : ""}`;
 }
 
 /** Display name for an item that was already sent: the kitchen snapshot is Albanian,

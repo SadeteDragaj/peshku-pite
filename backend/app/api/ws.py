@@ -3,10 +3,14 @@
 Every connection must authenticate when it opens:
 
 * staff screens:  ``/ws/orders?token=<access token>`` (waiter, kitchen or admin)
-* table tablets:  ``/ws/orders?table=<number>&key=<device key>``
+* table tablets:  ``/ws/orders?slug=<restaurant>&table=<number>&key=<device key>``
+  (no ``slug`` = settings.LEGACY_TENANT_SLUG, for tablets set up before multi-tenancy)
 
-Staff receive every event. A tablet only receives events about its own table, plus
-``menu_changed`` so sold-out items update live.
+Every connection belongs to one restaurant and only ever receives that restaurant's events.
+``broadcast()`` stamps each message with the restaurant of the current request context, so
+callers can't forget it; with no restaurant in context the message is dropped.
+Staff receive all of their restaurant's events. A tablet only receives events about its own
+table, plus ``menu_changed`` so sold-out items update live.
 """
 
 import asyncio
@@ -17,9 +21,12 @@ from dataclasses import dataclass
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect, status
 from sqlalchemy import select
 
-from app.core.deps import get_db
+from app.core.config import settings
+from app.core.deps import get_db, tenant_context_for
 from app.core.security import Role, decode_token
+from app.core.tenant import current_tenant
 from app.models.table import Table
+from app.models.tenant import Membership, Restaurant, RestaurantStatus
 from app.models.user import User
 
 router = APIRouter()
@@ -33,6 +40,7 @@ _TABLET_BROADCASTS = {"menu_changed"}
 
 @dataclass(frozen=True)
 class Subscriber:
+    restaurant_id: str
     kind: str  # "staff" | "table"
     table_id: str | None = None
 
@@ -45,6 +53,8 @@ def event_table_id(message: dict) -> str | None:
 
 
 def should_receive(sub: Subscriber, message: dict) -> bool:
+    if message.get("restaurant_id") != sub.restaurant_id:
+        return False
     if sub.kind == "staff":
         return True
     if message.get("event") in _TABLET_BROADCASTS:
@@ -72,7 +82,12 @@ class ConnectionManager:
             self.disconnect(ws)
 
     async def broadcast(self, message: dict) -> None:
-        """Send *message* to every connection allowed to see it, concurrently."""
+        """Send *message* to the current restaurant's connections allowed to see it, concurrently."""
+        ctx = current_tenant()
+        if ctx is None:
+            log.error("ws broadcast without a restaurant in context dropped: %s", message.get("event"))
+            return
+        message = {**message, "restaurant_id": ctx.restaurant_id}
         targets = [ws for ws, sub in list(self._connections.items()) if should_receive(sub, message)]
         if targets:
             await asyncio.gather(*(self._send(ws, message) for ws in targets))
@@ -81,7 +96,9 @@ class ConnectionManager:
 manager = ConnectionManager()
 
 
-async def _authenticate(ws: WebSocket, token: str | None, table: int | None, key: str | None) -> Subscriber | None:
+async def _authenticate(
+    ws: WebSocket, token: str | None, slug: str | None, table: int | None, key: str | None
+) -> Subscriber | None:
     # Use the app's DB dependency (overridable in tests) only for the handshake,
     # so idle sockets don't each hold a pooled connection.
     factory = ws.app.dependency_overrides.get(get_db, get_db)
@@ -93,14 +110,27 @@ async def _authenticate(ws: WebSocket, token: str | None, table: int | None, key
             if not payload or payload.get("type") != "access":
                 return None
             user = await db.get(User, payload.get("sub"))
-            if user is None or not user.active or user.role not in STAFF_ROLES:
+            restaurant = await db.get(Restaurant, payload.get("rid") or "")
+            if user is None or not user.active or restaurant is None:
                 return None
-            return Subscriber(kind="staff")
+            await tenant_context_for(db, restaurant)
+            membership = (
+                await db.execute(select(Membership).where(Membership.user_id == user.id, Membership.active.is_(True)))
+            ).scalar_one_or_none()
+            if membership is None or membership.role not in STAFF_ROLES:
+                return None
+            return Subscriber(restaurant_id=restaurant.id, kind="staff")
         if table is not None and key:
+            restaurant = (
+                await db.execute(select(Restaurant).where(Restaurant.slug == (slug or settings.LEGACY_TENANT_SLUG)))
+            ).scalar_one_or_none()
+            if restaurant is None or restaurant.status == RestaurantStatus.SUSPENDED:
+                return None
+            await tenant_context_for(db, restaurant)
             row = (await db.execute(select(Table).where(Table.number == table))).scalar_one_or_none()
             if row is None or not hmac.compare_digest(row.device_key, key):
                 return None
-            return Subscriber(kind="table", table_id=row.id)
+            return Subscriber(restaurant_id=restaurant.id, kind="table", table_id=row.id)
         return None
     finally:
         await gen.aclose()
@@ -110,10 +140,11 @@ async def _authenticate(ws: WebSocket, token: str | None, table: int | None, key
 async def orders_ws(
     websocket: WebSocket,
     token: str | None = Query(default=None),
+    slug: str | None = Query(default=None),
     table: int | None = Query(default=None),
     key: str | None = Query(default=None),
 ):
-    sub = await _authenticate(websocket, token, table, key)
+    sub = await _authenticate(websocket, token, slug, table, key)
     if sub is None:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return

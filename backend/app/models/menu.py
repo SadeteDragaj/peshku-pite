@@ -3,10 +3,11 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, Float, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.db.tenancy import TenantScoped, tenant_table_args
 
 
 class Station:
@@ -16,11 +17,16 @@ class Station:
     BAR = "bar"
 
 
-class MenuCategory(Base):
+class MenuCategory(TenantScoped, Base):
     __tablename__ = "menu_categories"
+    __table_args__ = tenant_table_args(
+        "menu_categories",
+        UniqueConstraint("restaurant_id", "name", name="uq_menu_categories_restaurant_name"),
+        referenced=True,
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
-    name: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
     name_en: Mapped[str] = mapped_column(String(120), default="", nullable=False)
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -35,11 +41,12 @@ class MenuCategory(Base):
     )
 
 
-class MenuItem(Base):
+class MenuItem(TenantScoped, Base):
     __tablename__ = "menu_items"
+    __table_args__ = tenant_table_args("menu_items", refs={"category_id": "menu_categories"}, referenced=True)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
-    category_id: Mapped[str] = mapped_column(ForeignKey("menu_categories.id"), nullable=False, index=True)
+    category_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     name_en: Mapped[str] = mapped_column(String(200), default="", nullable=False)
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)

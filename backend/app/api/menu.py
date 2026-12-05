@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.ws import manager as ws_manager
-from app.core.deps import RoleChecker, get_db
+from app.core.deps import RoleChecker, get_current_user, get_db
 from app.core.security import Role
 from app.models.menu import MenuCategory, MenuItem
 from app.schemas.menu import (
@@ -22,6 +22,8 @@ from app.schemas.menu import (
 router = APIRouter()
 
 _admin_only = [Depends(RoleChecker([Role.ADMIN]))]
+# Staff of the restaurant; guests read the menu via /api/guest/{slug}/menu
+_member = [Depends(get_current_user)]
 
 
 # ===================================================================
@@ -39,6 +41,7 @@ async def _paginate(db: AsyncSession, stmt, total_stmt, page: int, page_size: in
 # ===================================================================
 @router.get(
     "/categories",
+    dependencies=_member,
     response_model=list[MenuCategoryRead],
     summary="List all menu categories",
 )
@@ -69,6 +72,7 @@ async def create_category(body: MenuCategoryCreate, db: AsyncSession = Depends(g
 
 @router.get(
     "/categories/{category_id}",
+    dependencies=_member,
     response_model=MenuCategoryReadWithItems,
     summary="Get a category with its items",
 )
@@ -120,6 +124,7 @@ async def delete_category(category_id: str, db: AsyncSession = Depends(get_db)):
 # ===================================================================
 @router.get(
     "/items",
+    dependencies=_member,
     response_model=PaginatedResponse[MenuItemRead],
     summary="List menu items (paginated, filterable)",
 )
@@ -171,6 +176,7 @@ async def create_item(body: MenuItemCreate, db: AsyncSession = Depends(get_db)):
 
 @router.get(
     "/items/{item_id}",
+    dependencies=_member,
     response_model=MenuItemRead,
     summary="Get a single menu item",
 )

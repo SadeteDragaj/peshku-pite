@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import RoleChecker, get_current_user, get_db
 from app.core.security import Role
+from app.models.menu import MenuItem
 from app.models.inventory import (
     InventoryItem,
     InventoryTransaction,
@@ -225,6 +226,10 @@ async def list_transactions(
     summary="Link a menu item to an inventory ingredient",
 )
 async def link_ingredient(body: IngredientLinkCreate, db: AsyncSession = Depends(get_db)):
+    if await db.get(MenuItem, body.menu_item_id) is None:
+        raise HTTPException(status_code=404, detail="Menu item not found")
+    if await db.get(InventoryItem, body.inventory_item_id) is None:
+        raise HTTPException(status_code=404, detail="Inventory item not found")
     link = MenuItemIngredient(**body.model_dump())
     db.add(link)
     await db.commit()

@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
+import { useSlug } from "../lib/tenant";
 import { RequireStaff, StaffHeader } from "../features/staff/StaffShell";
 import type { Category, MenuItem, SizeOption } from "../features/tablet/types";
 import { DishPhoto } from "../features/tablet/ui";
@@ -19,8 +20,10 @@ function MenuManager() {
   const [menu, setMenu] = useState<Category[] | null>(null);
   const [catId, setCatId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const slug = useSlug();
 
-  const load = () => api.get<Category[]>("/guest/menu").then(setMenu).catch((e) => setError(e.message));
+  // Same payload the guests get (incl. sold-out items), so the manager sees what they see
+  const load = () => api.get<Category[]>(`/guest/${slug}/menu`).then(setMenu).catch((e) => setError(e.message));
   useEffect(() => {
     void load();
   }, []);

@@ -6,11 +6,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import RoleChecker, get_db
+from app.core.tenant import require_tenant
 from app.models.table import Table, new_device_key
 
 router = APIRouter()
 
 _admin_only = [Depends(RoleChecker(["admin"]))]
+_staff = [Depends(RoleChecker(["admin", "waiter", "kitchen"]))]
 
 
 class TableRead(BaseModel):
@@ -33,11 +35,11 @@ def _setup(table: Table) -> TabletSetup:
     return TabletSetup(
         number=table.number,
         device_key=table.device_key,
-        tablet_path=f"/t/{table.number}?key={table.device_key}",
+        tablet_path=f"/{require_tenant().slug}/t/{table.number}?key={table.device_key}",
     )
 
 
-@router.get("/", response_model=list[TableRead])
+@router.get("/", response_model=list[TableRead], dependencies=_staff)
 async def list_tables(db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(Table).order_by(Table.number))
     return result.scalars().all()
@@ -45,6 +47,8 @@ async def list_tables(db: AsyncSession = Depends(get_db)):
 
 @router.post("/", response_model=TableRead, dependencies=_admin_only)
 async def create_table(number: int, seats: int = 4, db: AsyncSession = Depends(get_db)):
+    if (await db.execute(select(Table.id).where(Table.number == number))).scalar_one_or_none():
+        raise HTTPException(status_code=409, detail=f"Table {number} already exists")
     table = Table(number=number, seats=seats)
     db.add(table)
     await db.commit()

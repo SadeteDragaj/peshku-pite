@@ -3,12 +3,13 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { isLoggedIn, logout } from "../../lib/api";
+import { tenantPath, useSlug } from "../../lib/tenant";
 import { staffSocketUrl } from "../../lib/ws";
 import { FishMark } from "../tablet/ui";
 
 export type StaffRole = "waiter" | "kitchen" | "admin" | "customer";
 
-function tokenPayload(): { sub?: string; role?: StaffRole } | null {
+function tokenPayload(): { sub?: string; role?: StaffRole; rs?: string } | null {
   const token = localStorage.getItem("token");
   if (!token) return null;
   try {
@@ -26,22 +27,31 @@ export function currentUserId(): string | null {
   return tokenPayload()?.sub ?? null;
 }
 
-/** Redirects to /login unless a staff member with one of `roles` is signed in. */
+/** Slug of the restaurant the stored token belongs to. */
+export function currentRestaurantSlug(): string | null {
+  return tokenPayload()?.rs ?? null;
+}
+
+/** Redirects to /login unless a staff member of *this* restaurant with one of `roles` is signed in. */
 export function RequireStaff({ roles, children }: { roles: StaffRole[]; children: ReactNode }) {
   const location = useLocation();
+  const slug = useSlug();
   const role = currentRole();
-  if (!isLoggedIn() || !role || !roles.includes(role)) {
+  if (!isLoggedIn() || !role || !roles.includes(role) || currentRestaurantSlug() !== slug) {
     return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />;
   }
   return <>{children}</>;
 }
 
 const NAV = [
-  { to: "/manager", label: "Menaxheri", roles: ["admin"] },
-  { to: "/waiter", label: "Kamarieri", roles: ["waiter", "admin"] },
-  { to: "/menu-manager", label: "Menyja", roles: ["admin"] },
-  { to: "/kitchen", label: "Kuzhina", roles: ["kitchen", "waiter", "admin"] },
+  { to: "manager", label: "Menaxheri", roles: ["admin"] },
+  { to: "waiter", label: "Kamarieri", roles: ["waiter", "admin"] },
+  { to: "menu-manager", label: "Menyja", roles: ["admin"] },
+  { to: "kitchen", label: "Kuzhina", roles: ["kitchen", "waiter", "admin"] },
 ];
+
+/** Where each role starts after signing in. */
+export const HOME_BY_ROLE: Record<string, string> = { kitchen: "kitchen", waiter: "waiter", admin: "manager" };
 
 export function useClock() {
   const [now, setNow] = useState(() => new Date());
@@ -64,7 +74,8 @@ export function StaffHeader({ title, connected, children, large = false }: {
   const navigate = useNavigate();
   const role = currentRole();
   const now = useClock();
-  const links = NAV.filter((n) => role && n.roles.includes(role));
+  const slug = useSlug();
+  const links = NAV.filter((n) => role && n.roles.includes(role)).map((n) => ({ ...n, to: tenantPath(slug, n.to) }));
 
   return (
     <header

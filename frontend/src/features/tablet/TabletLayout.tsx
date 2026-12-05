@@ -1,10 +1,11 @@
-/* Shell for /t/:number – links the tablet to its table, keeps data live, returns to the
+/* Shell for /:slug/t/:number – links the tablet to its table, keeps data live, returns to the
  * attract screen when idle, and hosts the overlays that can open from any screen. */
 
 import { useEffect, useRef } from "react";
 import { Outlet, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import AboutSheet from "./AboutSheet";
 import ServiceSheet from "./ServiceSheet";
+import { useSlug } from "../../lib/tenant";
 import { tableSocketUrl } from "../../lib/ws";
 import { useTablet } from "./store";
 import { FishMark, Icon, Toast, useT } from "./ui";
@@ -13,6 +14,7 @@ const IDLE_MS = 2 * 60 * 1000;
 
 export default function TabletLayout() {
   const { number } = useParams();
+  const slug = useSlug();
   const [search, setSearch] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -24,19 +26,19 @@ export default function TabletLayout() {
   const init = useTablet((s) => s.init);
 
   const tableNumber = Number(number);
-  const home = `/t/${tableNumber}`;
+  const home = `/${slug}/t/${tableNumber}`;
 
   // 1. Link to the table. The key arrives once via ?key=… and is then remembered.
   useEffect(() => {
     if (!Number.isInteger(tableNumber) || tableNumber < 1) return;
     const key = search.get("key");
-    void init(tableNumber, key);
+    void init(slug, tableNumber, key);
     if (key) {
       search.delete("key");
       setSearch(search, { replace: true }); // don't leave the key on screen
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tableNumber]);
+  }, [slug, tableNumber]);
 
   // 2. Live updates for this table over the shared order WebSocket, plus a slow poll as a safety net.
   useEffect(() => {
@@ -47,7 +49,7 @@ export default function TabletLayout() {
     const s = useTablet.getState;
 
     const open = () => {
-      ws = new WebSocket(tableSocketUrl(table.number, s().key ?? ""));
+      ws = new WebSocket(tableSocketUrl(s().slug, table.number, s().key ?? ""));
       ws.onopen = () => {
         void s().refreshTab();
         void s().refreshRequests();

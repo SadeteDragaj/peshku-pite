@@ -15,6 +15,8 @@ from app.models.table import Table, new_session_id
 from app.models.user import User
 from app.schemas.guest import ServiceRequestRead
 from app.schemas.order import OrderRead
+from app.services import staff as staff_svc
+from app.services.staff import staff_name
 from app.schemas.waiter import (
     CloseOrderRequest,
     CloseOrderResponse,
@@ -30,13 +32,8 @@ router = APIRouter()
 _waiter_staff = [Depends(RoleChecker([Role.WAITER, Role.ADMIN]))]
 
 
-def staff_name(user: User) -> str:
-    return user.full_name or user.email.split("@")[0]
-
-
 async def _waiter_names(db: AsyncSession) -> dict[str, str]:
-    users = (await db.execute(select(User).where(User.role.in_([Role.WAITER, Role.ADMIN])))).scalars().all()
-    return {u.id: staff_name(u) for u in users}
+    return {u.id: staff_name(u) for u, _ in await staff_svc.members(db, roles=(Role.WAITER, Role.ADMIN))}
 
 
 # ===================================================================
@@ -49,9 +46,7 @@ async def _waiter_names(db: AsyncSession) -> dict[str, str]:
     summary="Active waiters (for transferring a table)",
 )
 async def waiter_staff(db: AsyncSession = Depends(get_db)):
-    users = (
-        (await db.execute(select(User).where(User.role == Role.WAITER, User.active.is_(True)))).scalars().all()
-    )
+    users = [u for u, _ in await staff_svc.members(db, roles=(Role.WAITER,), active_only=True)]
     return sorted((WaiterBrief(id=u.id, name=staff_name(u)) for u in users), key=lambda w: w.name.lower())
 
 
@@ -130,9 +125,10 @@ async def transfer_table(
         raise HTTPException(status_code=404, detail="Table not found")
 
     # Validate target waiter exists and is a waiter/admin
-    target = await db.get(User, body.target_waiter_id)
-    if not target or not target.active or target.role not in (Role.WAITER, Role.ADMIN):
+    found = await staff_svc.member(db, body.target_waiter_id)
+    if not found or not found[0].active or not found[1].active or found[1].role not in (Role.WAITER, Role.ADMIN):
         raise HTTPException(status_code=400, detail="Target user is not a waiter")
+    target = found[0]
 
     table.assigned_waiter_id = body.target_waiter_id
     await db.commit()
@@ -211,6 +207,7 @@ async def split_bill(
     for group in body.splits:
         new_order = Order(
             table_id=order.table_id,
+            branch_id=order.branch_id,
             session_id=order.session_id,
             waiter_id=order.waiter_id,
             notes=f"Split from #{order_id[:8]}",

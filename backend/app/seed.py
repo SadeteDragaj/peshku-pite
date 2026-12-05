@@ -1,4 +1,4 @@
-"""Seed the Peshku i Pitë menu, tables 1–14 and dev staff accounts.
+"""Seed tenant #1 – Peshku i Pitë: restaurant, branch, menu, tables 1–14 and dev staff accounts.
 
 Run from backend/:   python -m app.seed
 Safe to re-run: categories/items are matched by name and updated in place.
@@ -10,14 +10,16 @@ price = 0 means "not priced yet": the item shows on the tablet but can't be orde
 import asyncio
 import os
 
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 
 import app.models  # noqa: F401
 from app.core.security import hash_password
+from app.core.tenant import TenantContext, tenant_scope
 from app.db.base import Base
 from app.db.session import async_session, engine
 from app.models.menu import MenuCategory, MenuItem, Station
 from app.models.table import Table
+from app.models.tenant import Branch, Membership, Restaurant
 from app.models.user import User
 
 TARTAR = {"id": "tartar", "name": "Salcë tartar", "name_en": "Tartar sauce", "price": 0.49}
@@ -256,54 +258,114 @@ DEV_STAFF = [
     ("kuzhina@example.com", "kitchen", "Kuzhina"),
 ]
 
+# Tenant #1. Same ids as migration 0006, which moves a pre-tenancy database into this restaurant.
+PESHKU_RESTAURANT_ID = "00000000-0000-4000-8000-000000000001"
+PESHKU_BRANCH_ID = "00000000-0000-4000-8000-000000000002"
+PESHKU = dict(
+    id=PESHKU_RESTAURANT_ID,
+    slug="peshku-i-pite",
+    name="Peshku i Pitë",
+    status="active",
+    plan="founding",
+    timezone="Europe/Tirane",
+    currency="EUR",
+    default_language="sq",
+)
+# Peshku's own look (taken from its logo and mosaic wall) – applied to its guest screens in Phase 6
+PESHKU_BRANDING = {
+    "logo_url": "/brand/logo-disc.png",
+    "cover_url": "/brand/tiles.jpg",
+    "accent": "#E9963F",
+    "font": "Outfit",
+    "tagline": "Fish and dish!",
+    "instagram": "peshkuipite",
+    "colors": {
+        "cream": "#F3EAD8",
+        "paper": "#FFFDF8",
+        "ink": "#183A3D",
+        "orange": "#E9963F",
+        "teal": "#2F8C83",
+        "tile": "#2C5491",
+    },
+}
+
+
+async def _tenant_one(db) -> TenantContext:
+    """Get or create Peshku i Pitë and its main branch."""
+    restaurant = await db.get(Restaurant, PESHKU_RESTAURANT_ID)
+    if restaurant is None:
+        restaurant = Restaurant(**PESHKU, branding=PESHKU_BRANDING)
+        db.add(restaurant)
+        await db.flush()
+    ctx = TenantContext(
+        restaurant_id=restaurant.id,
+        slug=restaurant.slug,
+        timezone=restaurant.timezone,
+        default_branch_id=PESHKU_BRANCH_ID,
+    )
+    with tenant_scope(ctx):
+        if await db.get(Branch, PESHKU_BRANCH_ID) is None:
+            db.add(Branch(id=PESHKU_BRANCH_ID, name="Peshku i Pitë", slug="main"))
+            await db.flush()
+    return ctx
+
 
 async def seed() -> None:
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+        # Fresh dev database only – an existing one must be migrated with `alembic upgrade head`
+        if not await conn.run_sync(lambda c: inspect(c).get_table_names()):
+            await conn.run_sync(Base.metadata.create_all)
 
     async with async_session() as db:
-        for ci, cat_data in enumerate(MENU):
-            cat = (
-                await db.execute(select(MenuCategory).where(MenuCategory.name == cat_data["name"]))
-            ).scalar_one_or_none()
-            if cat is None:
-                cat = MenuCategory(name=cat_data["name"])
-                db.add(cat)
-            cat.name_en = cat_data["name_en"]
-            cat.sort_order = ci
-            await db.flush()
-
-            for ii, data in enumerate(cat_data["items"]):
-                item = (
-                    await db.execute(
-                        select(MenuItem).where(MenuItem.category_id == cat.id, MenuItem.name == data["name"])
-                    )
-                ).scalar_one_or_none()
-                if item is None:
-                    item = MenuItem(category_id=cat.id, name=data["name"], price=data["price"])
-                    db.add(item)
-                for key, value in data.items():
-                    setattr(item, key, value)
-                item.sort_order = ii
-                if not item.image_url and item.name in PHOTOS:
-                    item.image_url = f"/menu/{PHOTOS[item.name]}"
-
-        for n in range(1, 15):
-            if (await db.execute(select(Table).where(Table.number == n))).scalar_one_or_none() is None:
-                db.add(Table(number=n, seats=2 if n in (10, 11) else 4))
+        ctx = await _tenant_one(db)
+        with tenant_scope(ctx):
+            await _seed_peshku(db)
+            await db.commit()
+            tables = (await db.execute(select(Table).order_by(Table.number))).scalars().all()
 
         password = os.environ.get("SEED_STAFF_PASSWORD", "ndrysho-kete")
-        for email, role, name in DEV_STAFF:
-            if (await db.execute(select(User).where(User.email == email))).scalar_one_or_none() is None:
-                db.add(User(email=email, full_name=name, hashed_password=hash_password(password), role=role))
-
-        await db.commit()
-
-        tables = (await db.execute(select(Table).order_by(Table.number))).scalars().all()
         print("\nMenu, tables and staff seeded. Staff password:", password, "(set SEED_STAFF_PASSWORD to change)")
         print("\nOpen these once on each table's tablet (the key is then remembered):")
         for t in tables:
-            print(f"  Tavolina {t.number:>2}:  http://localhost:5173/t/{t.number}?key={t.device_key}")
+            print(f"  Tavolina {t.number:>2}:  http://localhost:5173/{ctx.slug}/t/{t.number}?key={t.device_key}")
+
+
+async def _seed_peshku(db) -> None:
+    for ci, cat_data in enumerate(MENU):
+        cat = (await db.execute(select(MenuCategory).where(MenuCategory.name == cat_data["name"]))).scalar_one_or_none()
+        if cat is None:
+            cat = MenuCategory(name=cat_data["name"])
+            db.add(cat)
+        cat.name_en = cat_data["name_en"]
+        cat.sort_order = ci
+        await db.flush()
+
+        for ii, data in enumerate(cat_data["items"]):
+            item = (
+                await db.execute(select(MenuItem).where(MenuItem.category_id == cat.id, MenuItem.name == data["name"]))
+            ).scalar_one_or_none()
+            if item is None:
+                item = MenuItem(category_id=cat.id, name=data["name"], price=data["price"])
+                db.add(item)
+            for key, value in data.items():
+                setattr(item, key, value)
+            item.sort_order = ii
+            if not item.image_url and item.name in PHOTOS:
+                item.image_url = f"/menu/{PHOTOS[item.name]}"
+
+    for n in range(1, 15):
+        if (await db.execute(select(Table).where(Table.number == n))).scalar_one_or_none() is None:
+            db.add(Table(number=n, seats=2 if n in (10, 11) else 4))
+
+    password = os.environ.get("SEED_STAFF_PASSWORD", "ndrysho-kete")
+    for email, role, name in DEV_STAFF:
+        user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
+        if user is None:
+            user = User(email=email, full_name=name, hashed_password=hash_password(password), role=role)
+            db.add(user)
+            await db.flush()
+        if (await db.execute(select(Membership).where(Membership.user_id == user.id))).scalar_one_or_none() is None:
+            db.add(Membership(user_id=user.id, role=role))
 
 
 if __name__ == "__main__":

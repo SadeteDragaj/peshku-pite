@@ -1,5 +1,8 @@
 """Guest API used by the tablet on each table.
 
+Mounted at ``/api/guest/{slug}`` (and, for pre-tenancy tablets, ``/api/guest`` which resolves
+to settings.LEGACY_TENANT_SLUG). Every route is bound to that restaurant by ``guest_restaurant``.
+
 Tablets don't log in. Each table has a secret ``device_key``; the tablet sends it
 in the ``X-Table-Key`` header with every table-scoped call.
 """
@@ -15,14 +18,16 @@ from app.api.inventory import consume_for_order
 from app.api.tables import TabletSetup, _setup
 from app.api.ws import manager as ws_manager
 from app.core.config import settings
-from app.core.deps import get_db
+from app.core.deps import get_db, guest_restaurant
 from app.models.menu import MenuCategory
 from app.models.order import Order, OrderStatus
 from app.models.service import Feedback, RequestKind, RequestStatus, ServiceRequest
 from app.models.table import Table
+from app.models.tenant import Restaurant
 from app.schemas.guest import (
     FeedbackCreate,
     GuestCategory,
+    GuestRestaurant,
     GuestTab,
     GuestTable,
     ServiceRequestCreate,
@@ -31,7 +36,7 @@ from app.schemas.guest import (
 from app.schemas.order import OrderCreate, OrderItemCreate, OrderRead
 from app.services.ordering import build_order_item, order_payload
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(guest_restaurant)])
 
 
 class GuestOrderCreate(OrderCreate):
@@ -42,6 +47,7 @@ class GuestOrderCreate(OrderCreate):
 
 
 async def table_from_key(
+    _restaurant: Restaurant = Depends(guest_restaurant),
     number: int = Path(..., ge=1),
     x_table_key: str = Header(..., alias="X-Table-Key"),
     db: AsyncSession = Depends(get_db),
@@ -53,8 +59,13 @@ async def table_from_key(
 
 
 # ===================================================================
-# Menu (public)
+# Restaurant & menu (public)
 # ===================================================================
+@router.get("/restaurant", response_model=GuestRestaurant, summary="Name, branding and language of the restaurant")
+async def guest_restaurant_info(restaurant: Restaurant = Depends(guest_restaurant)):
+    return restaurant
+
+
 @router.get("/demo/tables", response_model=list[TabletSetup], summary="Demo only: every table's tablet link")
 async def demo_tables(db: AsyncSession = Depends(get_db)):
     if not settings.DEMO_MODE:
@@ -97,7 +108,11 @@ async def guest_place_order(
         raise HTTPException(status_code=400, detail="Order is empty")
 
     order = Order(
-        table_id=table.id, session_id=table.session_id, waiter_id=table.assigned_waiter_id, notes=body.notes
+        table_id=table.id,
+        branch_id=table.branch_id,
+        session_id=table.session_id,
+        waiter_id=table.assigned_waiter_id,
+        notes=body.notes,
     )
     for line in body.items:
         order.items.append(await build_order_item(line, db))
@@ -196,6 +211,7 @@ async def guest_create_request(
 
     req = ServiceRequest(
         table_id=table.id,
+        branch_id=table.branch_id,
         session_id=table.session_id,
         kind=body.kind,
         payment_method=body.payment_method if body.kind == RequestKind.BILL else "",
@@ -243,7 +259,7 @@ async def guest_feedback(
     db: AsyncSession = Depends(get_db),
 ):
     fb = Feedback(
-        table_id=table.id, session_id=table.session_id, rating=body.rating, tags=body.tags, comment=body.comment.strip()
+        table_id=table.id, branch_id=table.branch_id, session_id=table.session_id, rating=body.rating, tags=body.tags, comment=body.comment.strip()
     )
     db.add(fb)
     await db.commit()

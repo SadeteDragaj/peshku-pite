@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { ApiError, api } from "../../lib/api";
+import { LEGACY_SLUG } from "../../lib/tenant";
 import { NOTE_CHIPS } from "./i18n";
 import type {
   CartLine,
@@ -15,7 +16,9 @@ import type {
   Tab,
 } from "./types";
 
-const keyStorage = (n: number) => `pip.tableKey.${n}`;
+const keyStorage = (slug: string, n: number) => `tablio.tableKey.${slug}.${n}`;
+/** Where tablets paired before multi-tenancy keep their key. */
+const legacyKeyStorage = (n: number) => `pip.tableKey.${n}`;
 const AGE_STORAGE = "pip.ageConfirmedSession";
 
 function readStorage(key: string): string | null {
@@ -40,6 +43,7 @@ export type Phase = "loading" | "ready" | "badKey" | "offline";
 export type Panel = null | "service" | "about";
 
 interface TabletState {
+  slug: string;
   tableNumber: number | null;
   key: string | null;
   table: GuestTable | null;
@@ -53,7 +57,7 @@ interface TabletState {
   panel: Panel;
   toast: string | null;
 
-  init: (tableNumber: number, keyFromUrl: string | null) => Promise<void>;
+  init: (slug: string, tableNumber: number, keyFromUrl: string | null) => Promise<void>;
   setLang: (lang: Lang) => void;
   setPanel: (panel: Panel) => void;
   showToast: (text: string) => void;
@@ -80,7 +84,8 @@ interface TabletState {
 
 export const useTablet = create<TabletState>((set, get) => {
   const headers = () => ({ "X-Table-Key": get().key ?? "" });
-  const base = () => `/guest/tables/${get().tableNumber}`;
+  const guest = () => `/guest/${encodeURIComponent(get().slug)}`;
+  const base = () => `${guest()}/tables/${get().tableNumber}`;
 
   /** Run a table-scoped call; flips the screen to "bad key" / "offline" when needed. */
   async function guarded<T>(fn: () => Promise<T>): Promise<T | undefined> {
@@ -96,6 +101,7 @@ export const useTablet = create<TabletState>((set, get) => {
   }
 
   return {
+    slug: LEGACY_SLUG,
     tableNumber: null,
     key: null,
     table: null,
@@ -109,20 +115,23 @@ export const useTablet = create<TabletState>((set, get) => {
     panel: null,
     toast: null,
 
-    init: async (tableNumber, keyFromUrl) => {
-      if (keyFromUrl) writeStorage(keyStorage(tableNumber), keyFromUrl);
-      const key = keyFromUrl ?? readStorage(keyStorage(tableNumber));
-      set({ tableNumber, key, phase: key ? "loading" : "badKey" });
+    init: async (slug, tableNumber, keyFromUrl) => {
+      // A tablet paired before multi-tenancy keeps its key under the old name: adopt it
+      const legacy = slug === LEGACY_SLUG ? readStorage(legacyKeyStorage(tableNumber)) : null;
+      const stored = readStorage(keyStorage(slug, tableNumber)) ?? legacy;
+      const key = keyFromUrl ?? stored;
+      if (key && key !== readStorage(keyStorage(slug, tableNumber))) writeStorage(keyStorage(slug, tableNumber), key);
+      set({ slug, tableNumber, key, phase: key ? "loading" : "badKey" });
       if (!key) return;
 
       try {
-        const table = await api.get<GuestTable>(`/guest/tables/${tableNumber}`, headers());
+        const table = await api.get<GuestTable>(base(), headers());
         set({ table, phase: "ready" });
       } catch (e) {
         const badKey = e instanceof ApiError && e.status === 401;
         set({ phase: badKey ? "badKey" : "offline" });
         // The offline screen promises a retry – keep trying until the server answers.
-        if (!badKey) window.setTimeout(() => void get().init(tableNumber, null), 3000);
+        if (!badKey) window.setTimeout(() => void get().init(slug, tableNumber, null), 3000);
         return;
       }
       await Promise.all([get().loadMenu(), get().refreshTab(), get().refreshRequests()]);
@@ -138,7 +147,7 @@ export const useTablet = create<TabletState>((set, get) => {
     },
 
     loadMenu: async () => {
-      const menu = await guarded(() => api.get<Category[]>("/guest/menu"));
+      const menu = await guarded(() => api.get<Category[]>(`${guest()}/menu`));
       if (menu) set({ menu });
     },
     refreshTab: async () => {

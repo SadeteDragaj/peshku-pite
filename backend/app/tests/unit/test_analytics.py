@@ -88,16 +88,7 @@ class TestDailySales:
         resp = await client.get("/api/analytics/daily-sales")
         assert resp.status_code == 401
 
-    async def test_non_admin_forbidden(self, client):
-        await client.post("/api/auth/register", json={
-            "email": "cust@test.com", "password": "StrongPass1!", "role": "customer"
-        })
-        resp = await client.post("/api/auth/login", json={
-            "email": "cust@test.com", "password": "StrongPass1!"
-        })
-        token = resp.json()["access_token"]
-        resp = await client.get(
-            "/api/analytics/daily-sales",
-            headers={"Authorization": f"Bearer {token}"},
-        )
+    async def test_non_admin_forbidden(self, client, db_session):
+        headers = await staff_header(client, db_session, "waiter@test.com", "waiter")
+        resp = await client.get("/api/analytics/daily-sales", headers=headers)
         assert resp.status_code == 403

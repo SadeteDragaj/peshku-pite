@@ -4,10 +4,11 @@ import uuid
 from datetime import datetime, timezone
 from enum import StrEnum
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, DateTime, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.db.tenancy import BranchScoped, TenantScoped, tenant_table_args
 from app.models.table import Table
 
 
@@ -27,11 +28,12 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-class ServiceRequest(Base):
+class ServiceRequest(TenantScoped, BranchScoped, Base):
     __tablename__ = "service_requests"
+    __table_args__ = tenant_table_args("service_requests", refs={"table_id": "tables"}, branch=True)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
-    table_id: Mapped[str] = mapped_column(ForeignKey("tables.id"), nullable=False, index=True)
+    table_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
     session_id: Mapped[str] = mapped_column(String(36), default="", nullable=False)
     kind: Mapped[str] = mapped_column(String(20), nullable=False)
     payment_method: Mapped[str] = mapped_column(String(10), default="", nullable=False)  # cash | card
@@ -46,11 +48,12 @@ class ServiceRequest(Base):
         return self.table.number if self.table is not None else None
 
 
-class Feedback(Base):
+class Feedback(TenantScoped, BranchScoped, Base):
     __tablename__ = "feedback"
+    __table_args__ = tenant_table_args("feedback", refs={"table_id": "tables"}, branch=True)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
-    table_id: Mapped[str] = mapped_column(ForeignKey("tables.id"), nullable=False, index=True)
+    table_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
     session_id: Mapped[str] = mapped_column(String(36), default="", nullable=False)
     rating: Mapped[int] = mapped_column(Integer, nullable=False)
     tags: Mapped[list] = mapped_column(JSON, default=list, nullable=False)

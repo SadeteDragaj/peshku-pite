@@ -49,7 +49,11 @@ async def place_order(
         raise HTTPException(status_code=404, detail="Table not found")
 
     order = Order(
-        table_id=body.table_id, session_id=table.session_id, waiter_id=table.assigned_waiter_id, notes=body.notes
+        table_id=body.table_id,
+        branch_id=table.branch_id,
+        session_id=table.session_id,
+        waiter_id=table.assigned_waiter_id,
+        notes=body.notes,
     )
     for line in body.items:
         order.items.append(await build_order_item(line, db))

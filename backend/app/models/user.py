@@ -10,7 +10,13 @@ from app.db.base import Base
 
 
 class User(Base):
+    """A person. Global across restaurants; what they may do is in their Membership."""
+
     __tablename__ = "users"
+
+    # Set per request by get_current_user (not a column): the caller's membership in the
+    # restaurant the request is bound to.
+    membership = None
 
     id: Mapped[str] = mapped_column(
         String(36), primary_key=True, default=lambda: str(uuid.uuid4())
@@ -19,7 +25,7 @@ class User(Base):
     hashed_password: Mapped[str] = mapped_column(String, nullable=False)
     role: Mapped[str] = mapped_column(
         String(20), default="customer", nullable=False
-    )  # customer | waiter | kitchen | admin
+    )  # legacy, pre-tenancy role; authority now comes from Membership.role
     full_name: Mapped[str] = mapped_column(String(120), default="", nullable=False)
     # Removed staff are deactivated, not deleted, so their sales history stays intact
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)

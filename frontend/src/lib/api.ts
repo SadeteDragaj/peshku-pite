@@ -4,6 +4,8 @@
  * on a 401 (access tokens only live 15 minutes – the KDS runs all evening).
  */
 
+import { currentSlug } from "./tenant";
+
 const BASE = "/api";
 
 export class ApiError extends Error {
@@ -53,11 +55,14 @@ async function refreshToken(): Promise<boolean> {
 
 export async function request<T>(path: string, init?: RequestInit, retry = true): Promise<T> {
   const token = localStorage.getItem("token");
+  const slug = currentSlug();
   const res = await fetch(`${BASE}${path}`, {
     ...init,
     headers: {
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      // The server refuses a token from another restaurant than the screen's
+      ...(token && slug ? { "X-Restaurant": slug } : {}),
       ...init?.headers,
     },
   });
@@ -88,14 +93,21 @@ export interface StaffUser {
   role: "customer" | "waiter" | "kitchen" | "admin";
 }
 
-export async function login(email: string, password: string): Promise<void> {
-  const body = await request<{ access_token: string; refresh_token: string }>(
+export interface LoginResult {
+  role: string;
+  restaurant_slug: string;
+}
+
+/** Sign in; `restaurant` picks which restaurant when the person works at several. */
+export async function login(email: string, password: string, restaurant?: string): Promise<LoginResult> {
+  const body = await request<{ access_token: string; refresh_token: string } & LoginResult>(
     "/auth/login",
-    { method: "POST", body: JSON.stringify({ email, password }) },
+    { method: "POST", body: JSON.stringify({ email, password, ...(restaurant ? { restaurant } : {}) }) },
     false,
   );
   localStorage.setItem("token", body.access_token);
   localStorage.setItem("refresh_token", body.refresh_token);
+  return { role: body.role, restaurant_slug: body.restaurant_slug };
 }
 
 export function logout() {

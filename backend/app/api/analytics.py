@@ -1,19 +1,19 @@
 """Analytics endpoints – daily sales, top items, summary stats.
 
-Uses raw SQL queries against the orders/order_items tables for broad DB
-compatibility (works on both Postgres and SQLite for dev/test).
-The materialized view `daily_sales_summary` can be used in production Postgres
-for faster reads – see daily_sales_view.sql.
+ORM queries only, so the central tenant filter applies (works on Postgres and SQLite).
+Dates are UTC days for now; restaurant-local days come with the Phase 5 reports.
 """
 
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import text
+from sqlalchemy import distinct, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import RoleChecker, get_db
 from app.core.security import Role
+from app.models.menu import MenuItem
+from app.models.order import Order, OrderItem, OrderStatus
 from app.schemas.analytics import AnalyticsSummary, DailySales, TopMenuItem
 
 router = APIRouter()
@@ -37,31 +37,33 @@ async def daily_sales(
     if date_start is None:
         date_start = date_end - timedelta(days=29)
 
-    # --- Daily breakdown (raw SQL for portability) ----------------------
-    daily_q = text("""
-        SELECT
-            DATE(o.created_at)       AS sale_date,
-            COUNT(DISTINCT o.id)     AS order_count,
-            COALESCE(SUM(oi.subtotal), 0) AS total_revenue,
-            COALESCE(SUM(oi.subtotal) * 1.0 / NULLIF(COUNT(DISTINCT o.id), 0), 0) AS avg_order_value,
-            COUNT(DISTINCT o.table_id) AS tables_served,
-            COALESCE(SUM(oi.quantity), 0) AS items_sold
-        FROM orders o
-        JOIN order_items oi ON oi.order_id = o.id
-        WHERE o.status != 'voided'
-          AND DATE(o.created_at) >= :ds
-          AND DATE(o.created_at) <= :de
-        GROUP BY DATE(o.created_at)
-        ORDER BY sale_date
-    """)
-    rows = (await db.execute(daily_q, {"ds": str(date_start), "de": str(date_end)})).mappings().all()
+    # ORM queries (never raw SQL) so the tenant filter applies.
+    day = func.date(Order.created_at)
+    lo = datetime.combine(date_start, time.min, tzinfo=timezone.utc)
+    hi = datetime.combine(date_end + timedelta(days=1), time.min, tzinfo=timezone.utc)
+    in_range = (Order.status != OrderStatus.VOIDED, Order.created_at >= lo, Order.created_at < hi)
+
+    daily_q = (
+        select(
+            day.label("sale_date"),
+            func.count(distinct(Order.id)).label("order_count"),
+            func.coalesce(func.sum(OrderItem.subtotal), 0).label("total_revenue"),
+            func.count(distinct(Order.table_id)).label("tables_served"),
+            func.coalesce(func.sum(OrderItem.quantity), 0).label("items_sold"),
+        )
+        .join(OrderItem, OrderItem.order_id == Order.id)
+        .where(*in_range)
+        .group_by(day)
+        .order_by(day)
+    )
+    rows = (await db.execute(daily_q)).mappings().all()
 
     daily = [
         DailySales(
             sale_date=r["sale_date"],
             order_count=int(r["order_count"]),
             total_revenue=round(float(r["total_revenue"]), 2),
-            avg_order_value=round(float(r["avg_order_value"]), 2),
+            avg_order_value=round(float(r["total_revenue"]) / int(r["order_count"]), 2) if r["order_count"] else 0,
             tables_served=int(r["tables_served"]),
             items_sold=int(r["items_sold"]),
         )
@@ -69,23 +71,21 @@ async def daily_sales(
     ]
 
     # --- Top menu items -------------------------------------------------
-    top_q = text("""
-        SELECT
-            oi.menu_item_id,
-            mi.name AS item_name,
-            SUM(oi.quantity)  AS total_quantity,
-            SUM(oi.subtotal)  AS total_revenue
-        FROM order_items oi
-        JOIN orders o ON o.id = oi.order_id
-        JOIN menu_items mi ON mi.id = oi.menu_item_id
-        WHERE o.status != 'voided'
-          AND DATE(o.created_at) >= :ds
-          AND DATE(o.created_at) <= :de
-        GROUP BY oi.menu_item_id, mi.name
-        ORDER BY total_quantity DESC
-        LIMIT 10
-    """)
-    top_rows = (await db.execute(top_q, {"ds": str(date_start), "de": str(date_end)})).mappings().all()
+    top_q = (
+        select(
+            OrderItem.menu_item_id,
+            MenuItem.name.label("item_name"),
+            func.sum(OrderItem.quantity).label("total_quantity"),
+            func.sum(OrderItem.subtotal).label("total_revenue"),
+        )
+        .join(Order, Order.id == OrderItem.order_id)
+        .join(MenuItem, MenuItem.id == OrderItem.menu_item_id)
+        .where(*in_range)
+        .group_by(OrderItem.menu_item_id, MenuItem.name)
+        .order_by(func.sum(OrderItem.quantity).desc())
+        .limit(10)
+    )
+    top_rows = (await db.execute(top_q)).mappings().all()
 
     top_items = [
         TopMenuItem(
@@ -113,17 +113,3 @@ async def daily_sales(
         daily=daily,
         top_items=top_items,
     )
-
-
-@router.post(
-    "/refresh-view",
-    dependencies=_admin,
-    summary="Refresh the Postgres materialized view (no-op on SQLite)",
-)
-async def refresh_materialized_view(db: AsyncSession = Depends(get_db)):
-    try:
-        await db.execute(text("REFRESH MATERIALIZED VIEW CONCURRENTLY daily_sales_summary"))
-        await db.commit()
-        return {"status": "refreshed"}
-    except Exception:
-        return {"status": "skipped", "detail": "Materialized view may not exist (SQLite dev mode)"}

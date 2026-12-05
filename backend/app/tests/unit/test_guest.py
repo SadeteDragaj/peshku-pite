@@ -4,7 +4,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import create_access_token
+from app.tests.conftest import token_for
 from app.models.menu import MenuCategory, MenuItem
 from app.models.table import Table
 from app.models.user import User
@@ -13,7 +13,7 @@ KEY = "test-key-7"
 
 
 def _staff(role: str = "waiter", user_id: str = "u-waiter") -> dict:
-    return {"Authorization": f"Bearer {create_access_token({'sub': user_id, 'role': role})}"}
+    return {"Authorization": f"Bearer {token_for(user_id, role)}"}
 
 
 @pytest.fixture
@@ -158,6 +158,7 @@ async def test_feedback(client: AsyncClient, seeded):
 
 
 @pytest.mark.asyncio
-async def test_public_table_list_hides_device_key(client: AsyncClient, seeded):
-    rows = (await client.get("/api/tables/")).json()
+async def test_table_list_is_staff_only_and_hides_device_key(client: AsyncClient, seeded):
+    assert (await client.get("/api/tables/")).status_code == 401
+    rows = (await client.get("/api/tables/", headers=_staff())).json()
     assert rows[0]["number"] == 7 and "device_key" not in rows[0]

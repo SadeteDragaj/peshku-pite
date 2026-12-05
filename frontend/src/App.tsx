@@ -1,12 +1,11 @@
-/* Root App component with route declarations. */
+/* Routes. Every restaurant screen lives under /:slug/…; pre-tenancy URLs redirect into the
+ * legacy restaurant so printed QR codes, paired tablets and bookmarks keep working. */
 
-import { Routes, Route } from "react-router-dom";
+import { useEffect } from "react";
+import { Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router-dom";
 import HomePage from "./pages/HomePage";
-import MenuPage from "./pages/MenuPage";
-import OrderPage from "./pages/OrderPage";
 import KitchenPage from "./pages/KitchenPage";
 import LoginPage from "./pages/LoginPage";
-import CheckoutPage from "./pages/CheckoutPage";
 import WaiterPage from "./pages/WaiterPage";
 import InventoryPage from "./pages/InventoryPage";
 import AnalyticsPage from "./pages/AnalyticsPage";
@@ -21,30 +20,53 @@ import {
   StatusScreen,
   TabletLayout,
 } from "./features/tablet";
+import { LEGACY_SLUG, setCurrentSlug } from "./lib/tenant";
+
+/** Records the restaurant of the current URL for the API client. */
+function TenantRoute() {
+  const { slug } = useParams();
+  setCurrentSlug(slug ?? null); // synchronous, so the first requests already carry it
+  useEffect(() => () => setCurrentSlug(null), []);
+  return <Outlet />;
+}
+
+/** /kitchen → /peshku-i-pite/kitchen, /t/7/menu?key=… → /peshku-i-pite/t/7/menu?key=… */
+export function LegacyRedirect() {
+  const { pathname, search, hash } = useLocation();
+  return <Navigate to={`/${LEGACY_SLUG}${pathname}${search}${hash}`} replace />;
+}
+
+const STAFF_SCREENS = ["kitchen", "waiter", "manager", "menu-manager", "inventory", "analytics"];
 
 export default function App() {
   return (
     <Routes>
       <Route path="/" element={<HomePage />} />
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/menu" element={<MenuPage />} />
-      <Route path="/order" element={<OrderPage />} />
-      <Route path="/kitchen" element={<KitchenPage />} />
-      <Route path="/checkout" element={<CheckoutPage />} />
-      <Route path="/waiter" element={<WaiterPage />} />
-      <Route path="/inventory" element={<InventoryPage />} />
-      <Route path="/analytics" element={<AnalyticsPage />} />
-      <Route path="/menu-manager" element={<MenuManagerPage />} />
-      <Route path="/manager" element={<ManagerPage />} />
 
-      {/* Guest tablet on each table – open /t/7?key=… once to link the device */}
-      <Route path="/t/:number" element={<TabletLayout />}>
-        <Route index element={<AttractScreen />} />
-        <Route path="menu" element={<MenuScreen />} />
-        <Route path="review" element={<ReviewScreen />} />
-        <Route path="status" element={<StatusScreen />} />
-        <Route path="bill" element={<BillScreen />} />
-        <Route path="rating" element={<RatingScreen />} />
+      {/* Pre-tenancy URLs */}
+      <Route path="/t/:number/*" element={<LegacyRedirect />} />
+      {STAFF_SCREENS.map((s) => (
+        <Route key={s} path={`/${s}`} element={<LegacyRedirect />} />
+      ))}
+
+      <Route path="/:slug" element={<TenantRoute />}>
+        <Route path="kitchen" element={<KitchenPage />} />
+        <Route path="waiter" element={<WaiterPage />} />
+        <Route path="manager" element={<ManagerPage />} />
+        <Route path="menu-manager" element={<MenuManagerPage />} />
+        <Route path="inventory" element={<InventoryPage />} />
+        <Route path="analytics" element={<AnalyticsPage />} />
+
+        {/* Guest tablet on each table – open /:slug/t/7?key=… once to link the device */}
+        <Route path="t/:number" element={<TabletLayout />}>
+          <Route index element={<AttractScreen />} />
+          <Route path="menu" element={<MenuScreen />} />
+          <Route path="review" element={<ReviewScreen />} />
+          <Route path="status" element={<StatusScreen />} />
+          <Route path="bill" element={<BillScreen />} />
+          <Route path="rating" element={<RatingScreen />} />
+        </Route>
       </Route>
     </Routes>
   );

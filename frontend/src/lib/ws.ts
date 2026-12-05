@@ -17,6 +17,6 @@ export async function staffSocketUrl(): Promise<string> {
 }
 
 /** Table tablet socket URL, authenticated with the table's device key. */
-export function tableSocketUrl(tableNumber: number, key: string): string {
-  return `${wsBase()}?table=${tableNumber}&key=${encodeURIComponent(key)}`;
+export function tableSocketUrl(slug: string, tableNumber: number, key: string): string {
+  return `${wsBase()}?slug=${encodeURIComponent(slug)}&table=${tableNumber}&key=${encodeURIComponent(key)}`;
 }

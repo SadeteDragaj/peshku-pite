@@ -3,10 +3,11 @@
 import secrets
 import uuid
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String
+from sqlalchemy import Boolean, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+from app.db.tenancy import BranchScoped, TenantScoped, tenant_table_args
 
 
 def new_device_key() -> str:
@@ -17,11 +18,20 @@ def new_session_id() -> str:
     return str(uuid.uuid4())
 
 
-class Table(Base):
+class Table(TenantScoped, BranchScoped, Base):
     __tablename__ = "tables"
+    # The number doubles as the table code in guest URLs: /{slug}/t/{number}
+    __table_args__ = tenant_table_args(
+        "tables",
+        UniqueConstraint("restaurant_id", "number", name="uq_tables_restaurant_number"),
+        refs={"zone_id": "zones"},
+        branch=True,
+        referenced=True,
+    )
 
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
-    number: Mapped[int] = mapped_column(Integer, unique=True)
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    zone_id: Mapped[str | None] = mapped_column(String(36), nullable=True, default=None)
     seats: Mapped[int] = mapped_column(Integer, default=4)
     occupied: Mapped[bool] = mapped_column(Boolean, default=False)
     assigned_waiter_id: Mapped[str | None] = mapped_column(

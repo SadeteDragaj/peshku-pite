@@ -3,9 +3,11 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError, login } from "../lib/api";
-import { currentRole } from "../features/staff/StaffShell";
+import { tenantPath } from "../lib/tenant";
+import { HOME_BY_ROLE } from "../features/staff/StaffShell";
 
-const HOME_BY_ROLE: Record<string, string> = { kitchen: "/kitchen", waiter: "/waiter", admin: "/manager" };
+/** "/peshku-i-pite/kitchen" → "peshku-i-pite": sign into the restaurant the user was heading to. */
+const slugOf = (path: string | null) => (path && /^\/[^/]+\/[^/]/.test(path) ? path.split("/")[1] : undefined);
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -20,9 +22,18 @@ export default function LoginPage() {
     setBusy(true);
     setError(null);
     try {
-      await login(email.trim(), password);
       const next = search.get("next");
-      navigate(next && next.startsWith("/") ? next : HOME_BY_ROLE[currentRole() ?? ""] ?? "/", { replace: true });
+      let result;
+      try {
+        result = await login(email.trim(), password, slugOf(next));
+      } catch (err) {
+        // Not a member of the restaurant in `next`: sign into their own instead
+        if (!(err instanceof ApiError && err.status === 401 && slugOf(next))) throw err;
+        result = await login(email.trim(), password);
+      }
+      const home = tenantPath(result.restaurant_slug, HOME_BY_ROLE[result.role] ?? "");
+      const sameRestaurant = next && slugOf(next) === result.restaurant_slug;
+      navigate(sameRestaurant ? next : home, { replace: true });
     } catch (err) {
       setError(err instanceof ApiError && err.status === 401 ? "Email ose fjalëkalim i gabuar." : "Nuk u lidh me serverin.");
       setBusy(false);

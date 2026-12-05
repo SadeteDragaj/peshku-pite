@@ -4,15 +4,16 @@ from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
-    PROJECT_NAME: str = "Restaurant Ordering API"
+    PROJECT_NAME: str = "Tablio API"
     DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/ordering"
     SECRET_KEY: str = "change-me-in-production"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     CORS_ORIGINS: list[str] = ["http://localhost:5173"]
-    # Business day boundaries for the manager's "today" figures
-    RESTAURANT_TZ: str = "Europe/Tirane"
+    # Pre-tenancy URLs (/t/7, /api/guest/…, /ws/orders without a slug) belong to this restaurant,
+    # so printed QR codes and tablets set up before multi-tenancy keep working.
+    LEGACY_TENANT_SLUG: str = "peshku-i-pite"
 
     # Demo only: lets the landing page open any table's menu without the tablet link.
     # Never enable in production – it hands out every table's device key.
