@@ -26,3 +26,6 @@ pgdata/
 *.db
 .github/workflows/
 backend/load_test_server.log
+
+# Uploaded images (MEDIA_ROOT)
+backend/media/

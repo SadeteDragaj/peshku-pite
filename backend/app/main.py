@@ -4,9 +4,11 @@
 """FastAPI application entry-point with CORS, routers, and WebSocket mount."""
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 # Ensure all models are imported so Base.metadata is complete
 import app.models  # noqa: F401
@@ -19,6 +21,7 @@ from app.api import (
     inventory,
     invites,
     manager,
+    media,
     menu,
     orders,
     platform,
@@ -49,6 +52,7 @@ OPENAPI_TAGS = [
     {"name": "invites", "description": "Invite people to join the restaurant"},
     {"name": "restaurant", "description": "Owner settings: billing, branding, deletion request"},
     {"name": "platform", "description": "Tablio super-admin"},
+    {"name": "media", "description": "Image uploads (logo, cover, dish photos), per restaurant"},
     {"name": "websocket", "description": "Real-time order event stream"},
 ]
 
@@ -103,6 +107,22 @@ app.include_router(devices.router, prefix="/api/devices", tags=["devices"])
 app.include_router(invites.router, prefix="/api/invites", tags=["invites"])
 app.include_router(restaurant.router, prefix="/api/restaurant", tags=["restaurant"])
 app.include_router(platform.router, prefix="/api/platform", tags=["platform"])
+app.include_router(media.router, prefix="/api/media", tags=["media"])
 
 # WebSocket
 app.include_router(ws.router, prefix="/ws", tags=["websocket"])
+
+
+class MediaFiles(StaticFiles):
+    """Uploaded images. Names are random and never reused, so browsers may cache them for good."""
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        if response.status_code == 200:
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
+
+Path(settings.MEDIA_ROOT).mkdir(parents=True, exist_ok=True)
+app.mount(settings.MEDIA_URL, MediaFiles(directory=settings.MEDIA_ROOT), name="media")

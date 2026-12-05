@@ -30,6 +30,12 @@ class Settings(BaseSettings):
     # Never enable in production – it hands out every table's device key.
     DEMO_MODE: bool = False
 
+    # Uploaded images (logos, covers, dish photos): files under MEDIA_ROOT/<restaurant_id>/,
+    # served at MEDIA_URL. In Docker this is a volume; any shared disk or object store mount works.
+    MEDIA_ROOT: str = "media"
+    MEDIA_URL: str = "/media"
+    MEDIA_MAX_BYTES: int = 10 * 1024 * 1024
+
     # Stripe
     STRIPE_SECRET_KEY: str = ""
     STRIPE_PUBLISHABLE_KEY: str = ""

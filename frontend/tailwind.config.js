@@ -73,8 +73,9 @@ export default {
         },
       },
       fontFamily: {
-        display: ["Outfit", "system-ui", "sans-serif"],
-        sans: ["'DM Sans'", "system-ui", "sans-serif"],
+        // Guest screens set --g-font-display to the restaurant's heading font (tablet/fonts.ts)
+        display: ["var(--g-font-display, 'Outfit Variable')", "system-ui", "sans-serif"],
+        sans: ["'DM Sans Variable'", "system-ui", "sans-serif"],
       },
       keyframes: {
         "pip-ring": {

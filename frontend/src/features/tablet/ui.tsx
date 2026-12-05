@@ -186,13 +186,22 @@ export function FishMark({ size = 34 }: { size?: number }) {
 
 /* ------------------------------------------------------------------ photos */
 
+/** Uploaded dish photos (…/item/<name>.webp) also exist as a 480 px copy for small cards. */
+export function photoSrcSet(url: string): string | undefined {
+  const m = /^(\/media\/[^/]+\/item\/[A-Za-z0-9]+)\.webp$/.exec(url);
+  return m ? `${m[1]}-480.webp 480w, ${url} 1200w` : undefined;
+}
+
 /** The dish photo, or a soft striped placeholder until the owner uploads one. */
-export function DishPhoto({ item, className = "", dim = false }: { item: MenuItem; className?: string; dim?: boolean }) {
+export function DishPhoto({ item, className = "", dim = false, sizes = "(min-width: 900px) 33vw, 50vw" }: { item: MenuItem; className?: string; dim?: boolean; sizes?: string }) {
+  const srcSet = item.image_url ? photoSrcSet(item.image_url) : undefined;
   return (
     <div className={`relative overflow-hidden bg-[#ECE7DF] ${className}`}>
       {item.image_url ? (
         <img
           src={item.image_url}
+          srcSet={srcSet}
+          sizes={srcSet ? sizes : undefined}
           alt=""
           className={`absolute inset-0 h-full w-full object-cover ${dim ? "opacity-40 grayscale" : ""}`}
           loading="lazy"

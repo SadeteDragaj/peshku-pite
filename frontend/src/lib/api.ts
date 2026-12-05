@@ -75,7 +75,8 @@ async function fetchOk(path: string, init?: RequestInit, retry = true): Promise<
   const res = await fetch(`${BASE}${path}`, {
     ...init,
     headers: {
-      "Content-Type": "application/json",
+      // File uploads (FormData) set their own multipart boundary
+      ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       // The server refuses a token from another restaurant than the screen's
       ...(token && slug ? { "X-Restaurant": slug } : {}),
@@ -117,6 +118,12 @@ export const api = {
   patch: <T>(path: string, body: unknown, headers?: HeadersInit) =>
     request<T>(path, { method: "PATCH", body: JSON.stringify(body), headers }),
   del: <T>(path: string, headers?: HeadersInit) => request<T>(path, { method: "DELETE", headers }),
+  /** Send a file as multipart/form-data (field "file") */
+  upload: <T>(path: string, file: Blob, filename = "upload") => {
+    const form = new FormData();
+    form.append("file", file, filename);
+    return request<T>(path, { method: "POST", body: form });
+  },
   /** A file (CSV, PDF, SVG) behind staff auth */
   blob: (path: string) => fetchOk(path).then((r) => r.blob()),
 };

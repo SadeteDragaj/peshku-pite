@@ -21,7 +21,7 @@ from app.schemas.menu import (
     MenuItemUpdate,
     PaginatedResponse,
 )
-from app.services import events, opsettings
+from app.services import events, media, opsettings
 
 router = APIRouter()
 
@@ -38,6 +38,13 @@ async def _paginate(db: AsyncSession, stmt, total_stmt, page: int, page_size: in
     pages = max(1, -(-total // page_size))  # ceil division
     result = await db.execute(stmt.offset((page - 1) * page_size).limit(page_size))
     return result.scalars().all(), total, pages
+
+
+def _image_url(actor: Principal, url: str) -> str:
+    try:
+        return media.check_image_url(url, actor.restaurant.id)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=f"image_url: {e}") from e
 
 
 def _check_station(actor: Principal, station: str) -> None:
@@ -185,6 +192,7 @@ async def create_item(
     if not cat:
         raise HTTPException(status_code=404, detail="Category not found")
     _check_station(actor, body.station)
+    body.image_url = _image_url(actor, body.image_url)
     item = MenuItem(**body.model_dump())
     if not item.available:
         item.sold_out_at = datetime.now(timezone.utc)
@@ -227,6 +235,8 @@ async def update_item(
     updates = body.model_dump(exclude_unset=True)
     if updates.get("station") is not None and updates["station"] != item.station:
         _check_station(actor, updates["station"])
+    if updates.get("image_url") is not None:
+        updates["image_url"] = _image_url(actor, updates["image_url"])
     if "available" in updates and updates["available"] != item.available:
         item.sold_out_at = None if updates["available"] else datetime.now(timezone.utc)
     if "category_id" in updates:

@@ -79,6 +79,9 @@ python scripts/load_test.py --tables 80 --orders 25 --kitchens 5   # 2,000 order
 | `EVENT_REPLAY_LIMIT` | `500` | A screen that missed more reloads instead of replaying |
 | `LOG_FORMAT` | `json` | `json` (one object per line) or `text` |
 | `LOG_LEVEL` | `INFO` | |
+| `MEDIA_ROOT` | `media` | Folder for uploaded images (one subfolder per restaurant id) – mount a volume or shared disk in production |
+| `MEDIA_URL` | `/media` | Where those files are served (nginx proxies it to the backend) |
+| `MEDIA_MAX_BYTES` | `10485760` | Largest upload accepted (10 MB; nginx allows 12 MB) |
 
 Frontend: `VITE_LEGACY_TENANT_SLUG` (default `peshku-i-pite`).
 
@@ -210,18 +213,46 @@ States: loading skeleton, empty menu / category, offline banner with orders queu
 `403 restaurant_unavailable`). Only screens at least 900 px wide go back to the welcome screen
 after 2 idle minutes – a guest's phone stays where it is.
 
-**Restaurant texts and colour** come from `Restaurant.branding` (served by
-`GET /api/guest/{slug}/restaurant`, without settings). All keys are optional:
+**Restaurant texts and theme** come from `Restaurant.branding`, served by
+`GET /api/guest/{slug}/restaurant` (without settings). The same response carries `theme`, ready
+to apply as CSS variables: `accent`, `accent_ink`, `accent_tint`, `contrast`, `font`,
+`font_family`, `logo_url` and `cover_url`. All branding keys are optional:
 
 | Key | Example | Used on |
 |---|---|---|
 | `logo_url`, `cover_url` | `/brand/logo-disc.png` | welcome, header, bill, about (initials tile when no logo) |
-| `accent` | `#E9963F` | main buttons, selected options, tracker; text on it is black or white, whichever contrasts more; default lime `#C8F135` |
+| `accent` | `#E9963F` | main buttons, selected options, tracker; default lime `#C8F135` (see the contrast rule below) |
+| `font` | `fraunces` | headings: `outfit` (default), `sora`, `inter`, `fraunces`, `lora`, `dm-serif-display` |
+| `display_name` | `"Te Peshku"` | the name guests see (else the account name) |
 | `tagline`, `instagram`, `address` | `"peshkuipite"` | about, rating |
 | `intro`, `about`, `hours`, `highlights` | `{"sq": "…", "en": "…"}` | welcome, about |
 
 Status colours (blue new, amber preparing, green ready, violet bill, red waiter/late) are fixed
-and not themeable. Fonts and per-tenant uploads come with tenant theming.
+and not themeable.
+
+**Contrast (WCAG AA).** Text on the accent is picked automatically: the platform ink `#16181A` or
+white, whichever contrasts more. Some accents are too mid-tone for either; when the button text
+would fall below 4.5:1, `PUT /api/restaurant/branding` answers `422` and names the nearest darker
+and lighter shades that pass. The branding page runs the same check live and offers those shades.
+
+**Fonts** are self-hosted from `@fontsource` (OFL licence); no font CDN is used. Every screen loads
+Outfit (headings) and DM Sans (text). A guest screen loads only its restaurant's heading font
+(a separate chunk). Body text always stays DM Sans.
+
+**Image uploads.** `POST /api/media/{kind}` (multipart field `file`):
+- **Permissions:** `logo` and `cover` need the branding permission (owners); `item` (dish photo)
+  needs the menu permission.
+- **Checks:** the server decodes the file, so only real JPEG, PNG or WebP images are accepted, at
+  most 40 MP and 10 MB.
+- **Processing:** it turns the image upright and strips metadata (EXIF/GPS). It then resizes it:
+  logo 512 px, cover 2000 px, dish 1200 px plus a 480 px copy that menu cards use via `srcset`.
+  The result is saved as WebP.
+- **Storage:** files go to `MEDIA_ROOT/<restaurant_id>/<kind>/<random>.webp` and are served with
+  a one-year immutable cache.
+- **Allowed image links:** a logo, cover or dish photo may point to the restaurant's own uploads,
+  the app's own files (e.g. `/brand/…`) or an `http(s)` address. Another restaurant's
+  `/media/<id>/…` and other schemes get `422`.
+- **Replaced images** stay on disk; clearing unused files is a separate, deliberate clean-up.
 
 **Allergens.** `menu_items.allergens` holds codes from a fixed list (API `422` for anything else):
 the EU 14 – `gluten crustaceans eggs fish peanuts soy dairy nuts celery mustard sesame sulphites

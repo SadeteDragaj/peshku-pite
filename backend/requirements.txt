@@ -19,6 +19,8 @@ stripe>=10.0
 
 # PDF exports and QR codes (open source, runs locally)
 reportlab>=4.2,<5
+# Image uploads: decode, resize, strip metadata, WebP (open source, runs locally)
+Pillow>=10.4
 
 # WebSockets (included in fastapi[standard])
 

@@ -172,6 +172,28 @@ describe("Pamja e markës", () => {
     await waitFor(() => expect(publish.disabled).toBe(true));
   });
 
+  it("won't publish an accent that fails WCAG AA, offers passing shades, and sends the font", async () => {
+    stubApi({
+      "GET /guest/place/restaurant": () => json(restaurant),
+      "PUT /restaurant/branding": (c) => json({ ...restaurant.branding, ...(c.body as object) }),
+    });
+    renderAt("branding", <BrandingPage />);
+    const hex = (await screen.findByLabelText("Ngjyra (hex)")) as HTMLInputElement;
+    const publish = screen.getByRole("button", { name: "Publiko ndryshimet" }) as HTMLButtonElement;
+    fireEvent.change(hex, { target: { value: "#7A7A7A" } });
+    expect(screen.getByText(/Nuk publikohet/)).toBeTruthy();
+    expect(publish.disabled).toBe(true);
+    const suggestion = screen.getAllByRole("button").find((b) => /^#[0-9A-F]{6}$/.test(b.textContent ?? ""))!;
+    fireEvent.click(suggestion);
+    expect(publish.disabled).toBe(false);
+    fireEvent.click(screen.getByRole("radio", { name: /Fraunces/ }));
+    fireEvent.click(publish);
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    const sent = calls.find((c) => c.method === "PUT")!.body as Record<string, string>;
+    expect(sent.font).toBe("fraunces");
+    expect(sent.accent).toBe(suggestion.textContent);
+  });
+
   it("switches the preview language and resets unpublished edits", async () => {
     stubApi({ "GET /guest/place/restaurant": () => json(restaurant) });
     renderAt("branding", <BrandingPage />);

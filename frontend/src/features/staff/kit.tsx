@@ -242,6 +242,89 @@ export async function download(path: string, filename: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+/* ------------------------------------------------------------------ image uploads */
+
+export type ImageKind = "logo" | "cover" | "item";
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+export const MAX_IMAGE_MB = 10;
+
+/** Upload an image for this restaurant; the server resizes it and returns its URL. */
+export async function uploadImage(file: File, kind: ImageKind): Promise<{ url: string; small_url?: string | null }> {
+  if (!IMAGE_TYPES.includes(file.type)) throw new Error("Zgjidhni një foto JPEG, PNG ose WebP.");
+  if (file.size > MAX_IMAGE_MB * 1024 * 1024) throw new Error(`Fotoja është më e madhe se ${MAX_IMAGE_MB} MB.`);
+  return api.upload(`/media/${kind}`, file, file.name);
+}
+
+/** Image picker: preview, "Ngarko" (upload), "Hiq" (remove), and an optional link field. */
+export function ImageField({
+  label,
+  kind,
+  value,
+  onChange,
+  hint,
+  previewClass = "h-24 w-24",
+}: {
+  label: string;
+  kind: ImageKind;
+  value: string;
+  onChange: (url: string) => void;
+  hint?: string;
+  previewClass?: string;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [showLink, setShowLink] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const res = await uploadImage(file, kind);
+      onChange(res.url);
+      toast("Fotoja u ngarkua");
+    } catch (e) {
+      toast(e instanceof Error && !(e instanceof ApiError) ? e.message : errText(e), "error");
+    } finally {
+      setBusy(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  };
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-sm font-semibold">{label}</span>
+      <div className="flex items-center gap-3">
+        <div className={`flex flex-none items-center justify-center overflow-hidden rounded-xl border border-guest-line bg-guest-bg ${previewClass}`}>
+          {value ? <img src={value} alt="" className="h-full w-full object-cover" /> : <span className="text-xs text-guest-faint">Pa foto</span>}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} className={`${btn.outline} h-10 text-sm`}>
+            {busy ? "Po ngarkohet…" : value ? "Ndrysho" : "Ngarko foto"}
+          </button>
+          {value && (
+            <button type="button" onClick={() => onChange("")} className={`${btn.ghost} h-10 text-sm`}>
+              Hiq
+            </button>
+          )}
+          <button type="button" onClick={() => setShowLink((v) => !v)} className={`${btn.ghost} h-10 text-sm`} aria-expanded={showLink}>
+            Lidhje
+          </button>
+        </div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept={IMAGE_TYPES.join(",")}
+          aria-label={`${label}: zgjidh skedarin`}
+          className="hidden"
+          onChange={(e) => void pick(e.target.files?.[0])}
+        />
+      </div>
+      {showLink && (
+        <input value={value} onChange={(e) => onChange(e.target.value)} placeholder="https://…" aria-label={`${label}: lidhja`} className={input} />
+      )}
+      <span className="text-xs text-guest-muted">{hint ?? `JPEG, PNG ose WebP deri në ${MAX_IMAGE_MB} MB – e zvogëlojmë vetë.`}</span>
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------------ buttons & surfaces */
 
 export const btn = {

@@ -1,15 +1,18 @@
-/* The restaurant's accent colour for the guest app, as CSS variables.
- *
- * Only the accent is themeable (buttons, selected options, progress). Text on it is black or
- * white, whichever contrasts more. Status colours stay platform-fixed. Fonts, cover images
- * and contrast rules for owners come with tenant theming (Phase 6). */
+/* The restaurant's theme for the guest app, as CSS variables: accent (buttons, selected options,
+ * progress), the text on it (ink or white, whichever contrasts more – the server refuses accents
+ * where neither reaches WCAG AA 4.5:1), a light tint, and the heading font.
+ * Status colours stay platform-fixed. The server sends the theme ready-made (GuestRestaurant.theme);
+ * the same rules run here for the owner's live preview. */
 
 import type { CSSProperties } from "react";
-import type { Branding, Lang, Localized } from "./types";
+import { fontOf } from "./fonts";
+import type { Branding, GuestTheme, Lang, Localized } from "./types";
 
 export const DEFAULT_ACCENT = "#C8F135"; // Tablio lime
-const INK = "#16181A";
-const WHITE = "#FFFFFF";
+export const INK = "#16181A";
+export const WHITE = "#FFFFFF";
+/** WCAG AA for normal-size text */
+export const AA = 4.5;
 
 function rgb(hex: string): [number, number, number] | null {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
@@ -49,12 +52,45 @@ export function accentOf(branding?: Branding | null): string {
   return accent && rgb(accent) ? `#${rgb(accent)!.map((v) => v.toString(16).padStart(2, "0")).join("")}` : DEFAULT_ACCENT;
 }
 
-export function themeVars(branding?: Branding | null): CSSProperties {
+/** Contrast of the button text the accent gets (ink or white). */
+export const buttonContrast = (accent: string) => contrast(accent, textOn(accent));
+
+function mix(hex: string, toward: string, amount: number): string {
+  const a = rgb(hex) ?? [0, 0, 0];
+  const b = rgb(toward) ?? [0, 0, 0];
+  return `#${a.map((v, i) => Math.round(v + (b[i] - v) * amount).toString(16).padStart(2, "0")).join("")}`.toUpperCase();
+}
+
+/** Nearest darker (white text) and lighter (ink text) shades that pass AA – same as the server. */
+export function passingShades(accent: string): string[] {
+  const out: string[] = [];
+  for (const [toward, text] of [["#000000", WHITE], [WHITE, INK]] as const) {
+    for (let step = 1; step <= 40; step++) {
+      const shade = mix(accent, toward, step / 40);
+      if (contrast(shade, text) >= AA) {
+        out.push(shade);
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+export function themeVars(branding?: Branding | null, server?: GuestTheme | null): CSSProperties {
+  if (server?.accent) {
+    return {
+      "--g-accent": server.accent,
+      "--g-accent-ink": server.accent_ink,
+      "--g-accent-tint": server.accent_tint,
+      "--g-font-display": server.font_family || fontOf(server.font).family,
+    } as CSSProperties;
+  }
   const accent = accentOf(branding);
   return {
     "--g-accent": accent,
     "--g-accent-ink": textOn(accent),
     "--g-accent-tint": tint(accent),
+    "--g-font-display": fontOf(branding?.font).family,
   } as CSSProperties;
 }
 

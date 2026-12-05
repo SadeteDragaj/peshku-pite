@@ -1,6 +1,7 @@
 """Phase 5 – manager live board, reports with CSV / PDF export, tables & zones, QR cards."""
 
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import pytest
 from httpx import AsyncClient
@@ -17,6 +18,10 @@ OWNER = auth_for("u-owner", "owner")
 ANA = auth_for("u-ana", "waiter")
 KITCHEN = auth_for("u-kitchen", "kitchen")
 NOW = datetime.now(timezone.utc)
+# "Today" in the restaurant's time zone can be minutes old (just after midnight): keep today's
+# orders inside it by scaling their ages to the time since local midnight.
+_MIDNIGHT = datetime.now(ZoneInfo("Europe/Tirane")).replace(hour=0, minute=0, second=0, microsecond=0)
+SPAN = min(timedelta(hours=1), (NOW - _MIDNIGHT) * 0.9)
 
 
 def _order(
@@ -64,12 +69,12 @@ async def place(db_session):
     await db_session.flush()
     db_session.add_all(
         [
-            _order("o1", "t7", NOW - timedelta(hours=1), ready_after=12),
-            _order("o2", "t8", NOW - timedelta(minutes=30), items=(("m-2", "Limonadë", 4, 2.5),), ready_after=6),
-            _order("o3", "t7", NOW - timedelta(minutes=5), status=OrderStatus.PENDING, session="s7"),
-            _order("o4", "t8", NOW - timedelta(minutes=20), status=OrderStatus.VOIDED),
+            _order("o1", "t7", NOW - SPAN, ready_after=12),
+            _order("o2", "t8", NOW - SPAN / 2, items=(("m-2", "Limonadë", 4, 2.5),), ready_after=6),
+            _order("o3", "t7", NOW - SPAN / 12, status=OrderStatus.PENDING, session="s7"),
+            _order("o4", "t8", NOW - SPAN / 3, status=OrderStatus.VOIDED),
             # same weekday last week, earlier in the day than now
-            _order("o5", "t7", NOW - timedelta(days=7, hours=1), items=(("m-1", "Qebapa", 1, 6.0),)),
+            _order("o5", "t7", NOW - timedelta(days=7) - SPAN, items=(("m-1", "Qebapa", 1, 6.0),)),
         ]
     )
     await db_session.commit()

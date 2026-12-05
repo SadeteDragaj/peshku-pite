@@ -464,6 +464,8 @@ CREATES_OWN_ROWS = {  # only ever create rows in the caller's restaurant (auto-s
     ("POST", "/api/tables/zones"),
     ("POST", "/api/branches/"),
     ("POST", "/api/invites/"),
+    # files go under the caller's own restaurant prefix – test_theming.py checks the path
+    ("POST", "/api/media/{kind}"),
 }
 OWN_RESTAURANT_ONLY = {  # act on the caller's own restaurant row – test_owner_settings_touch_only_own_restaurant
     ("PUT", "/api/restaurant/branding"),

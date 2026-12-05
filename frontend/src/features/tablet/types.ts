@@ -146,6 +146,21 @@ export interface Branding {
   address?: string;
   highlights?: Localized;
   instagram?: string;
+  /** Heading font key (fonts.ts) */
+  font?: string;
+  display_name?: string;
+}
+
+/** Ready-to-apply theme computed by the server (backend app/services/theme.py). */
+export interface GuestTheme {
+  accent: string;
+  accent_ink: string;
+  accent_tint: string;
+  contrast: number;
+  font: string;
+  font_family: string;
+  logo_url: string;
+  cover_url: string;
 }
 
 export interface GuestRestaurant {
@@ -155,4 +170,5 @@ export interface GuestRestaurant {
   default_language: string;
   currency: string;
   branding: Branding;
+  theme?: GuestTheme;
 }

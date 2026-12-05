@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, model_validator
 from app.models.service import RequestKind
 from app.schemas.menu import MenuItemRead
 from app.schemas.order import OrderRead
+from app.services.theme import theme as theme_of
 
 
 class GuestCategory(BaseModel):
@@ -77,11 +78,14 @@ class GuestRestaurant(BaseModel):
     default_language: str
     currency: str
     branding: dict
+    # Ready-to-apply theme: accent, contrast-safe text colour, tint, heading font (CSS variables)
+    theme: dict = {}
 
     model_config = {"from_attributes": True}
 
     @model_validator(mode="after")
     def _display_name(self) -> "GuestRestaurant":
+        self.theme = theme_of(self.branding)
         # The name guests see: the owner's display name from branding, else the account name
         shown = (self.branding or {}).get("display_name")
         if isinstance(shown, str) and shown.strip():

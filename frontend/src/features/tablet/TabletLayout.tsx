@@ -10,6 +10,7 @@ import { connectRealtime } from "../../lib/realtime";
 import { tableSocketUrl } from "../../lib/ws";
 import { useTablet } from "./store";
 import { cartCount } from "./pricing";
+import { loadFont } from "./fonts";
 import { themeVars } from "./theme";
 import { Icon, PoweredBy, RestaurantMark, Toast, outlineBtn, useT } from "./ui";
 
@@ -33,7 +34,9 @@ export default function TabletLayout() {
   const conn = useTablet((s) => s.conn);
   const queuedCount = useTablet((s) => s.outbox.length);
   const restaurant = useTablet((s) => s.restaurant);
-  const theme = themeVars(restaurant?.branding);
+  const theme = themeVars(restaurant?.branding, restaurant?.theme);
+  const fontKey = restaurant?.theme?.font ?? restaurant?.branding?.font;
+  useEffect(() => loadFont(fontKey), [fontKey]);
 
   const tableNumber = Number(number);
   const home = `/${slug}/t/${tableNumber}`;

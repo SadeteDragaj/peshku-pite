@@ -1,13 +1,14 @@
-/* Pamja e markës: name, texts, pictures and accent colour guests see on the table tablets,
+/* Pamja e markës: name, texts, logo / cover uploads, heading font and accent colour (WCAG AA checked)
  * with a live preview of the tablet's welcome screen. Publishing sends only what changed. */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../../lib/api";
 import { useSlug } from "../../lib/tenant";
 import { STRINGS } from "../tablet/i18n";
-import { DEFAULT_ACCENT, contrast, initials, localized, textOn, themeVars } from "../tablet/theme";
+import { FONTS, fontOf, loadFont } from "../tablet/fonts";
+import { AA, DEFAULT_ACCENT, buttonContrast, contrast, initials, localized, passingShades, textOn, themeVars } from "../tablet/theme";
 import type { Branding, GuestRestaurant, Lang } from "../tablet/types";
-import { Card, ErrorState, Field, NoAccess, Skeleton, attempt, btn, input, useLoad } from "../staff/kit";
+import { Card, ErrorState, Field, ImageField, NoAccess, Skeleton, attempt, btn, input, useLoad } from "../staff/kit";
 import { Page } from "./AdminShell";
 
 const MAX_TEXT = 600;
@@ -24,13 +25,14 @@ interface Draft {
   logo_url: string;
   cover_url: string;
   accent: string;
+  font: string;
   instagram: string;
   intro: Texts;
   about: Texts;
   hours: Texts;
 }
 
-const STRING_KEYS = ["display_name", "tagline", "address", "logo_url", "cover_url", "accent", "instagram"] as const;
+const STRING_KEYS = ["display_name", "tagline", "address", "logo_url", "cover_url", "accent", "font", "instagram"] as const;
 const TEXT_KEYS: TextKey[] = ["intro", "about", "hours"];
 
 const texts = (v: Branding["intro"]): Texts => ({ sq: v?.sq ?? "", en: v?.en ?? "" });
@@ -44,6 +46,7 @@ function fromRestaurant(r: GuestRestaurant): Draft {
     logo_url: b.logo_url ?? "",
     cover_url: b.cover_url ?? "",
     accent: (b.accent && HEX.test(b.accent) ? b.accent : DEFAULT_ACCENT).toUpperCase(),
+    font: fontOf(b.font).key,
     instagram: b.instagram ?? "",
     intro: texts(b.intro),
     about: texts(b.about),
@@ -92,7 +95,8 @@ export default function BrandingPage() {
   }, [dirty]);
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => (d ? { ...d, [k]: v } : d));
-  const accentValid = !!draft && HEX.test(draft.accent);
+  // Same rule as the server: button text (ink or white) must reach WCAG AA 4.5:1
+  const accentValid = !!draft && HEX.test(draft.accent) && buttonContrast(draft.accent) >= AA;
 
   const publish = async () => {
     if (!draft || !dirty || !accentValid) return;
@@ -142,20 +146,28 @@ export default function BrandingPage() {
           </Card>
 
           <Card title="Logo & kopertina">
-            <div className="flex flex-col gap-3">
-              <div className="flex items-center gap-3">
-                <Mark name={draft.display_name} logo={draft.logo_url} size={64} />
-                <div className="min-w-0 flex-1">
-                  <Field label="Adresa e logos (URL)" hint="PNG ose SVG katror">
-                    <input value={draft.logo_url} maxLength={500} onChange={(e) => set("logo_url", e.target.value)} className={input} placeholder="https://…" />
-                  </Field>
-                </div>
-              </div>
-              <Field label="Foto e kopertinës (URL)">
-                <input value={draft.cover_url} maxLength={500} onChange={(e) => set("cover_url", e.target.value)} className={input} placeholder="https://…" />
-              </Field>
-              <p className="rounded-xl bg-guest-bg px-3 py-2 text-xs text-guest-muted">Ngarkimi i skedarëve vjen së shpejti – deri atëherë vendosni adresën e një fotoje në internet.</p>
+            <div className="flex flex-col gap-4">
+              <ImageField
+                label="Logo"
+                kind="logo"
+                value={draft.logo_url}
+                onChange={(v) => set("logo_url", v)}
+                previewClass="h-16 w-16"
+                hint="Katror, mirë me sfond transparent (PNG). E zvogëlojmë në 512 px."
+              />
+              <ImageField
+                label="Foto e kopertinës"
+                kind="cover"
+                value={draft.cover_url}
+                onChange={(v) => set("cover_url", v)}
+                previewClass="h-16 w-28"
+                hint="Horizontale, p.sh. salla ose pjata kryesore. E optimizojmë për tabletë (deri 2000 px)."
+              />
             </div>
+          </Card>
+
+          <Card title="Shkronjat e titujve">
+            <FontPicker value={draft.font} sample={draft.display_name} onChange={(v) => set("font", v)} />
           </Card>
 
           <Card title="Ngjyra kryesore">
@@ -255,10 +267,37 @@ function TextBox({ label, hint, value, onChange }: { label: string; hint: string
   );
 }
 
+function FontPicker({ value, sample, onChange }: { value: string; sample: string; onChange: (v: string) => void }) {
+  useEffect(() => FONTS.forEach((f) => loadFont(f.key)), []);
+  return (
+    <div role="radiogroup" aria-label="Shkronjat e titujve" className="grid grid-cols-2 gap-2">
+      {FONTS.map((f) => {
+        const on = value === f.key;
+        return (
+          <button
+            key={f.key}
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChange(f.key)}
+            className={`flex flex-col items-start gap-0.5 rounded-xl border-2 px-3 py-2.5 text-left ${on ? "border-guest-ink bg-[#F1FBD4]" : "border-guest-line bg-white"}`}
+          >
+            <span style={{ fontFamily: f.family }} className="w-full truncate text-xl font-bold leading-tight">
+              {sample || "Aa Bb Ëë Çç"}
+            </span>
+            <span className="text-xs font-semibold text-guest-muted">{f.name}</span>
+          </button>
+        );
+      })}
+      <p className="col-span-2 text-xs text-guest-muted">Vlen për titujt te mysafirët; teksti i zakonshëm mbetet i lexueshëm me shkronjat e platformës.</p>
+    </div>
+  );
+}
+
 function AccentPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const valid = HEX.test(value);
   const ink = valid ? textOn(value) : "#16181A";
   const ratio = valid ? contrast(value, ink) : 0;
+  const shades = valid && ratio < AA ? passingShades(value) : [];
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap gap-2" role="group" aria-label="Ngjyrat e gatshme">
@@ -304,13 +343,25 @@ function AccentPicker({ value, onChange }: { value: string; onChange: (v: string
         <span role="alert" className="text-sm text-status-alert">
           Ngjyra duhet të jetë si #1A2B3C.
         </span>
-      ) : ratio < 4.5 ? (
-        <span role="alert" className="rounded-xl bg-[#FCF0D6] px-3 py-2 text-sm text-[#9A5B00]">
-          Teksti mbi këtë ngjyrë lexohet me vështirësi (kontrast {ratio.toFixed(1)}:1). Zgjidhni një ngjyrë më të errët ose më të çelët.
-        </span>
+      ) : ratio < AA ? (
+        <div role="alert" className="flex flex-col gap-2 rounded-xl bg-[#FDECEA] px-3 py-2.5 text-sm text-[#B42318]">
+          <span>
+            <b>Nuk publikohet:</b> teksti mbi këtë ngjyrë arrin vetëm {ratio.toFixed(2)}:1 – WCAG AA kërkon 4,5:1, që butonat të lexohen nga të gjithë.
+          </span>
+          <span className="flex flex-wrap items-center gap-2">
+            Provoni:
+            {shades.map((c) => (
+              <button key={c} onClick={() => onChange(c)} className="flex h-9 items-center gap-2 rounded-lg border border-[#F3C2BD] bg-white px-2.5 font-mono text-guest-ink">
+                <span className="h-5 w-5 rounded" style={{ background: c }} />
+                {c}
+              </button>
+            ))}
+          </span>
+        </div>
       ) : (
         <span className="text-sm text-guest-muted">
-          {value.toUpperCase() === DEFAULT_ACCENT ? "Tani: tema standarde e Tablio-s." : "Butonat kryesorë të tabletit marrin këtë ngjyrë."}
+          <b className="text-[#17703F]">✓ WCAG AA</b> · kontrasti i tekstit {ratio.toFixed(1).replace(".", ",")}:1 ({ink === "#FFFFFF" ? "tekst i bardhë" : "tekst i errët"}, zgjidhet vetë).{" "}
+          {value.toUpperCase() === DEFAULT_ACCENT ? "Tema standarde e Tablio-s." : ""}
         </span>
       )}
     </div>
@@ -372,7 +423,7 @@ function TabletPreview({ draft, lang, onLang }: { draft: Draft; lang: Lang; onLa
       <div ref={box} className="relative w-full overflow-hidden rounded-[18px]" style={{ aspectRatio: `${W} / ${H}` }}>
         <div
           className="absolute left-0 top-0 flex origin-top-left bg-guest-bg text-guest-ink"
-          style={{ width: W, height: H, transform: `scale(${scale})`, ...themeVars({ accent }) }}
+          style={{ width: W, height: H, transform: `scale(${scale})`, ...themeVars({ accent, font: draft.font }) }}
           aria-label="Parapamja e tabletit"
         >
           {/* Photo side */}

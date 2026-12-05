@@ -8,7 +8,7 @@ import { useSlug } from "../../lib/tenant";
 import { ALLERGEN_CODES, DIET_CODES, STRINGS } from "../tablet/i18n";
 import type { Category, MenuItem, OptionGroup, SizeOption } from "../tablet/types";
 import { DishPhoto } from "../tablet/ui";
-import { Empty, ErrorState, Field, Skeleton, Toggle, attempt, btn, can, input, money, useLiveReload, useLoad, useMe } from "../staff/kit";
+import { Empty, ErrorState, Field, ImageField, Skeleton, Toggle, attempt, btn, can, input, money, useLiveReload, useLoad, useMe } from "../staff/kit";
 import type { OpsSettings, Station } from "../staff/types";
 import { Page } from "./AdminShell";
 
@@ -360,12 +360,14 @@ function ItemEditor({
         <Toggle on={d.available} onChange={(v) => set({ available: v })} label="Në dispozicion" />
       </header>
 
-      <div className="flex gap-3">
-        <DishPhoto item={{ ...(d as MenuItem) }} className="h-24 w-28 flex-none rounded-xl" />
-        <Field label="Foto (lidhje)" hint="Ngarkimi i fotove vjen së shpejti.">
-          <input value={d.image_url} onChange={(e) => set({ image_url: e.target.value })} placeholder="https://…" className={input} />
-        </Field>
-      </div>
+      <ImageField
+        label="Foto e pjatës"
+        kind="item"
+        value={d.image_url}
+        onChange={(url) => set({ image_url: url })}
+        previewClass="h-24 w-28"
+        hint="JPEG, PNG ose WebP – e zvogëlojmë vetë (edhe një kopje e vogël për kartat e menysë)."
+      />
 
       <div role="tablist" aria-label="Gjuha" className="flex gap-1 self-start rounded-xl bg-guest-chip p-1">
         {(["sq", "en"] as const).map((l) => (

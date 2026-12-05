@@ -16,7 +16,7 @@ from app.core.deps import Principal, get_db, require
 from app.core.permissions import Perm
 from app.models.menu import MenuItem
 from app.models.tenant import AuditLog
-from app.services import events, opsettings
+from app.services import events, media, opsettings, theme
 from app.services.opsettings import OpsSettings, OpsSettingsUpdate
 
 router = APIRouter()
@@ -38,6 +38,8 @@ class BrandingUpdate(BaseModel):
     logo_url: str | None = Field(default=None, max_length=500)
     cover_url: str | None = Field(default=None, max_length=500)
     accent: str | None = None
+    # Heading font, from a fixed list (theme.FONTS); body text stays the platform font
+    font: str | None = None
     colors: dict[str, str] | None = None
     instagram: str | None = Field(default=None, max_length=80)
     tagline: str | None = Field(default=None, max_length=120)
@@ -58,8 +60,14 @@ class BrandingUpdate(BaseModel):
     @field_validator("accent")
     @classmethod
     def _accent(cls, v: str | None) -> str | None:
-        if v is not None and not _HEX.match(v):
-            raise ValueError("colour must look like #1A2B3C")
+        # Button text is ink or white, whichever contrasts more; refused if neither reaches AA
+        return None if v is None else theme.check_accent(v)
+
+    @field_validator("font")
+    @classmethod
+    def _font(cls, v: str | None) -> str | None:
+        if v is not None and v not in theme.FONTS:
+            raise ValueError(f"font must be one of: {', '.join(theme.FONTS)}")
         return v
 
     @field_validator("colors")
@@ -86,7 +94,14 @@ async def update_branding(
     body: BrandingUpdate, db: AsyncSession = Depends(get_db), actor: Principal = Depends(require(Perm.BRANDING))
 ):
     restaurant = actor.restaurant
-    restaurant.branding = {**(restaurant.branding or {}), **body.model_dump(exclude_unset=True)}
+    changes = body.model_dump(exclude_unset=True)
+    for key in ("logo_url", "cover_url"):
+        if key in changes:
+            try:
+                changes[key] = media.check_image_url(changes[key] or "", restaurant.id)
+            except ValueError as e:
+                raise HTTPException(status_code=422, detail=f"{key}: {e}") from e
+    restaurant.branding = {**(restaurant.branding or {}), **changes}
     db.add(AuditLog(user_id=actor.id, action="branding_updated", entity="restaurant", entity_id=restaurant.id))
     events.record(db, {"event": "branding_changed"})  # open tablets pick up the new look
     await events.commit_and_publish(db)
