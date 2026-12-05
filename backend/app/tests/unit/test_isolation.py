@@ -25,7 +25,7 @@ from app.models.menu import MenuCategory, MenuItem
 from app.models.order import Order, OrderItem, OrderStatus
 from app.models.service import Feedback, ServiceRequest
 from app.models.table import Table
-from app.models.tenant import Device, Invite, Restaurant
+from app.models.tenant import Device, Invite, Restaurant, Zone
 from app.models.user import User
 from app.tests.conftest import TENANT_A, async_session_test, auth_for, make_tenant
 
@@ -60,6 +60,7 @@ async def _populate(ctx: TenantContext, p: str, marker: str) -> None:
                 ),
                 Table(id=f"{p}-t8", number=8, device_key=f"{p}-key8"),
                 MenuCategory(id=f"{p}-cat", name=f"{marker} Peshku"),
+                Zone(id=f"{p}-zone", name=f"{marker} Tarraca"),
                 InventoryItem(id=f"{p}-inv", name=f"{marker} Kripë", quantity_on_hand=100),
             ]
         )
@@ -167,6 +168,13 @@ READS = [
     "/api/devices/",
     "/api/invites/",
     "/api/restaurant/billing",
+    "/api/restaurant/settings",
+    "/api/orders/completed",
+    "/api/waiter/floor",
+    "/api/manager/live",
+    "/api/manager/reports?period=month",
+    "/api/manager/reports/export?format=csv&period=month",
+    "/api/tables/zones",
 ]
 
 # Lists that must show A's own data – proves the reads above aren't vacuously empty
@@ -195,6 +203,9 @@ WRITES = [
     ("POST", "/api/orders/", {"table_id": "b-t7", "items": [{"menu_item_id": "a-item"}]}),
     ("POST", "/api/orders/", {"table_id": "a-t7", "items": [{"menu_item_id": "b-item"}]}),
     ("PATCH", "/api/orders/b-o-new/status", {"status": "preparing"}),
+    ("POST", "/api/orders/b-o-ready/undo", None),
+    ("PUT", "/api/orders/b-o-new/items/b-o-new-i/done", {"done": True}),
+    ("PUT", "/api/orders/a-o-new/items/b-o-new-i/done", {"done": True}),
     ("POST", "/api/waiter/tables/b-t7/transfer", {"target_waiter_id": "a-waiter"}),
     ("POST", "/api/waiter/tables/a-t7/transfer", {"target_waiter_id": "b-waiter"}),
     ("POST", "/api/waiter/orders/b-o-new/split-bill", {"splits": [["b-o-new-i"], ["a-o-new-i"]]}),
@@ -202,6 +213,13 @@ WRITES = [
     ("POST", "/api/waiter/orders/b-o-new/close", {"void": True}),
     ("POST", "/api/waiter/requests/b-req/done", {}),
     ("POST", "/api/waiter/tables/b-t7/clear", {}),
+    ("POST", "/api/waiter/tables/b-t8/seat", None),
+    ("POST", "/api/waiter/requests/b-req/ack", None),
+    ("POST", "/api/waiter/orders/b-o-ready/pickup", None),
+    ("POST", "/api/waiter/tables/b-t7/serve", None),
+    ("POST", "/api/waiter/tables/b-t7/move", {"to_table_id": "a-t8"}),
+    ("POST", "/api/waiter/tables/a-t7/move", {"to_table_id": "b-t8"}),
+    ("POST", "/api/waiter/tables/b-t7/close", {"payment_method": "card"}),
     ("PATCH", "/api/inventory/items/b-inv", {"name": "hacked"}),
     ("DELETE", "/api/inventory/items/b-inv", None),
     (
@@ -221,6 +239,13 @@ WRITES = [
     ),
     ("DELETE", "/api/inventory/ingredients/b-link", None),
     ("POST", "/api/tables/b-t7/rotate-key", None),
+    ("PATCH", "/api/tables/b-t7", {"seats": 9, "number": 77}),
+    ("DELETE", "/api/tables/b-t8", None),
+    ("PATCH", "/api/tables/a-t8", {"zone_id": "b-zone"}),
+    ("PATCH", "/api/tables/zones/b-zone", {"name": "hacked"}),
+    ("DELETE", "/api/tables/zones/b-zone", None),
+    ("GET", "/api/tables/b-t7/qr.svg?base=https://x.com", None),
+    ("GET", "/api/tables/qr.pdf?base=https://x.com&table_ids=b-t7", None),
     ("PATCH", "/api/manager/staff/b-waiter", {"full_name": "hacked", "password": "Hacked123!", "active": False}),
     ("DELETE", "/api/manager/staff/b-owner", None),
     (
@@ -307,6 +332,13 @@ async def test_guest_cannot_order_or_cancel_across_restaurants(client: AsyncClie
     assert (await client.delete(f"/api/guest/{A}/tables/7/requests/b-req", headers=a_key)).status_code == 404
     tab = (await client.get(f"/api/guest/{A}/tables/7/tab", headers=a_key)).text
     assert SECRET not in tab and "A-VISIBLE" in tab
+    # A basket on A's table 7 marks only A's table 7; A's key does nothing at B's table 7
+    assert (await client.post(f"/api/guest/{A}/tables/7/activity", headers=a_key, json={"basket": 2})).status_code == 204
+    assert (await client.post(f"/api/guest/{B}/tables/7/activity", headers=a_key, json={"basket": 2})).status_code in (
+        401,
+        403,
+        404,
+    )
     assert await _snapshot_b() == before
 
 
@@ -355,6 +387,8 @@ async def test_owner_settings_touch_only_own_restaurant(client: AsyncClient, two
     before = await _snapshot_b()
     resp = await client.put("/api/restaurant/branding", headers=two, json={"accent": "#112233"})
     assert resp.status_code == 200 and resp.json()["accent"] == "#112233"
+    resp = await client.put("/api/restaurant/settings", headers=two, json={"kitchen_warn_min": 6})
+    assert resp.status_code == 200 and resp.json()["kitchen_warn_min"] == 6
     resp = await client.post("/api/restaurant/deletion-request", headers=two, json={"confirm_slug": B})
     assert resp.status_code == 400  # B's name doesn't confirm A's deletion
     resp = await client.post("/api/restaurant/deletion-request", headers=two, json={"confirm_slug": A})
@@ -410,6 +444,7 @@ GUEST_TESTED = {
     ("POST", "/api/guest/{slug}/tables/{number}/requests"),
     ("DELETE", "/api/guest/{slug}/tables/{number}/requests/{request_id}"),
     ("POST", "/api/guest/{slug}/tables/{number}/feedback"),
+    ("POST", "/api/guest/{slug}/tables/{number}/activity"),
 }
 NOT_TENANT_DATA = {
     ("POST", "/api/auth/login"),  # test_auth
@@ -426,12 +461,14 @@ CREATES_OWN_ROWS = {  # only ever create rows in the caller's restaurant (auto-s
     ("POST", "/api/menu/categories"),
     ("POST", "/api/inventory/items"),
     ("POST", "/api/tables/"),
+    ("POST", "/api/tables/zones"),
     ("POST", "/api/branches/"),
     ("POST", "/api/invites/"),
 }
 OWN_RESTAURANT_ONLY = {  # act on the caller's own restaurant row – test_owner_settings_touch_only_own_restaurant
     ("PUT", "/api/restaurant/branding"),
     ("POST", "/api/restaurant/deletion-request"),
+    ("PUT", "/api/restaurant/settings"),
 }
 
 
@@ -444,7 +481,7 @@ def test_every_endpoint_is_covered():
     import re
 
     covered = set(GUEST_TESTED) | NOT_TENANT_DATA | CREATES_OWN_ROWS | PUBLIC_TESTED | OWN_RESTAURANT_ONLY
-    concrete = [("GET", p) for p in READS] + [(m, p) for m, p, _ in WRITES]
+    concrete = [("GET", p.split("?")[0]) for p in READS] + [(m, p.split("?")[0]) for m, p, _ in WRITES]
     missing = []
     for path, ops in app.openapi()["paths"].items():
         pattern = re.compile("^" + re.sub(r"\{[^}]+\}", "[^/]+", path) + "$")

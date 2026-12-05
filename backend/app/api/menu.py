@@ -1,13 +1,16 @@
 """Menu category & item CRUD endpoints with pagination."""
 
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import get_db, require
+from app.core.deps import Principal, get_db, require
 from app.core.permissions import Perm
 from app.models.menu import MenuCategory, MenuItem
+from app.models.order import OrderItem
 from app.schemas.menu import (
     MenuCategoryCreate,
     MenuCategoryRead,
@@ -18,7 +21,7 @@ from app.schemas.menu import (
     MenuItemUpdate,
     PaginatedResponse,
 )
-from app.services import events
+from app.services import events, opsettings
 
 router = APIRouter()
 
@@ -35,6 +38,13 @@ async def _paginate(db: AsyncSession, stmt, total_stmt, page: int, page_size: in
     pages = max(1, -(-total // page_size))  # ceil division
     result = await db.execute(stmt.offset((page - 1) * page_size).limit(page_size))
     return result.scalars().all(), total, pages
+
+
+def _check_station(actor: Principal, station: str) -> None:
+    codes = opsettings.station_codes(actor.restaurant)
+    if station not in codes:
+        known = ", ".join(sorted(codes))
+        raise HTTPException(status_code=400, detail=f"Unknown station '{station}'. Stations: {known}")
 
 
 # ===================================================================
@@ -113,6 +123,12 @@ async def delete_category(category_id: str, db: AsyncSession = Depends(get_db)):
     cat = result.scalar_one_or_none()
     if not cat:
         raise HTTPException(status_code=404, detail="Category not found")
+    ordered = select(OrderItem.id).where(
+        OrderItem.menu_item_id.in_(select(MenuItem.id).where(MenuItem.category_id == category_id))
+    )
+    if (await db.execute(ordered.limit(1))).first():
+        # Its items are on bills and in reports: they would go with it
+        raise HTTPException(status_code=409, detail="Items in this category have been ordered – hide them instead")
     await db.delete(cat)
     events.record(db, {"event": "menu_changed", "category_id": category_id})
     await events.commit_and_publish(db)
@@ -161,12 +177,17 @@ async def list_items(
     dependencies=_edit,
     summary="Create a menu item",
 )
-async def create_item(body: MenuItemCreate, db: AsyncSession = Depends(get_db)):
+async def create_item(
+    body: MenuItemCreate, db: AsyncSession = Depends(get_db), actor: Principal = Depends(require(Perm.EDIT_MENU))
+):
     # Validate category exists
     cat = await db.get(MenuCategory, body.category_id)
     if not cat:
         raise HTTPException(status_code=404, detail="Category not found")
+    _check_station(actor, body.station)
     item = MenuItem(**body.model_dump())
+    if not item.available:
+        item.sold_out_at = datetime.now(timezone.utc)
     db.add(item)
     await db.flush()
     events.record(db, {"event": "menu_changed", "item_id": item.id})
@@ -194,11 +215,20 @@ async def get_item(item_id: str, db: AsyncSession = Depends(get_db)):
     dependencies=_edit,
     summary="Update a menu item",
 )
-async def update_item(item_id: str, body: MenuItemUpdate, db: AsyncSession = Depends(get_db)):
+async def update_item(
+    item_id: str,
+    body: MenuItemUpdate,
+    db: AsyncSession = Depends(get_db),
+    actor: Principal = Depends(require(Perm.EDIT_MENU)),
+):
     item = await db.get(MenuItem, item_id)
     if not item:
         raise HTTPException(status_code=404, detail="Menu item not found")
     updates = body.model_dump(exclude_unset=True)
+    if updates.get("station") is not None and updates["station"] != item.station:
+        _check_station(actor, updates["station"])
+    if "available" in updates and updates["available"] != item.available:
+        item.sold_out_at = None if updates["available"] else datetime.now(timezone.utc)
     if "category_id" in updates:
         cat = await db.get(MenuCategory, updates["category_id"])
         if not cat:
@@ -222,6 +252,9 @@ async def delete_item(item_id: str, db: AsyncSession = Depends(get_db)):
     item = await db.get(MenuItem, item_id)
     if not item:
         raise HTTPException(status_code=404, detail="Menu item not found")
+    if (await db.execute(select(OrderItem.id).where(OrderItem.menu_item_id == item_id).limit(1))).first():
+        # Bills and reports point at it: hide it instead
+        raise HTTPException(status_code=409, detail="This item has been ordered – mark it unavailable instead")
     await db.delete(item)
     events.record(db, {"event": "menu_changed", "item_id": item_id})
     await events.commit_and_publish(db)
@@ -241,6 +274,8 @@ async def set_availability(item_id: str, body: Availability, db: AsyncSession = 
     item = await db.get(MenuItem, item_id)
     if not item:
         raise HTTPException(status_code=404, detail="Menu item not found")
+    if item.available != body.available:
+        item.sold_out_at = None if body.available else datetime.now(timezone.utc)
     item.available = body.available
     events.record(db, {"event": "menu_changed", "item_id": item.id})
     await events.commit_and_publish(db)

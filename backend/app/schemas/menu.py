@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Generic, Literal, TypeVar
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 T = TypeVar("T")
 
@@ -32,6 +32,43 @@ class AddonOption(BaseModel):
     name: str
     name_en: str = ""
     price: float = Field(ge=0)
+
+
+class OptionChoice(BaseModel):
+    id: str = Field(min_length=1, max_length=40)
+    name: str = Field(min_length=1, max_length=120)
+    name_en: str = Field(default="", max_length=120)
+    price: float = Field(default=0, ge=0, le=1000)
+
+
+class OptionGroup(BaseModel):
+    """A modifier group: "Garnitura" (required, pick 1) or "Salca" (optional, any number).
+
+    ``max`` = most options a guest may pick (0 = no limit). Required groups need at least one.
+    """
+
+    id: str = Field(min_length=1, max_length=40)
+    name: str = Field(min_length=1, max_length=120)
+    name_en: str = Field(default="", max_length=120)
+    required: bool = False
+    max: int = Field(default=0, ge=0, le=20)
+    options: list[OptionChoice] = Field(min_length=1, max_length=30)
+
+    @model_validator(mode="after")
+    def _unique_options(self) -> "OptionGroup":
+        ids = [o.id for o in self.options]
+        if len(set(ids)) != len(ids):
+            raise ValueError(f"option ids repeat in group '{self.name}'")
+        return self
+
+
+def _check_groups(groups: list[OptionGroup] | None) -> list[OptionGroup] | None:
+    if groups:
+        group_ids = [g.id for g in groups]
+        option_ids = [o.id for g in groups for o in g.options]
+        if len(set(group_ids)) != len(group_ids) or len(set(option_ids)) != len(option_ids):
+            raise ValueError("group and option ids must be unique within an item")
+    return groups
 
 
 # ---------------------------------------------------------------------------
@@ -103,11 +140,14 @@ class MenuItemCreate(BaseModel):
     sizes: list[SizeOption] = []
     addons: list[AddonOption] = []
     allergens: list[Allergen] = Field(default=[], max_length=len(ALLERGENS))
+    option_groups: list[OptionGroup] = Field(default=[], max_length=10)
 
     @field_validator("allergens")
     @classmethod
     def _dedupe(cls, v: list[str]) -> list[str]:
         return _unique(v)
+
+    _groups = field_validator("option_groups")(classmethod(lambda cls, v: _check_groups(v)))
 
 
 class MenuItemUpdate(BaseModel):
@@ -123,6 +163,7 @@ class MenuItemUpdate(BaseModel):
     sizes: list[SizeOption] | None = None
     addons: list[AddonOption] | None = None
     allergens: list[Allergen] | None = Field(default=None, max_length=len(ALLERGENS))
+    option_groups: list[OptionGroup] | None = Field(default=None, max_length=10)
     price: float | None = Field(default=None, gt=0)
     image_url: str | None = None
     available: bool | None = None
@@ -132,6 +173,8 @@ class MenuItemUpdate(BaseModel):
     @classmethod
     def _dedupe(cls, v: list[str] | None) -> list[str] | None:
         return None if v is None else _unique(v)
+
+    _groups = field_validator("option_groups")(classmethod(lambda cls, v: _check_groups(v)))
 
 
 class MenuItemRead(BaseModel):
@@ -152,6 +195,8 @@ class MenuItemRead(BaseModel):
     sizes: list[SizeOption] = []
     addons: list[AddonOption] = []
     allergens: list[str] = []
+    option_groups: list[OptionGroup] = []
+    sold_out_at: datetime | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}

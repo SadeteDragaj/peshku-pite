@@ -90,6 +90,20 @@ async def test_restaurant_info_carries_branding_for_the_welcome_screen(client: A
 
 
 @pytest.mark.asyncio
+async def test_guests_see_the_branding_display_name(client: AsyncClient, place):
+    async with async_session_test() as db:
+        with system_scope():
+            await db.execute(
+                update(Restaurant).where(Restaurant.id == "rest-a").values(branding={"display_name": " Te Peshku "})
+            )
+            await db.commit()
+    assert (await client.get("/api/guest/restaurant")).json()["name"] == "Te Peshku"
+    async with async_session_test() as db:
+        with system_scope():
+            assert (await db.get(Restaurant, "rest-a")).name == "Restaurant A"  # the account name is unchanged
+
+
+@pytest.mark.asyncio
 async def test_a_suspended_restaurant_is_unavailable_to_guests(client: AsyncClient, place):
     async with async_session_test() as db:
         with system_scope():

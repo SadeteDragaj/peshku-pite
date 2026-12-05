@@ -48,10 +48,10 @@ describe("kitchen tickets", () => {
 
   it("offer Start to the kitchen, only show progress to waiters", () => {
     const { unmount } = render(<OrderCard order={order} onUpdateStatus={() => {}} />);
-    expect(screen.getByRole("button", { name: "Fillo" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Fillo përgatitjen" })).toBeTruthy();
     unmount();
     render(<OrderCard order={order} onUpdateStatus={() => {}} canPrep={false} />);
-    expect(screen.queryByRole("button", { name: "Fillo" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Fillo përgatitjen" })).toBeNull();
     expect(screen.getByText("Në radhë")).toBeTruthy();
   });
 });

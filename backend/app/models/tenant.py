@@ -134,6 +134,8 @@ class Membership(TenantScoped, Base):
     branch_ids: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
+    # Last authenticated request (updated at most once a minute) – "staff on shift"
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Invite(TenantScoped, Base):

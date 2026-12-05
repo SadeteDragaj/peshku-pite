@@ -13,6 +13,8 @@ interface KdsState {
   orders: Record<string, Order>;
   connected: boolean;
   conn: ConnState;
+  /** The first load finished (tickets present then don't chime) */
+  loaded: boolean;
 
   /* Derived helpers */
   byStatus: (status: OrderStatus) => Order[];
@@ -23,12 +25,21 @@ interface KdsState {
   upsertOrder: (order: Order) => void;
   loadOrders: () => Promise<void>;
   updateStatus: (orderId: string, status: OrderStatus) => Promise<void>;
+  /** Tick an item off (optimistic; rolled back if the server refuses) */
+  toggleItem: (orderId: string, itemId: string, done: boolean) => Promise<void>;
+  /** One step back: long-press on a ticket, or recall of a completed one */
+  undo: (orderId: string) => Promise<void>;
+  /** Last completed tickets (ready / served), newest first */
+  completed: Order[];
+  loadCompleted: () => Promise<void>;
 }
 
 export const useKdsStore = create<KdsState>((set, get) => ({
   orders: {},
   connected: false,
   conn: "connecting",
+  loaded: false,
+  completed: [],
 
   byStatus: (status) =>
     Object.values(get().orders)
@@ -48,7 +59,7 @@ export const useKdsStore = create<KdsState>((set, get) => ({
       );
       const map: Record<string, Order> = {};
       for (const page of pages) for (const o of page.items) map[o.id] = o;
-      set({ orders: map });
+      set({ orders: map, loaded: true });
     } catch {
       /* swallow – will retry on reconnect */
     }
@@ -58,19 +69,54 @@ export const useKdsStore = create<KdsState>((set, get) => ({
     const updated = await api.patch<Order>(`/orders/${orderId}/status`, { status });
     get().upsertOrder(updated);
   },
+
+  toggleItem: async (orderId, itemId, done) => {
+    const before = get().orders[orderId];
+    if (before) {
+      const stamp = done ? new Date().toISOString() : null;
+      get().upsertOrder({ ...before, items: before.items.map((i) => (i.id === itemId ? { ...i, done_at: stamp } : i)) });
+    }
+    try {
+      get().upsertOrder(await api.put<Order>(`/orders/${orderId}/items/${itemId}/done`, { done }));
+    } catch (e) {
+      if (before) get().upsertOrder(before);
+      throw e;
+    }
+  },
+
+  undo: async (orderId) => {
+    const updated = await api.post<Order>(`/orders/${orderId}/undo`, {});
+    get().upsertOrder(updated);
+    set((s) => ({ completed: s.completed.map((o) => (o.id === updated.id ? updated : o)) }));
+  },
+
+  loadCompleted: async () => {
+    const list = await api.get<Order[]>("/orders/completed?limit=20");
+    set({ completed: list });
+  },
 }));
 
 /* --------------------------------------------------------------------------
  * Live connection (call once at mount): replays what was missed after a reconnect,
  * reloads everything only when the server says the gap is too big.
  * -------------------------------------------------------------------------- */
-export function handleKdsEvent(evt: OrderWsEvent & { new_status?: OrderStatus }) {
+export type KdsEvent = OrderWsEvent & { new_status?: OrderStatus; undo?: boolean };
+const listeners = new Set<(evt: KdsEvent) => void>();
+
+/** Hear every live event the board receives (settings, menu, …). Returns the unsubscribe. */
+export function onKdsEvent(fn: (evt: KdsEvent) => void) {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+}
+
+export function handleKdsEvent(evt: KdsEvent) {
+  for (const fn of listeners) fn(evt);
   const store = useKdsStore.getState();
   if (evt.order) store.upsertOrder(evt.order);
   else if (evt.event === "order_closed" && evt.order_id && evt.new_status) {
     const existing = store.orders[evt.order_id];
     if (existing) store.upsertOrder({ ...existing, status: evt.new_status });
-  } else if (evt.event === "order_split") void store.loadOrders();
+  } else if (evt.event === "order_split" || evt.event === "order_moved") void store.loadOrders();
 }
 
 export function connectKdsSocket() {

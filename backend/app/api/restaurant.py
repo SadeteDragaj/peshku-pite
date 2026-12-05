@@ -9,11 +9,15 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import Principal, get_db, require
 from app.core.permissions import Perm
+from app.models.menu import MenuItem
 from app.models.tenant import AuditLog
+from app.services import events, opsettings
+from app.services.opsettings import OpsSettings, OpsSettingsUpdate
 
 router = APIRouter()
 
@@ -36,6 +40,20 @@ class BrandingUpdate(BaseModel):
     accent: str | None = None
     colors: dict[str, str] | None = None
     instagram: str | None = Field(default=None, max_length=80)
+    tagline: str | None = Field(default=None, max_length=120)
+    address: str | None = Field(default=None, max_length=200)
+    # Texts in both languages: {"sq": "...", "en": "..."}
+    intro: dict[str, str] | None = None
+    about: dict[str, str] | None = None
+    hours: dict[str, str] | None = None
+    highlights: dict[str, str] | None = None
+
+    @field_validator("intro", "about", "hours", "highlights")
+    @classmethod
+    def _localized(cls, v: dict[str, str] | None) -> dict[str, str] | None:
+        if v is not None and (set(v) - {"sq", "en"} or any(len(t) > 600 for t in v.values())):
+            raise ValueError("texts are {'sq': …, 'en': …}, up to 600 characters each")
+        return v
 
     @field_validator("accent")
     @classmethod
@@ -70,8 +88,37 @@ async def update_branding(
     restaurant = actor.restaurant
     restaurant.branding = {**(restaurant.branding or {}), **body.model_dump(exclude_unset=True)}
     db.add(AuditLog(user_id=actor.id, action="branding_updated", entity="restaurant", entity_id=restaurant.id))
-    await db.commit()
+    events.record(db, {"event": "branding_changed"})  # open tablets pick up the new look
+    await events.commit_and_publish(db)
     return restaurant.branding
+
+
+@router.get("/settings", response_model=OpsSettings, summary="Kitchen timers and stations (every staff screen)")
+async def get_settings(actor: Principal = Depends(require(Perm.ORDERS_VIEW))):
+    return opsettings.get(actor.restaurant)
+
+
+@router.put("/settings", response_model=OpsSettings, summary="Change kitchen timers and stations (managers)")
+async def update_settings(
+    body: OpsSettingsUpdate, db: AsyncSession = Depends(get_db), actor: Principal = Depends(require(Perm.EDIT_MENU))
+):
+    restaurant = actor.restaurant
+    current = opsettings.get(restaurant).model_dump()
+    try:
+        merged = OpsSettings(**{**current, **body.model_dump(exclude_unset=True, exclude_none=True)})
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e).splitlines()[-1].strip()) from e
+    codes = {s.code for s in merged.stations}
+    used = set((await db.execute(select(MenuItem.station).distinct())).scalars().all())
+    if used - codes:
+        raise HTTPException(
+            status_code=400, detail=f"Station still used by menu items: {', '.join(sorted(used - codes))}"
+        )
+    restaurant.settings = {**(restaurant.settings or {}), **merged.model_dump()}
+    db.add(AuditLog(user_id=actor.id, action="settings_updated", entity="restaurant", entity_id=restaurant.id))
+    events.record(db, {"event": "settings_changed"})
+    await events.commit_and_publish(db)
+    return merged
 
 
 @router.post(

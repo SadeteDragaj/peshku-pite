@@ -40,7 +40,7 @@ export function Invites() {
 
   return (
     <Card title="Fto me lidhje">
-      <p className="text-sm text-brand-muted2">
+      <p className="text-sm text-guest-muted">
         Për dikë që ka tashmë llogari (p.sh. punon edhe në një restorant tjetër), ose që do ta zgjedhë vetë fjalëkalimin.
         Lidhja vlen 7 ditë dhe përdoret një herë.
       </p>
@@ -54,15 +54,15 @@ export function Invites() {
             </option>
           ))}
         </select>
-        <button type="submit" className="h-12 rounded-xl bg-brand-ink px-6 font-extrabold text-brand-paper">
+        <button type="submit" className="h-12 rounded-xl bg-guest-ink px-6 font-extrabold text-white">
           Krijo lidhjen
         </button>
       </form>
       {link?.url && (
-        <div className="flex flex-col gap-2 rounded-xl bg-brand-teal-tint p-3 text-sm">
+        <div className="flex flex-col gap-2 rounded-xl bg-[#DDF3E4] p-3 text-sm">
           <span className="font-semibold">Dërgojani këtë lidhje {link.email}:</span>
-          <code className="break-all rounded-lg bg-brand-paper px-3 py-2">{link.url}</code>
-          <button onClick={() => void navigator.clipboard?.writeText(link.url!)} className="h-10 self-start rounded-lg bg-brand-paper px-4 font-semibold">
+          <code className="break-all rounded-lg bg-white px-3 py-2">{link.url}</code>
+          <button onClick={() => void navigator.clipboard?.writeText(link.url!)} className="h-10 self-start rounded-lg bg-white px-4 font-semibold">
             Kopjo
           </button>
         </div>
@@ -70,14 +70,14 @@ export function Invites() {
       {(items ?? []).length > 0 && (
         <ul className="flex flex-col">
           {(items ?? []).map((i) => (
-            <li key={i.id} className="flex flex-wrap items-center gap-3 border-t border-brand-hair py-2 first:border-t-0">
+            <li key={i.id} className="flex flex-wrap items-center gap-3 border-t border-guest-line py-2 first:border-t-0">
               <span className="flex-1 font-semibold">{i.email}</span>
-              <span className="rounded-full bg-brand-chip px-3 py-1 text-sm font-bold">{ROLE_LABEL[i.role] ?? i.role}</span>
-              <span className="text-sm text-brand-muted2">skadon {shortDate(i.expires_at)}</span>
+              <span className="rounded-full bg-guest-chip px-3 py-1 text-sm font-bold">{ROLE_LABEL[i.role] ?? i.role}</span>
+              <span className="text-sm text-guest-muted">skadon {shortDate(i.expires_at)}</span>
               {assignableRoles().includes(i.role) && (
                 <button
                   onClick={() => api.del(`/invites/${i.id}`).then(reload, (e) => setError(errMsg(e)))}
-                  className="h-10 rounded-lg bg-brand-orange-tint px-3 text-sm font-semibold text-brand-orange-deep"
+                  className="h-10 rounded-lg bg-[#FDECEA] px-3 text-sm font-semibold text-status-alert"
                 >
                   Tërhiq
                 </button>
@@ -123,10 +123,10 @@ export function Devices() {
 
   return (
     <div className="mx-auto flex max-w-[1200px] flex-col gap-4">
-      <h1 className="font-display text-3xl font-extrabold">Pajisjet</h1>
+      <h2 className="font-display text-xl font-bold">Pajisjet</h2>
       <ErrorNote text={error} />
       <Card title="Lidh një tablet">
-        <p className="text-sm text-brand-muted2">
+        <p className="text-sm text-guest-muted">
           Ekrani i kuzhinës mbetet i kyçur gjithë kohën (pa fjalëkalim). Tableti i tavolinës merr çelësin e tavolinës. Në
           tablet hapni <b>/{location.pathname.split("/")[1]}/pair</b> dhe shkruani kodin – vlen 10 minuta.
         </p>
@@ -148,12 +148,12 @@ export function Devices() {
             <span />
           )}
           <input placeholder="Emri (p.sh. Kuzhina 1)" aria-label="Emri i pajisjes" value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
-          <button type="submit" className="h-12 rounded-xl bg-brand-orange px-6 font-extrabold text-brand-ink">
+          <button type="submit" className="h-12 rounded-xl bg-status-preparing px-6 font-extrabold text-guest-ink">
             Merr kodin
           </button>
         </form>
         {code && (
-          <div className="flex flex-col items-center gap-1 rounded-2xl bg-brand-ink p-5 text-brand-paper" role="status">
+          <div className="flex flex-col items-center gap-1 rounded-2xl bg-guest-ink p-5 text-white" role="status">
             <span className="text-sm">Kodi i lidhjes · skadon {shortDate(code.expires_at)}</span>
             <span className="font-display text-5xl font-extrabold tracking-[0.15em] tabular-nums">{code.code}</span>
           </div>
@@ -162,17 +162,17 @@ export function Devices() {
       <Card title={`Të lidhura (${active.length})`}>
         <ul className="flex flex-col">
           {active.map((d) => (
-            <li key={d.id} className="flex flex-wrap items-center gap-3 border-t border-brand-hair py-3 first:border-t-0">
+            <li key={d.id} className="flex flex-wrap items-center gap-3 border-t border-guest-line py-3 first:border-t-0">
               <span className="flex min-w-[180px] flex-1 flex-col">
                 <span className="font-bold">
                   {d.name || (d.kind === "kitchen" ? "Ekran kuzhine" : `Tablet i tavolinës ${tableNumber(d.table_id) ?? ""}`)}
                 </span>
-                <span className="text-sm text-brand-muted2">
+                <span className="text-sm text-guest-muted">
                   {d.kind === "kitchen" ? "Kuzhina" : `Tavolina ${tableNumber(d.table_id) ?? "?"}`} ·{" "}
                   {d.paired_at ? `lidhur ${shortDate(d.paired_at)}` : "pret kodin"}
                 </span>
               </span>
-              <button onClick={() => act(() => api.post<PairingCode>(`/devices/${d.id}/code`, {}), true)} className="h-11 rounded-xl bg-brand-chip px-4 font-semibold">
+              <button onClick={() => act(() => api.post<PairingCode>(`/devices/${d.id}/code`, {}), true)} className="h-11 rounded-xl bg-guest-chip px-4 font-semibold">
                 Kod i ri
               </button>
               <button
@@ -180,13 +180,13 @@ export function Devices() {
                   if (window.confirm("Ta shkëpus këtë pajisje? Do të duhet lidhur përsëri me kod."))
                     void act(() => api.del(`/devices/${d.id}`));
                 }}
-                className="h-11 rounded-xl bg-brand-orange-tint px-4 font-semibold text-brand-orange-deep"
+                className="h-11 rounded-xl bg-[#FDECEA] px-4 font-semibold text-status-alert"
               >
                 Shkëput
               </button>
             </li>
           ))}
-          {active.length === 0 && <li className="text-sm italic text-brand-faint">Asnjë pajisje e lidhur me kod ende.</li>}
+          {active.length === 0 && <li className="text-sm italic text-guest-faint">Asnjë pajisje e lidhur me kod ende.</li>}
         </ul>
       </Card>
     </div>

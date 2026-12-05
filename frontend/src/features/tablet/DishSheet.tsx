@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { NOTE_CHIPS } from "./i18n";
-import { eur, itemDesc, itemName, sizesDiffer, unitPrice } from "./pricing";
+import { eur, itemDesc, itemName, optionProblems, sizesDiffer, toggleOption, unitPrice } from "./pricing";
 import { useTablet } from "./store";
 import type { CartLine, MenuItem } from "./types";
 import { AllergenTags, CloseButton, DishPhoto, Icon, Modal, Stepper, primaryBtn, useT } from "./ui";
@@ -14,6 +14,8 @@ export function newDraft(item: MenuItem): LineDraft {
     item,
     size: item.sizes[0]?.code ?? "",
     addonIds: [],
+    // A required pick-one group with a single choice is chosen already
+    optionIds: (item.option_groups ?? []).filter((g) => g.required && g.max === 1 && g.options.length === 1).map((g) => g.options[0].id),
     chips: [],
     note: "",
     qty: 1,
@@ -38,7 +40,9 @@ export default function DishSheet({
   const set = (patch: Partial<LineDraft>) => setLine((l) => ({ ...l, ...patch }));
   const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
 
-  const total = unitPrice(item, line.size, line.addonIds) * line.qty;
+  const optionIds = line.optionIds ?? [];
+  const total = unitPrice(item, line.size, line.addonIds, optionIds) * line.qty;
+  const missing = optionProblems(item, optionIds);
   const name = itemName(item, lang);
   const desc = itemDesc(item, lang);
   const showSizePrices = sizesDiffer(item);
@@ -104,6 +108,50 @@ export default function DishSheet({
               </div>
             </fieldset>
           )}
+
+          {(item.option_groups ?? []).map((g) => {
+            const single = g.max === 1;
+            const unmet = missing.some((m) => m.group === g.id);
+            return (
+              <fieldset key={g.id} className="flex flex-col">
+                <legend className="mb-3 flex flex-wrap items-center gap-2.5 text-lg font-bold md:text-xl">
+                  {itemName(g, lang)}
+                  {g.required ? (
+                    <span className={`rounded-lg px-2 py-0.5 text-[13px] font-bold text-white ${unmet ? "bg-status-alert" : "bg-guest-ink"}`}>{t.required}</span>
+                  ) : (
+                    <span className="text-base font-normal text-guest-muted">{t.optionalTag}</span>
+                  )}
+                  {g.max > 1 && <span className="text-base font-normal text-guest-muted">· {t.upTo(g.max)}</span>}
+                </legend>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {g.options.map((o) => {
+                    const on = optionIds.includes(o.id);
+                    return (
+                      <button
+                        key={o.id}
+                        role={single ? "radio" : "checkbox"}
+                        aria-checked={on}
+                        onClick={() => set({ optionIds: toggleOption(item, optionIds, g.id, o.id) })}
+                        className={`flex min-h-[60px] items-center gap-3 rounded-2xl border-2 px-4 ${
+                          on ? "border-guest-ink bg-guest-accent-tint" : "border-guest-line bg-guest-card"
+                        }`}
+                      >
+                        <span
+                          className={`flex h-6 w-6 flex-none items-center justify-center border-2 ${single ? "rounded-full" : "rounded-md"} ${
+                            on ? (single ? "border-guest-ink" : "border-guest-ink bg-guest-ink text-white") : "border-guest-faint"
+                          }`}
+                        >
+                          {on && (single ? <span className="h-3 w-3 rounded-full bg-guest-ink" /> : <Icon.Check size={15} />)}
+                        </span>
+                        <span className="flex-1 text-left text-lg font-semibold">{itemName(o, lang)}</span>
+                        {o.price > 0 && <span className="text-base text-guest-muted">+{eur(o.price)}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            );
+          })}
 
           {item.addons.length > 0 && (
             <fieldset className="flex flex-col">
@@ -175,7 +223,7 @@ export default function DishSheet({
           <Stepper value={line.qty} onChange={(qty) => set({ qty: Math.max(1, qty) })} />
           <button
             onClick={() => onConfirm(line)}
-            disabled={item.sizes.length > 0 && !line.size}
+            disabled={(item.sizes.length > 0 && !line.size) || missing.length > 0}
             className={`${primaryBtn} h-16 min-w-0 flex-1 justify-between px-5 md:px-7`}
           >
             <span className="truncate text-lg md:text-[22px]">{editing ? t.saveChanges : t.addToOrder}</span>

@@ -9,8 +9,6 @@ import LoginPage from "./pages/LoginPage";
 import WaiterPage from "./pages/WaiterPage";
 import InventoryPage from "./pages/InventoryPage";
 import AnalyticsPage from "./pages/AnalyticsPage";
-import MenuManagerPage from "./pages/MenuManagerPage";
-import ManagerPage from "./pages/ManagerPage";
 import PairPage from "./pages/PairPage";
 import InvitePage from "./pages/InvitePage";
 import AdminPage from "./pages/AdminPage";
@@ -24,6 +22,7 @@ import {
   TabletLayout,
 } from "./features/tablet";
 import { LEGACY_SLUG, setCurrentSlug } from "./lib/tenant";
+import { adminRoutes } from "./features/admin";
 
 /** Records the restaurant of the current URL for the API client. */
 function TenantRoute() {
@@ -58,8 +57,10 @@ export default function App() {
       <Route path="/:slug" element={<TenantRoute />}>
         <Route path="kitchen" element={<KitchenPage />} />
         <Route path="waiter" element={<WaiterPage />} />
-        <Route path="manager" element={<ManagerPage />} />
-        <Route path="menu-manager" element={<MenuManagerPage />} />
+        {/* Owners and managers: the admin panel. The old screens' URLs land in it. */}
+        {adminRoutes}
+        <Route path="manager" element={<Navigate to="../admin" replace />} />
+        <Route path="menu-manager" element={<Navigate to="../admin/menu" replace />} />
         <Route path="inventory" element={<InventoryPage />} />
         <Route path="analytics" element={<AnalyticsPage />} />
         {/* Kitchen displays and table tablets: enter the code from the manager board */}

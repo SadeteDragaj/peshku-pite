@@ -13,13 +13,18 @@ from app.core.permissions import Perm, check, transition_perm
 from app.core.security import Role
 from app.core.tenant import require_tenant
 from app.models.order import Order, OrderItem, OrderStatus
-from app.models.service import RequestStatus, ServiceRequest
+from app.models.service import RequestStatus, ServiceRequest, TabClosure
 from app.models.table import Table, new_session_id
 from app.schemas.guest import ServiceRequestRead
 from app.schemas.order import OrderRead
 from app.schemas.waiter import (
     CloseOrderRequest,
     CloseOrderResponse,
+    CloseTableRequest,
+    CloseTableResponse,
+    FloorTable,
+    MoveTableRequest,
+    MoveTableResponse,
     SplitBillRequest,
     SplitBillResponse,
     TableOverview,
@@ -28,7 +33,9 @@ from app.schemas.waiter import (
     WaiterDaySummary,
 )
 from app.services import events
+from app.services import floor as floor_svc
 from app.services import staff as staff_svc
+from app.services.ordering import order_payload
 from app.services.staff import staff_name
 
 router = APIRouter()
@@ -294,6 +301,8 @@ async def close_order(
 
     old_status = order.status
     order.status = new_status
+    if new_status == OrderStatus.SERVED:
+        order.served_at = order.served_at or datetime.now(timezone.utc)
     await db.flush()
 
     # Check if table can be freed (same transaction)
@@ -388,6 +397,47 @@ async def resolve_request(request_id: str, db: AsyncSession = Depends(get_db)):
     return req
 
 
+async def _reset_table(db: AsyncSession, table: Table) -> None:
+    """Guests left: close their open requests, start a fresh tab on the tablet, free the table."""
+    now = datetime.now(timezone.utc)
+    open_reqs = (
+        (
+            await db.execute(
+                select(ServiceRequest)
+                .where(ServiceRequest.table_id == table.id)
+                .where(ServiceRequest.status == RequestStatus.OPEN)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for r in open_reqs:
+        r.status = RequestStatus.DONE
+        r.resolved_at = now
+    table.session_id = new_session_id()
+    table.occupied = False
+    table.guest_active_at = None
+    events.record(
+        db,
+        {"event": "table_cleared", "table_id": table.id, "branch_id": table.branch_id, "table_number": table.number},
+    )
+
+
+async def _unfinished(db: AsyncSession, table: Table) -> list[Order]:
+    return list(
+        (
+            await db.execute(
+                select(Order)
+                .where(Order.table_id == table.id)
+                .where(Order.session_id == table.session_id)
+                .where(Order.status.in_([OrderStatus.PENDING, OrderStatus.PREPARING, OrderStatus.READY]))
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
 # ===================================================================
 # POST /waiter/tables/{table_id}/clear – guests left, start a fresh tab
 # ===================================================================
@@ -416,28 +466,7 @@ async def clear_table(table_id: str, db: AsyncSession = Depends(get_db)):
     if unfinished:
         raise HTTPException(status_code=400, detail="Table still has orders that are not served")
 
-    now = datetime.now(timezone.utc)
-    open_reqs = (
-        (
-            await db.execute(
-                select(ServiceRequest)
-                .where(ServiceRequest.table_id == table.id)
-                .where(ServiceRequest.status == RequestStatus.OPEN)
-            )
-        )
-        .scalars()
-        .all()
-    )
-    for r in open_reqs:
-        r.status = RequestStatus.DONE
-        r.resolved_at = now
-
-    table.session_id = new_session_id()
-    table.occupied = False
-    events.record(
-        db,
-        {"event": "table_cleared", "table_id": table.id, "branch_id": table.branch_id, "table_number": table.number},
-    )
+    await _reset_table(db, table)
     await events.commit_and_publish(db)
     return {"table_id": table.id, "session_id": table.session_id}
 
@@ -493,3 +522,245 @@ async def my_summary(
         table_numbers=list(tables),
         by_hour={h: round(v, 2) for h, v in sorted(by_hour.items())},
     )
+
+
+# ===================================================================
+# Phase 5 – the live floor and what a waiter does on it
+# ===================================================================
+@router.get("/floor", response_model=list[FloorTable], dependencies=_floor, summary="Every table with its live state")
+async def live_floor(db: AsyncSession = Depends(get_db)):
+    return await floor_svc.floor(db)
+
+
+async def _table(db: AsyncSession, table_id: str) -> Table:
+    table = await db.get(Table, table_id)
+    if not table:
+        raise HTTPException(status_code=404, detail="Table not found")
+    return table
+
+
+@router.post("/tables/{table_id}/seat", dependencies=_floor, summary="Guests sat down (walk-in without the tablet)")
+async def seat_table(table_id: str, db: AsyncSession = Depends(get_db)):
+    table = await _table(db, table_id)
+    if not table.occupied:
+        table.occupied = True
+        events.record(
+            db, {"event": "table_activity", "table_id": table.id, "branch_id": table.branch_id, "seated": True}
+        )
+        await events.commit_and_publish(db)
+    return {"table_id": table.id, "occupied": True}
+
+
+@router.post(
+    "/requests/{request_id}/ack",
+    response_model=ServiceRequestRead,
+    summary="\"On my way\": take a guest call so other waiters see it is handled",
+)
+async def acknowledge_request(
+    request_id: str, db: AsyncSession = Depends(get_db), actor: Principal = Depends(require(Perm.FLOOR))
+):
+    req = await db.get(ServiceRequest, request_id)
+    if not req:
+        raise HTTPException(status_code=404, detail="Request not found")
+    if req.status != RequestStatus.OPEN:
+        raise HTTPException(status_code=400, detail="This request is already handled")
+    if req.acknowledged_by is None:  # the first waiter keeps it; a second tap changes nothing
+        req.acknowledged_by = actor.id
+        req.acknowledged_at = datetime.now(timezone.utc)
+        events.record(
+            db,
+            {
+                "event": "service_request_acknowledged",
+                "request_id": req.id,
+                "table_id": req.table_id,
+                "branch_id": req.branch_id,
+                "by": actor.id,
+            },
+        )
+        await events.commit_and_publish(db)
+        await db.refresh(req)
+    return req
+
+
+@router.post(
+    "/orders/{order_id}/pickup",
+    response_model=OrderRead,
+    summary="\"Got it, bringing it\": take a ready order so other waiters see it",
+)
+async def pick_up_order(
+    order_id: str, db: AsyncSession = Depends(get_db), actor: Principal = Depends(require(Perm.FLOOR))
+):
+    order = await db.get(Order, order_id)
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if order.status != OrderStatus.READY:
+        raise HTTPException(status_code=400, detail="Only a ready order can be picked up")
+    if order.picked_up_by is None:
+        order.picked_up_by = actor.id
+        order.picked_up_at = datetime.now(timezone.utc)
+        await db.flush()
+        events.record(
+            db,
+            {
+                "event": "order_picked_up",
+                "order_id": order.id,
+                "table_id": order.table_id,
+                "branch_id": order.branch_id,
+                "by": actor.id,
+            },
+        )
+        await events.commit_and_publish(db)
+        await db.refresh(order)
+    return order
+
+
+@router.post(
+    "/tables/{table_id}/serve",
+    response_model=list[OrderRead],
+    summary="Mark everything ready at this table as served",
+)
+async def serve_table(
+    table_id: str, db: AsyncSession = Depends(get_db), actor: Principal = Depends(require(Perm.FLOOR))
+):
+    check(actor.role, Perm.ORDER_SERVE)
+    table = await _table(db, table_id)
+    ready = [o for o in await _unfinished(db, table) if o.status == OrderStatus.READY]
+    now = datetime.now(timezone.utc)
+    for order in ready:
+        order.status = OrderStatus.SERVED
+        order.served_at = order.served_at or now
+    await db.flush()
+    for order in ready:
+        await db.refresh(order)
+        events.record(
+            db,
+            {
+                "event": "order_status_changed",
+                "order_id": order.id,
+                "table_id": order.table_id,
+                "branch_id": order.branch_id,
+                "old_status": OrderStatus.READY,
+                "new_status": OrderStatus.SERVED,
+                "order": order_payload(order),
+            },
+        )
+    await events.commit_and_publish(db)
+    return ready
+
+
+@router.post(
+    "/tables/{table_id}/move",
+    response_model=MoveTableResponse,
+    dependencies=_floor,
+    summary="Move a table's guests to another table, or merge them into a table that has guests",
+)
+async def move_table(table_id: str, body: MoveTableRequest, db: AsyncSession = Depends(get_db)):
+    source = await _table(db, table_id)
+    target = await _table(db, body.to_table_id)
+    if source.id == target.id:
+        raise HTTPException(status_code=400, detail="Pick another table")
+    orders = (
+        (
+            await db.execute(
+                select(Order).where(Order.table_id == source.id, Order.session_id == source.session_id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not orders:
+        raise HTTPException(status_code=400, detail="Nothing to move: this table has no orders")
+    target_has_guests = bool(
+        (
+            await db.execute(
+                select(Order.id)
+                .where(Order.table_id == target.id, Order.session_id == target.session_id)
+                .where(Order.status != OrderStatus.VOIDED)
+                .limit(1)
+            )
+        ).first()
+    ) or target.occupied
+    for o in orders:
+        o.table_id = target.id
+        o.session_id = target.session_id
+    open_reqs = (
+        (
+            await db.execute(
+                select(ServiceRequest).where(
+                    ServiceRequest.table_id == source.id, ServiceRequest.status == RequestStatus.OPEN
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for r in open_reqs:  # a bill or waiter call follows the guests
+        r.table_id = target.id
+        r.session_id = target.session_id
+    target.occupied = True
+    if target.assigned_waiter_id is None:
+        target.assigned_waiter_id = source.assigned_waiter_id
+    await db.flush()
+    await _reset_table(db, source)
+    events.record(
+        db,
+        {
+            "event": "order_moved",
+            "table_id": target.id,
+            "branch_id": target.branch_id,
+            "from_table_id": source.id,
+            "from_table_number": source.number,
+            "table_number": target.number,
+            "merged": target_has_guests,
+        },
+    )
+    await events.commit_and_publish(db)
+    return MoveTableResponse(
+        from_table_id=source.id, to_table_id=target.id, merged=target_has_guests, orders_moved=len(orders)
+    )
+
+
+@router.post(
+    "/tables/{table_id}/close",
+    response_model=CloseTableResponse,
+    summary="Guests paid: record the payment and free the table for the next guests",
+)
+async def close_table(
+    table_id: str,
+    body: CloseTableRequest,
+    db: AsyncSession = Depends(get_db),
+    actor: Principal = Depends(require(Perm.FLOOR)),
+):
+    table = await _table(db, table_id)
+    if await _unfinished(db, table):
+        raise HTTPException(status_code=400, detail="Serve or void the open orders first")
+    tab = (await floor_svc.session_orders(db, [table])).get(table.id, [])
+    total = floor_svc.tab_total(tab)
+    seated = [floor_svc.aware(o.created_at) for o in tab]
+    session_id = table.session_id
+    if tab:
+        db.add(
+            TabClosure(
+                table_id=table.id,
+                branch_id=table.branch_id,
+                session_id=session_id,
+                total=total,
+                payment_method=body.payment_method,
+                seated_at=min(seated) if seated else None,
+                closed_by=actor.id,
+            )
+        )
+        events.record(
+            db,
+            {
+                "event": "tab_closed",
+                "table_id": table.id,
+                "branch_id": table.branch_id,
+                "table_number": table.number,
+                "total": total,
+                "payment_method": body.payment_method,
+            },
+        )
+    await _reset_table(db, table)
+    await events.commit_and_publish(db)
+    return CloseTableResponse(table_id=table.id, total=total, payment_method=body.payment_method, session_id=session_id)

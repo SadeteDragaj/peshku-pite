@@ -10,11 +10,13 @@ export interface OrderItem {
   /** "kitchen" | "bar" – drives the KDS filter */
   station?: string;
   size?: string;
-  addons?: { id: string; name: string; price: number }[];
+  addons?: { id: string; name: string; price: number; group?: string }[];
   quantity: number;
   unit_price: number;
   subtotal: number;
   special_instructions: string;
+  /** Ticked off on the kitchen display */
+  done_at?: string | null;
 }
 
 export interface Order {
@@ -26,6 +28,12 @@ export interface Order {
   notes: string;
   created_at: string;
   updated_at: string;
+  preparing_at?: string | null;
+  ready_at?: string | null;
+  served_at?: string | null;
+  picked_up_by?: string | null;
+  picked_up_at?: string | null;
+  waiter_id?: string | null;
   items: OrderItem[];
 }
 
@@ -36,4 +44,5 @@ export interface OrderWsEvent {
   order_id?: string;
 }
 
-export type StationFilter = "kitchen" | "bar" | "all";
+/** A station code from the restaurant's settings, or "all" */
+export type StationFilter = string;

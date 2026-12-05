@@ -67,7 +67,8 @@ export function setCurrentBranch(slug: string, branchId: string | null) {
   else localStorage.removeItem(branchKey(slug));
 }
 
-export async function request<T>(path: string, init?: RequestInit, retry = true): Promise<T> {
+/** The response of a successful call (auth, restaurant and branch headers added; one refresh on 401). */
+async function fetchOk(path: string, init?: RequestInit, retry = true): Promise<Response> {
   const token = localStorage.getItem("token");
   const slug = currentSlug();
   const branch = token ? currentBranch(slug) : null;
@@ -87,10 +88,10 @@ export async function request<T>(path: string, init?: RequestInit, retry = true)
     if (err.detail !== "Not your branch") throw err;
     // The picked branch is no longer ours (or gone): fall back to all of ours
     setCurrentBranch(slug!, null);
-    return request<T>(path, init, false);
+    return fetchOk(path, init, false);
   }
   if (res.status === 401 && retry && token && (await refreshToken())) {
-    return request<T>(path, init, false);
+    return fetchOk(path, init, false);
   }
   if (res.status === 401 && token && isDeviceToken(token) && slug) {
     // A kitchen display that was unpaired: show the pairing screen
@@ -98,6 +99,11 @@ export async function request<T>(path: string, init?: RequestInit, retry = true)
     window.location.assign(`/${slug}/pair`);
   }
   if (!res.ok) throw await parseError(res);
+  return res;
+}
+
+export async function request<T>(path: string, init?: RequestInit, retry = true): Promise<T> {
+  const res = await fetchOk(path, init, retry);
   if (res.status === 204) return undefined as T;
   return res.json();
 }
@@ -111,6 +117,8 @@ export const api = {
   patch: <T>(path: string, body: unknown, headers?: HeadersInit) =>
     request<T>(path, { method: "PATCH", body: JSON.stringify(body), headers }),
   del: <T>(path: string, headers?: HeadersInit) => request<T>(path, { method: "DELETE", headers }),
+  /** A file (CSV, PDF, SVG) behind staff auth */
+  blob: (path: string) => fetchOk(path).then((r) => r.blob()),
 };
 
 /* ---------------------------------------------------------------- staff auth */

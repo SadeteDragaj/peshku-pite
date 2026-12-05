@@ -17,6 +17,9 @@ argon2-cffi>=23.1
 # Payments
 stripe>=10.0
 
+# PDF exports and QR codes (open source, runs locally)
+reportlab>=4.2,<5
+
 # WebSockets (included in fastapi[standard])
 
 # Dev / Test

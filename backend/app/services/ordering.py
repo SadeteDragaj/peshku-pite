@@ -51,6 +51,28 @@ async def build_order_item(line: OrderItemCreate, db: AsyncSession) -> OrderItem
         chosen.append({"id": addon["id"], "name": addon["name"], "price": float(addon["price"])})
         unit_price += float(addon["price"])
 
+    # Option groups (modifiers): every chosen option must exist; required groups need a choice;
+    # no group may get more than its max
+    picked = list(dict.fromkeys(line.option_ids))
+    known = {o["id"]: (g, o) for g in (menu_item.option_groups or []) for o in g.get("options", [])}
+    unknown = [oid for oid in picked if oid not in known]
+    if unknown:
+        raise HTTPException(status_code=400, detail=f"Option '{unknown[0]}' not offered for '{menu_item.name}'")
+    for group in menu_item.option_groups or []:
+        count = sum(1 for oid in picked if known[oid][0]["id"] == group["id"])
+        if group.get("required") and count == 0:
+            raise HTTPException(status_code=400, detail=f"Choose {group['name']} for '{menu_item.name}'")
+        if group.get("max") and count > group["max"]:
+            raise HTTPException(
+                status_code=400, detail=f"At most {group['max']} × {group['name']} for '{menu_item.name}'"
+            )
+    for oid in picked:
+        group, option = known[oid]
+        chosen.append(
+            {"id": option["id"], "name": option["name"], "price": float(option.get("price", 0)), "group": group["name"]}
+        )
+        unit_price += float(option.get("price", 0))
+
     unit_price = round(unit_price, 2)
     return OrderItem(
         menu_item_id=menu_item.id,

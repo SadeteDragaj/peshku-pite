@@ -253,3 +253,24 @@ def test_guest_app_migration_adds_allergens_and_keeps_branding(fresh_db, monkeyp
     _run(check)
     _alembic(monkeypatch, "downgrade", "0008")
     assert _run(_counts) == counts
+
+
+def test_role_dashboards_migration_is_additive_and_reversible(fresh_db, monkeypatch):
+    _alembic(monkeypatch, "upgrade", "0005")
+    _run(_script(PRE_TENANCY_DATA))
+    _alembic(monkeypatch, "upgrade", "0009")
+    counts = _run(_counts)
+    _alembic(monkeypatch, "upgrade", "0010")
+
+    def check(conn):
+        assert _counts(conn) == counts
+        assert conn.execute(sa.text("SELECT DISTINCT CAST(option_groups AS text) FROM menu_items")).scalars().all() == [
+            "[]"
+        ]
+        # Old orders simply have no step times yet
+        assert conn.execute(sa.text("SELECT count(*) FROM orders WHERE ready_at IS NOT NULL")).scalar() == 0
+        assert conn.execute(sa.text("SELECT count(*) FROM tab_closures")).scalar() == 0
+
+    _run(check)
+    _alembic(monkeypatch, "downgrade", "0009")
+    assert _run(_counts) == counts

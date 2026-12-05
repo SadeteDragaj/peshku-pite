@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.models.service import RequestKind
 from app.schemas.menu import MenuItemRead
@@ -50,8 +50,16 @@ class ServiceRequestRead(BaseModel):
     payment_method: str
     status: str
     created_at: datetime
+    acknowledged_by: str | None = None
+    acknowledged_at: datetime | None = None
 
     model_config = {"from_attributes": True}
+
+
+class GuestActivity(BaseModel):
+    """The tablet's basket: how many items are in it (0 = emptied)."""
+
+    basket: int = Field(ge=0, le=500)
 
 
 class FeedbackCreate(BaseModel):
@@ -71,3 +79,11 @@ class GuestRestaurant(BaseModel):
     branding: dict
 
     model_config = {"from_attributes": True}
+
+    @model_validator(mode="after")
+    def _display_name(self) -> "GuestRestaurant":
+        # The name guests see: the owner's display name from branding, else the account name
+        shown = (self.branding or {}).get("display_name")
+        if isinstance(shown, str) and shown.strip():
+            self.name = shown.strip()
+        return self

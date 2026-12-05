@@ -2,8 +2,9 @@
 
 import secrets
 import uuid
+from datetime import datetime
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -43,3 +44,5 @@ class Table(TenantScoped, BranchScoped, Base):
     session_id: Mapped[str] = mapped_column(String(36), default=new_session_id, nullable=False)
     # Guests at this table can't send new orders while paused
     ordering_paused: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # Last time a guest at this table had something in the basket ("ordering" on the waiter map)
+    guest_active_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

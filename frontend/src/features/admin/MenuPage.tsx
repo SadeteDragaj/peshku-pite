@@ -1,0 +1,658 @@
+/* Menu manager: categories, items (photo, SQ/EN texts, prices / sizes, station, allergens, option
+ * groups, availability) and the kitchen's timers and stations. Every save reaches the guest tablets
+ * at once (menu_changed). Refactored from the former /menu-manager screen. */
+
+import { useEffect, useMemo, useState } from "react";
+import { api } from "../../lib/api";
+import { useSlug } from "../../lib/tenant";
+import { ALLERGEN_CODES, DIET_CODES, STRINGS } from "../tablet/i18n";
+import type { Category, MenuItem, OptionGroup, SizeOption } from "../tablet/types";
+import { DishPhoto } from "../tablet/ui";
+import { Empty, ErrorState, Field, Skeleton, Toggle, attempt, btn, can, input, money, useLiveReload, useLoad, useMe } from "../staff/kit";
+import type { OpsSettings, Station } from "../staff/types";
+import { Page } from "./AdminShell";
+
+type Draft = Omit<MenuItem, "id" | "sort_order"> & { id?: string; sort_order?: number };
+
+const blank = (category_id: string, station = "kitchen"): Draft => ({
+  category_id,
+  name: "",
+  name_en: "",
+  description: "",
+  description_en: "",
+  price: 0,
+  image_url: "",
+  available: true,
+  is_popular: false,
+  is_signature: false,
+  is_alcoholic: false,
+  station,
+  sizes: [],
+  addons: [],
+  allergens: [],
+  option_groups: [],
+});
+
+const newId = (prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 8)}`;
+
+/** What the item editor sends: only fields the API accepts; price follows the first size. */
+export function itemBody(d: Draft) {
+  const price = d.sizes.length ? d.sizes[0].price : d.price;
+  return {
+    category_id: d.category_id,
+    name: d.name.trim(),
+    name_en: d.name_en.trim(),
+    description: d.description.trim(),
+    description_en: d.description_en.trim(),
+    price,
+    image_url: d.image_url.trim(),
+    available: d.available,
+    is_popular: d.is_popular,
+    is_signature: d.is_signature,
+    is_alcoholic: d.is_alcoholic,
+    station: d.station,
+    sizes: d.sizes,
+    addons: d.addons,
+    allergens: d.allergens ?? [],
+    option_groups: (d.option_groups ?? []).map((g) => ({ ...g, options: g.options.filter((o) => o.name.trim()) })),
+  };
+}
+
+/** Problems that would make the API refuse the item, in Albanian; [] = ready to save. */
+export function draftProblems(d: Draft): string[] {
+  const out: string[] = [];
+  if (!d.name.trim()) out.push("Emri mungon.");
+  const price = d.sizes.length ? d.sizes[0].price : d.price;
+  if (!(price > 0)) out.push("Çmimi duhet të jetë më i madh se 0.");
+  if (d.sizes.some((s) => !s.code.trim() || !(s.price > 0))) out.push("Çdo madhësi ka emër dhe çmim.");
+  for (const g of d.option_groups ?? []) {
+    if (!g.name.trim()) out.push("Çdo grup opsionesh ka emër.");
+    if (!g.options.some((o) => o.name.trim())) out.push(`Grupi “${g.name || "pa emër"}” s'ka asnjë opsion.`);
+  }
+  return out;
+}
+
+export default function MenuPage() {
+  const slug = useSlug();
+  const me = useMe();
+  const menu = useLoad<Category[]>(`/guest/${encodeURIComponent(slug)}/menu`);
+  const settings = useLoad<OpsSettings>("/restaurant/settings");
+  const conn = useLiveReload(
+    () => {
+      void menu.reload();
+      void settings.reload();
+    },
+    (e) => e.event === "menu_changed" || e.event === "settings_changed",
+  );
+  void conn;
+  const [catId, setCatId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
+  const [q, setQ] = useState("");
+
+  const cats = menu.data ?? [];
+  const current = cats.find((c) => c.id === catId) ?? cats[0];
+  const stations = settings.data?.stations ?? [{ code: "kitchen", name: "Kuzhina" }];
+  const stationName = (c: string) => stations.find((s) => s.code === c)?.name ?? c;
+  const all = cats.flatMap((c) => c.items);
+  const soldOut = all.filter((i) => !i.available).length;
+  const shown = q.trim() ? all.filter((i) => i.name.toLowerCase().includes(q.trim().toLowerCase())) : current?.items ?? [];
+
+  const patch = (item: MenuItem, body: Partial<MenuItem>, ok?: string) =>
+    attempt(() => api.patch(`/menu/items/${item.id}`, body), ok).then((done) => {
+      void menu.reload();
+      return done;
+    });
+
+  const addCategory = async () => {
+    const name = window.prompt("Emri i kategorisë së re");
+    if (!name?.trim()) return;
+    await attempt(() => api.post("/menu/categories", { name: name.trim(), sort_order: cats.length }), "Kategoria u shtua");
+    void menu.reload();
+  };
+  const renameCategory = async (c: Category) => {
+    const name = window.prompt("Emri i ri", c.name);
+    if (!name?.trim() || name === c.name) return;
+    await attempt(() => api.patch(`/menu/categories/${c.id}`, { name: name.trim() }), "U riemërua");
+    void menu.reload();
+  };
+  const deleteCategory = async (c: Category) => {
+    if (!window.confirm(`Ta fshij kategorinë “${c.name}” me ${c.items.length} pjata?`)) return;
+    if (await attempt(() => api.del(`/menu/categories/${c.id}`), "Kategoria u fshi")) setCatId(null);
+    void menu.reload();
+  };
+  const moveCategory = async (c: Category, dir: -1 | 1) => {
+    const i = cats.indexOf(c);
+    const other = cats[i + dir];
+    if (!other) return;
+    await attempt(() =>
+      Promise.all([api.patch(`/menu/categories/${c.id}`, { sort_order: i + dir }), api.patch(`/menu/categories/${other.id}`, { sort_order: i })]),
+    );
+    void menu.reload();
+  };
+
+  return (
+    <Page
+      title="Menyja"
+      sub={menu.data ? `${all.length} pjata · ${soldOut} kanë mbaruar · ndryshimet shfaqen menjëherë te mysafirët` : undefined}
+      actions={
+        <>
+          <button className={`${btn.outline} h-11`} onClick={() => setShowSettings(true)}>
+            Kuzhina: kohët & stacionet
+          </button>
+          {current && (
+            <button className={`${btn.primary} h-11`} onClick={() => setDraft(blank(current.id, stations[0]?.code))}>
+              + Pjatë
+            </button>
+          )}
+        </>
+      }
+    >
+      {!menu.data ? (
+        menu.error ? <ErrorState text={menu.error} onRetry={() => void menu.reload()} /> : <Skeleton rows={6} />
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)_420px]">
+          <aside aria-label="Kategoritë" className="flex flex-col gap-1 rounded-2xl border border-guest-line bg-white p-2 lg:self-start">
+            <div className="scroll-thin flex gap-1 overflow-x-auto lg:flex-col lg:overflow-visible">
+              {cats.map((c, i) => {
+                const on = c.id === current?.id && !q;
+                return (
+                  <div key={c.id} className={`group flex flex-none items-center rounded-xl ${on ? "bg-guest-ink text-white" : "hover:bg-guest-bg"}`}>
+                    <button onClick={() => (setCatId(c.id), setQ(""))} aria-current={on ? "true" : undefined} className="flex h-11 min-w-0 flex-1 items-center gap-2 px-3 text-left font-semibold">
+                      <span className="truncate">{c.name}</span>
+                      <span className={`ml-auto text-xs ${on ? "text-white/70" : "text-guest-muted"}`}>{c.items.length}</span>
+                    </button>
+                    {on && (
+                      <span className="hidden flex-none items-center pr-1 lg:flex">
+                        <button aria-label="Lart" disabled={i === 0} onClick={() => void moveCategory(c, -1)} className="h-8 w-7 rounded disabled:opacity-30">
+                          ↑
+                        </button>
+                        <button aria-label="Poshtë" disabled={i === cats.length - 1} onClick={() => void moveCategory(c, 1)} className="h-8 w-7 rounded disabled:opacity-30">
+                          ↓
+                        </button>
+                        <button aria-label={`Riemërto ${c.name}`} onClick={() => void renameCategory(c)} className="h-8 w-7 rounded">
+                          ✎
+                        </button>
+                        <button aria-label={`Fshij ${c.name}`} onClick={() => void deleteCategory(c)} className="h-8 w-7 rounded">
+                          ×
+                        </button>
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <button onClick={() => void addCategory()} className={`${btn.ghost} h-11 justify-start`}>
+              + Kategori
+            </button>
+          </aside>
+
+          <section aria-label="Pjatat" className="flex min-w-0 flex-col gap-3">
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Kërko në gjithë menunë…" aria-label="Kërko pjatën" className={input} />
+            {cats.length === 0 ? (
+              <Empty title="Menyja është bosh" body="Filloni me një kategori, p.sh. “Zgara”." action={<button className={`${btn.primary} h-11`} onClick={() => void addCategory()}>+ Kategori</button>} />
+            ) : shown.length === 0 ? (
+              <Empty title={q ? "Asgjë nuk u gjet" : "S'ka pjata në këtë kategori"} action={current && !q ? <button className={`${btn.primary} h-11`} onClick={() => setDraft(blank(current.id, stations[0]?.code))}>+ Pjatë</button> : undefined} />
+            ) : (
+              <ul className="flex flex-col overflow-hidden rounded-2xl border border-guest-line bg-white">
+                {shown.map((item) => (
+                  <ItemRow
+                    key={item.id}
+                    item={item}
+                    station={stationName(item.station)}
+                    selected={draft?.id === item.id}
+                    canToggle={can(me, "toggle_sold_out")}
+                    onOpen={() => setDraft({ ...item, allergens: item.allergens ?? [], option_groups: item.option_groups ?? [] })}
+                    onAvailable={(v) => void attempt(() => api.put(`/menu/items/${item.id}/availability`, { available: v }), v ? `${item.name} ka sërish` : `${item.name}: mbaroi`).then(() => menu.reload())}
+                    onPrice={(body) => void patch(item, body, "Çmimi u ruajt")}
+                  />
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {draft && (
+            <div className="fixed inset-0 z-40 overflow-y-auto bg-black/40 xl:static xl:z-auto xl:bg-transparent">
+              <div className="ml-auto min-h-full w-full max-w-[520px] bg-white xl:min-h-0 xl:max-w-none xl:rounded-2xl xl:border xl:border-guest-line">
+                <ItemEditor
+                  key={draft.id ?? "new"}
+                  initial={draft}
+                  categories={cats}
+                  stations={stations}
+                  onCancel={() => setDraft(null)}
+                  onSaved={() => {
+                    setDraft(null);
+                    void menu.reload();
+                  }}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+      {showSettings && settings.data && (
+        <KitchenSettings settings={settings.data} usedStations={new Set(all.map((i) => i.station))} onClose={() => setShowSettings(false)} onSaved={() => void settings.reload()} />
+      )}
+    </Page>
+  );
+}
+
+/* ------------------------------------------------------------------ list row */
+
+function ItemRow({
+  item,
+  station,
+  selected,
+  canToggle,
+  onOpen,
+  onAvailable,
+  onPrice,
+}: {
+  item: MenuItem;
+  station: string;
+  selected: boolean;
+  canToggle: boolean;
+  onOpen: () => void;
+  onAvailable: (v: boolean) => void;
+  onPrice: (body: Partial<MenuItem>) => void;
+}) {
+  const groups = item.option_groups?.length ?? 0;
+  const diet = (item.allergens ?? []).filter((a) => (DIET_CODES as readonly string[]).includes(a)).map((a) => STRINGS.sq.allergen[a]);
+  const meta = [station, groups && `${groups} ${groups === 1 ? "grup" : "grupe"} opsionesh`, ...diet, !item.available && "Ka mbaruar"].filter(Boolean).join(" · ");
+  return (
+    <li className={`flex items-center gap-3 border-b border-guest-line px-3 py-2.5 last:border-0 ${selected ? "bg-[#F1FBD4]" : ""}`}>
+      <button onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={`Ndrysho ${item.name}`}>
+        <DishPhoto item={item} className="h-14 w-16 flex-none rounded-xl" />
+        <span className="min-w-0">
+          <span className={`block truncate font-bold ${item.available ? "" : "text-guest-faint"}`}>{item.name}</span>
+          <span className="block truncate text-sm text-guest-muted">{meta}</span>
+        </span>
+      </button>
+      <span className="hidden sm:block">
+        {item.sizes.length ? (
+          <span className="text-sm tabular-nums text-guest-muted">{item.sizes.map((s) => `${s.code} ${money(s.price)}`).join(" · ")}</span>
+        ) : (
+          <PriceInput value={item.price} onSave={(price) => onPrice({ price })} label={`Çmimi: ${item.name}`} />
+        )}
+      </span>
+      {canToggle && <Toggle on={item.available} onChange={onAvailable} label={`${item.name} në dispozicion`} />}
+    </li>
+  );
+}
+
+function PriceInput({ value, onSave, label }: { value: number; onSave: (v: number) => void; label: string }) {
+  const [text, setText] = useState(value > 0 ? value.toFixed(2) : "");
+  useEffect(() => setText(value > 0 ? value.toFixed(2) : ""), [value]);
+  const commit = () => {
+    const n = Math.round(parseFloat(text.replace(",", ".")) * 100) / 100;
+    if (Number.isFinite(n) && n > 0 && n !== value) onSave(n);
+    else setText(value > 0 ? value.toFixed(2) : "");
+  };
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      aria-label={label}
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+      className="h-10 w-24 rounded-xl border border-guest-line px-2 text-right font-bold tabular-nums"
+    />
+  );
+}
+
+const num = (s: string) => {
+  const n = Math.round(parseFloat(s.replace(",", ".")) * 100) / 100;
+  return Number.isFinite(n) ? n : 0;
+};
+
+/* ------------------------------------------------------------------ editor */
+
+function ItemEditor({
+  initial,
+  categories,
+  stations,
+  onCancel,
+  onSaved,
+}: {
+  initial: Draft;
+  categories: Category[];
+  stations: Station[];
+  onCancel: () => void;
+  onSaved: () => void;
+}) {
+  const [d, setD] = useState<Draft>(initial);
+  const [lang, setLang] = useState<"sq" | "en">("sq");
+  const [saving, setSaving] = useState(false);
+  const set = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }));
+  const problems = draftProblems(d);
+  const isNew = !d.id;
+
+  const save = async () => {
+    setSaving(true);
+    const ok = await attempt(
+      () => (isNew ? api.post("/menu/items", itemBody(d)) : api.patch(`/menu/items/${d.id}`, itemBody(d))),
+      isNew ? "Pjata u shtua në menu" : "U ruajt – mysafirët e shohin tani",
+    );
+    setSaving(false);
+    if (ok) onSaved();
+  };
+  const remove = async () => {
+    if (!d.id || !window.confirm(`Ta fshij “${d.name}” nga menyja?`)) return;
+    if (await attempt(() => api.del(`/menu/items/${d.id}`), "Pjata u fshi")) onSaved();
+  };
+
+  const toggleAllergen = (code: string) =>
+    set({ allergens: (d.allergens ?? []).includes(code) ? (d.allergens ?? []).filter((c) => c !== code) : [...(d.allergens ?? []), code] });
+
+  return (
+    <form
+      aria-label={isNew ? "Pjatë e re" : `Ndrysho ${initial.name}`}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!problems.length) void save();
+      }}
+      className="flex flex-col gap-4 p-5"
+    >
+      <header className="flex items-center gap-3">
+        <h2 className="flex-1 font-display text-xl font-bold">{isNew ? "Pjatë e re" : d.name || "Pa emër"}</h2>
+        <Toggle on={d.available} onChange={(v) => set({ available: v })} label="Në dispozicion" />
+      </header>
+
+      <div className="flex gap-3">
+        <DishPhoto item={{ ...(d as MenuItem) }} className="h-24 w-28 flex-none rounded-xl" />
+        <Field label="Foto (lidhje)" hint="Ngarkimi i fotove vjen së shpejti.">
+          <input value={d.image_url} onChange={(e) => set({ image_url: e.target.value })} placeholder="https://…" className={input} />
+        </Field>
+      </div>
+
+      <div role="tablist" aria-label="Gjuha" className="flex gap-1 self-start rounded-xl bg-guest-chip p-1">
+        {(["sq", "en"] as const).map((l) => (
+          <button key={l} type="button" role="tab" aria-selected={lang === l} onClick={() => setLang(l)} className={`h-9 rounded-lg px-4 text-sm font-bold ${lang === l ? "bg-white shadow-sm" : "text-guest-muted"}`}>
+            {l === "sq" ? "Shqip" : "English"}
+          </button>
+        ))}
+      </div>
+      {lang === "sq" ? (
+        <>
+          <Field label="Emri">
+            <input value={d.name} onChange={(e) => set({ name: e.target.value })} maxLength={200} className={input} required />
+          </Field>
+          <Field label="Përshkrimi">
+            <textarea value={d.description} onChange={(e) => set({ description: e.target.value })} rows={3} className={`${input} h-auto py-2`} />
+          </Field>
+        </>
+      ) : (
+        <>
+          <Field label="Name (EN)" hint="Bosh = shfaqet emri shqip">
+            <input value={d.name_en} onChange={(e) => set({ name_en: e.target.value })} maxLength={200} className={input} />
+          </Field>
+          <Field label="Description (EN)">
+            <textarea value={d.description_en} onChange={(e) => set({ description_en: e.target.value })} rows={3} className={`${input} h-auto py-2`} />
+          </Field>
+        </>
+      )}
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Kategoria">
+          <select value={d.category_id} onChange={(e) => set({ category_id: e.target.value })} className={input}>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Stacioni">
+          <select value={d.station} onChange={(e) => set({ station: e.target.value })} className={input}>
+            {stations.map((s) => (
+              <option key={s.code} value={s.code}>
+                {s.name}
+              </option>
+            ))}
+            {!stations.some((s) => s.code === d.station) && <option value={d.station}>{d.station}</option>}
+          </select>
+        </Field>
+      </div>
+
+      <Sizes d={d} set={set} />
+
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-sm font-semibold">Alergjenët</legend>
+        <div className="flex flex-wrap gap-1.5">
+          {[...ALLERGEN_CODES, ...DIET_CODES].map((code) => {
+            const on = (d.allergens ?? []).includes(code);
+            const isDiet = (DIET_CODES as readonly string[]).includes(code);
+            return (
+              <button
+                key={code}
+                type="button"
+                aria-pressed={on}
+                onClick={() => toggleAllergen(code)}
+                className={`h-9 rounded-full border px-3 text-sm font-semibold ${on ? (isDiet ? "border-[#1F7A45] bg-[#DDF3E4] text-[#1F7A45]" : "border-guest-ink bg-guest-ink text-white") : "border-guest-line bg-white"}`}
+              >
+                {STRINGS.sq.allergen[code]}
+              </button>
+            );
+          })}
+        </div>
+        <span className="text-xs text-guest-muted">Asnjë e zgjedhur = “pa shënuar” për mysafirët.</span>
+      </fieldset>
+
+      <OptionGroups groups={d.option_groups ?? []} onChange={(g) => set({ option_groups: g })} />
+
+      <div className="flex flex-wrap gap-4 text-sm font-semibold">
+        {(
+          [
+            ["is_popular", "Popullore"],
+            ["is_signature", "Specialiteti ynë"],
+            ["is_alcoholic", "Alkool (18+)"],
+          ] as const
+        ).map(([k, label]) => (
+          <label key={k} className="flex items-center gap-2">
+            <input type="checkbox" checked={d[k]} onChange={(e) => set({ [k]: e.target.checked } as Partial<Draft>)} className="h-5 w-5" />
+            {label}
+          </label>
+        ))}
+      </div>
+
+      {problems.length > 0 && (
+        <ul className="rounded-xl bg-[#FCF0D6] p-3 text-sm font-semibold text-[#9A5B00]">
+          {problems.map((p) => (
+            <li key={p}>{p}</li>
+          ))}
+        </ul>
+      )}
+      <footer className="flex gap-2">
+        {!isNew && (
+          <button type="button" onClick={() => void remove()} className={`${btn.danger} h-12`}>
+            Fshij
+          </button>
+        )}
+        <span className="flex-1" />
+        <button type="button" onClick={onCancel} className={`${btn.outline} h-12`}>
+          Anulo
+        </button>
+        <button type="submit" disabled={problems.length > 0 || saving} className={`${btn.primary} h-12 px-6`}>
+          {saving ? "Po ruhet…" : "Ruaj"}
+        </button>
+      </footer>
+    </form>
+  );
+}
+
+function Sizes({ d, set }: { d: Draft; set: (p: Partial<Draft>) => void }) {
+  const sizes = d.sizes;
+  const update = (i: number, p: Partial<SizeOption>) => set({ sizes: sizes.map((s, j) => (j === i ? { ...s, ...p } : s)) });
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-1 text-sm font-semibold">Çmimi</legend>
+      {sizes.length === 0 ? (
+        <div className="flex items-center gap-2">
+          <input aria-label="Çmimi (€)" inputMode="decimal" defaultValue={d.price ? d.price.toFixed(2) : ""} onChange={(e) => set({ price: num(e.target.value) })} placeholder="0,00" className={`${input} w-32 text-right font-bold`} />
+          <span className="text-sm text-guest-muted">€</span>
+          <button type="button" className={`${btn.ghost} h-10 text-sm`} onClick={() => set({ sizes: [{ code: "M", price: d.price }, { code: "L", price: 0 }] })}>
+            + Madhësi
+          </button>
+        </div>
+      ) : (
+        <>
+          {sizes.map((s, i) => (
+            <div key={i} className="flex items-center gap-2">
+              <input aria-label={`Madhësia ${i + 1}`} value={s.code} onChange={(e) => update(i, { code: e.target.value })} placeholder="p.sh. 0,5 L" className={`${input} flex-1`} />
+              <input aria-label={`Çmimi i madhësisë ${i + 1}`} inputMode="decimal" defaultValue={s.price ? s.price.toFixed(2) : ""} onChange={(e) => update(i, { price: num(e.target.value) })} placeholder="0,00" className={`${input} w-28 text-right font-bold`} />
+              <button type="button" aria-label="Hiq madhësinë" className={`${btn.ghost} h-10`} onClick={() => set({ sizes: sizes.filter((_, j) => j !== i), price: i === 0 ? sizes[1]?.price ?? d.price : d.price })}>
+                ×
+              </button>
+            </div>
+          ))}
+          <button type="button" className={`${btn.ghost} h-10 self-start text-sm`} onClick={() => set({ sizes: [...sizes, { code: "", price: 0 }] })}>
+            + Madhësi
+          </button>
+        </>
+      )}
+    </fieldset>
+  );
+}
+
+function OptionGroups({ groups, onChange }: { groups: OptionGroup[]; onChange: (g: OptionGroup[]) => void }) {
+  const upd = (i: number, p: Partial<OptionGroup>) => onChange(groups.map((g, j) => (j === i ? { ...g, ...p } : g)));
+  return (
+    <fieldset className="flex flex-col gap-3">
+      <legend className="mb-1 text-sm font-semibold">Grupet e opsioneve</legend>
+      {groups.map((g, i) => (
+        <div key={g.id} className="flex flex-col gap-2 rounded-xl border border-guest-line p-3">
+          <div className="flex items-center gap-2">
+            <input aria-label="Emri i grupit" value={g.name} onChange={(e) => upd(i, { name: e.target.value })} placeholder="p.sh. Garnitura" className={`${input} flex-1 font-semibold`} />
+            <button type="button" aria-label={`Hiq grupin ${g.name}`} className={`${btn.ghost} h-10`} onClick={() => onChange(groups.filter((_, j) => j !== i))}>
+              ×
+            </button>
+          </div>
+          <input aria-label="Emri i grupit (EN)" value={g.name_en} onChange={(e) => upd(i, { name_en: e.target.value })} placeholder="English (opsional)" className={`${input} h-9 text-sm`} />
+          <div className="flex flex-wrap items-center gap-4 text-sm">
+            <label className="flex items-center gap-2 font-semibold">
+              <input type="checkbox" checked={g.required} onChange={(e) => upd(i, { required: e.target.checked })} className="h-5 w-5" />E detyrueshme
+            </label>
+            <label className="flex items-center gap-2">
+              Zgjedh deri në
+              <input aria-label="Sa mund të zgjidhen" type="number" min={0} max={30} value={g.max} onChange={(e) => upd(i, { max: Math.max(0, Math.min(30, Number(e.target.value) || 0)) })} className="h-9 w-16 rounded-lg border border-guest-line px-2" />
+              <span className="text-guest-muted">(0 = pa kufi)</span>
+            </label>
+          </div>
+          {g.options.map((o, k) => (
+            <div key={o.id} className="flex items-center gap-2">
+              <input aria-label="Opsioni" value={o.name} onChange={(e) => upd(i, { options: g.options.map((x, j) => (j === k ? { ...x, name: e.target.value } : x)) })} placeholder="p.sh. Patate" className={`${input} h-10 flex-1`} />
+              <input aria-label="Opsioni (EN)" value={o.name_en} onChange={(e) => upd(i, { options: g.options.map((x, j) => (j === k ? { ...x, name_en: e.target.value } : x)) })} placeholder="EN" className={`${input} h-10 w-24`} />
+              <input aria-label="Shtesa në çmim" inputMode="decimal" defaultValue={o.price ? o.price.toFixed(2) : ""} onChange={(e) => upd(i, { options: g.options.map((x, j) => (j === k ? { ...x, price: num(e.target.value) } : x)) })} placeholder="+0,00" className={`${input} h-10 w-20 text-right`} />
+              <button type="button" aria-label="Hiq opsionin" className={`${btn.ghost} h-10`} onClick={() => upd(i, { options: g.options.filter((_, j) => j !== k) })}>
+                ×
+              </button>
+            </div>
+          ))}
+          <button type="button" className={`${btn.ghost} h-9 self-start text-sm`} disabled={g.options.length >= 30} onClick={() => upd(i, { options: [...g.options, { id: newId("o"), name: "", name_en: "", price: 0 }] })}>
+            + Opsion
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        disabled={groups.length >= 10}
+        className={`${btn.outline} h-10 self-start text-sm`}
+        onClick={() => onChange([...groups, { id: newId("g"), name: "", name_en: "", required: false, max: 1, options: [{ id: newId("o"), name: "", name_en: "", price: 0 }] }])}
+      >
+        + Grup opsionesh
+      </button>
+    </fieldset>
+  );
+}
+
+/* ------------------------------------------------------------------ kitchen settings */
+
+function KitchenSettings({ settings, usedStations, onClose, onSaved }: { settings: OpsSettings; usedStations: Set<string>; onClose: () => void; onSaved: () => void }) {
+  const [s, setS] = useState(settings);
+  const problems = useMemo(() => {
+    const out: string[] = [];
+    if (!(s.kitchen_late_min > s.kitchen_warn_min)) out.push("Koha “vonë” duhet të jetë më e madhe se “kujdes”.");
+    if (!s.stations.length) out.push("Duhet të paktën një stacion.");
+    const codes = s.stations.map((x) => x.code);
+    if (new Set(codes).size !== codes.length) out.push("Kodet e stacioneve duhet të jenë të ndryshëm.");
+    if (codes.some((c) => !/^[a-z0-9_-]{1,20}$/.test(c))) out.push("Kodi: shkronja të vogla, numra, - ose _ (deri 20).");
+    if (s.stations.some((x) => !x.name.trim())) out.push("Çdo stacion ka emër.");
+    return out;
+  }, [s]);
+  const save = async () => {
+    if (await attempt(() => api.put("/restaurant/settings", s), "U ruajt – ekranet e kuzhinës përditësohen")) {
+      onSaved();
+      onClose();
+    }
+  };
+  const numField = (k: "kitchen_warn_min" | "kitchen_late_min" | "ticket_target_min", label: string, hint: string) => (
+    <Field label={label} hint={hint}>
+      <input type="number" min={1} max={120} value={s[k]} onChange={(e) => setS({ ...s, [k]: Number(e.target.value) || 0 })} className={input} />
+    </Field>
+  );
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={onClose}>
+      <div role="dialog" aria-label="Kuzhina: kohët dhe stacionet" onClick={(e) => e.stopPropagation()} className="flex max-h-[90vh] w-full flex-col overflow-hidden rounded-t-3xl bg-white sm:max-w-lg sm:rounded-3xl">
+        <h2 className="px-5 pt-5 font-display text-xl font-bold">Kuzhina: kohët & stacionet</h2>
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5">
+          <div className="grid grid-cols-3 gap-3">
+            {numField("kitchen_warn_min", "Kujdes (min)", "Biletat bëhen portokalli")}
+            {numField("kitchen_late_min", "Vonë (min)", "Biletat bëhen të kuqe")}
+            {numField("ticket_target_min", "Objektivi (min)", "Paneli live")}
+          </div>
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1 text-sm font-semibold">Stacionet</legend>
+            {s.stations.map((st, i) => {
+              const used = usedStations.has(settings.stations[i]?.code ?? "") && settings.stations[i]?.code === st.code;
+              return (
+                <div key={i} className="flex items-center gap-2">
+                  <input aria-label="Emri i stacionit" value={st.name} onChange={(e) => setS({ ...s, stations: s.stations.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} placeholder="p.sh. Zgara" className={`${input} flex-1`} />
+                  <input
+                    aria-label="Kodi i stacionit"
+                    value={st.code}
+                    disabled={used}
+                    title={used ? "Ka pjata në këtë stacion – kodi nuk ndryshon" : undefined}
+                    onChange={(e) => setS({ ...s, stations: s.stations.map((x, j) => (j === i ? { ...x, code: e.target.value.toLowerCase() } : x)) })}
+                    placeholder="zgara"
+                    className={`${input} w-28 font-mono text-sm`}
+                  />
+                  <button
+                    type="button"
+                    aria-label={`Hiq ${st.name}`}
+                    disabled={used}
+                    title={used ? "Kaloni fillimisht pjatat në një stacion tjetër" : undefined}
+                    onClick={() => setS({ ...s, stations: s.stations.filter((_, j) => j !== i) })}
+                    className={`${btn.ghost} h-10`}
+                  >
+                    ×
+                  </button>
+                </div>
+              );
+            })}
+            <button type="button" className={`${btn.ghost} h-10 self-start text-sm`} onClick={() => setS({ ...s, stations: [...s.stations, { code: "", name: "" }] })}>
+              + Stacion
+            </button>
+          </fieldset>
+          {problems.length > 0 && (
+            <ul className="rounded-xl bg-[#FCF0D6] p-3 text-sm font-semibold text-[#9A5B00]">
+              {problems.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <footer className="flex gap-2 border-t border-guest-line p-4">
+          <button className={`${btn.outline} h-12 flex-1`} onClick={onClose}>
+            Anulo
+          </button>
+          <button className={`${btn.primary} h-12 flex-[2]`} disabled={problems.length > 0} onClick={() => void save()}>
+            Ruaj
+          </button>
+        </footer>
+      </div>
+    </div>
+  );
+}
+

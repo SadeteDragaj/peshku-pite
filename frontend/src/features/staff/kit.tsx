@@ -1,0 +1,482 @@
+/* Shared building blocks for the staff dashboards (kitchen, waiter, manager, owner):
+ * Tablio look (white / charcoal / lime fill), fixed status colours, data loading with live
+ * reloads, and the states every screen needs: loading, empty, offline, error, no access. */
+
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { create } from "zustand";
+import { ApiError, api } from "../../lib/api";
+import type { ConnState } from "../../lib/realtime";
+import { toMs } from "../../lib/time";
+import { connectOrderSocket } from "./StaffShell";
+
+/* ------------------------------------------------------------------ formatting */
+
+/** "34,50 €" – how amounts read in Albanian. */
+export const money = (n: number) =>
+  `${n.toLocaleString("sq-AL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/ /g, ".")} €`;
+
+export const hhmm = (iso: string | Date) =>
+  (typeof iso === "string" ? new Date(toMs(iso)) : iso).toLocaleTimeString("sq-AL", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+
+/** Whole minutes from *iso* to now (never negative). */
+export const minutesSince = (iso: string, now = Date.now()) => Math.max(0, Math.floor((now - toMs(iso)) / 60000));
+
+export const shortId = (id: string) => `#${id.replace(/-/g, "").slice(-4).toUpperCase()}`;
+
+export function initialsOf(name: string) {
+  const parts = name.split(/[\s.]+/).filter(Boolean);
+  if (!parts.length) return "?";
+  return (parts[0][0] + (parts[1]?.[0] ?? parts[0][1] ?? "")).toUpperCase();
+}
+
+/** Server messages staff can run into, in Albanian (anything else is shown as sent). */
+const SQ: Record<string, string> = {
+  "Can only serve orders that are ready": "Porosia s'është gati ende – prisni kuzhinën.",
+  "Only a ready order can be picked up": "Vetëm një porosi gati mund të merret.",
+  "Order already closed": "Kjo porosi është mbyllur tashmë.",
+  "This order is already closed": "Kjo porosi është mbyllur tashmë.",
+  "This request is already handled": "Këtë e ka marrë tashmë dikush tjetër.",
+  "Pick another table": "Zgjidhni një tavolinë tjetër.",
+  "Nothing to move: this table has no orders": "S'ka porosi për të lëvizur.",
+  "Serve or void the open orders first": "Shërbejini (ose anulojini) porositë e hapura para se ta mbyllni.",
+  "Table still has orders that are not served": "Tavolina ka ende porosi që s'janë shërbyer.",
+  "Target user is not a waiter": "Ky person nuk është kamarier aktiv.",
+  "Cannot split a voided order": "Një porosi e anuluar nuk ndahet.",
+  "This item has been ordered – mark it unavailable instead": "Ky artikull është porositur – fshiheni (jo në dispozicion) në vend që ta fshini.",
+  "Items in this category have been ordered – hide them instead": "Artikujt e kësaj kategorie janë porositur – fshihini në vend që ta fshini.",
+  "Category name already exists": "Ekziston tashmë një kategori me këtë emër.",
+  "This table has orders in its history – keep it": "Kjo tavolinë ka porosi në histori – nuk fshihet.",
+  "Unpair this table's tablet first": "Shkëputni fillimisht tabletin e kësaj tavoline.",
+  "Not found": "Nuk u gjet – ndoshta u ndryshua nga dikush tjetër.",
+};
+
+export const errText = (e: unknown) =>
+  e instanceof ApiError
+    ? SQ[e.detail || e.message] ?? (e.detail || e.message)
+    : e instanceof TypeError
+      ? "Pa lidhje me serverin – provoni sërish."
+      : "Diçka shkoi keq.";
+
+/* ------------------------------------------------------------------ who am I */
+
+export interface Me {
+  id: string;
+  email: string;
+  full_name: string;
+  role: "owner" | "manager" | "waiter" | "kitchen";
+  restaurant: { id: string; slug: string; name: string };
+  permissions: string[];
+  is_device: boolean;
+}
+
+let meCache: Promise<Me> | null = null;
+let meToken: string | null = null;
+
+/** The signed-in staff member (one request per sign-in). */
+export function useMe(): Me | null {
+  const [me, setMe] = useState<Me | null>(null);
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    if (!meCache || meToken !== token) {
+      meToken = token;
+      meCache = api.get<Me>("/auth/me");
+      meCache.catch(() => (meCache = null));
+    }
+    let alive = true;
+    meCache.then((m) => alive && setMe(m), () => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return me;
+}
+
+export const can = (me: Me | null, perm: string) => !!me?.permissions.includes(perm);
+
+/* ------------------------------------------------------------------ loading data */
+
+export interface Loaded<T> {
+  data: T | null;
+  error: string | null;
+  /** 403 – this role may not see it */
+  forbidden: boolean;
+  loading: boolean;
+  reload: () => Promise<void>;
+}
+
+/** GET *path* (null = wait) and keep the last good answer while reloading. */
+export function useLoad<T>(path: string | null): Loaded<T> {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [forbidden, setForbidden] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const current = useRef(path);
+  current.current = path;
+
+  const reload = useCallback(async () => {
+    if (!path) return;
+    setLoading(true);
+    try {
+      const d = await api.get<T>(path);
+      if (current.current === path) {
+        setData(d);
+        setError(null);
+        setForbidden(false);
+      }
+    } catch (e) {
+      if (current.current !== path) return;
+      setForbidden(e instanceof ApiError && e.status === 403);
+      setError(errText(e));
+    } finally {
+      if (current.current === path) setLoading(false);
+    }
+  }, [path]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+  return { data, error, forbidden, loading, reload };
+}
+
+/** Reload whenever a live event arrives (bursts are batched), and after a reconnect.
+ *  Returns the connection state for the screen's badge. */
+export function useLiveReload(reload: () => void, accept: (evt: { event?: string }) => boolean = () => true, onEvent?: (evt: any) => void) {
+  const [conn, setConn] = useState<ConnState>("connecting");
+  const latest = useRef({ reload, accept, onEvent });
+  latest.current = { reload, accept, onEvent };
+  useEffect(() => {
+    let timer: number | undefined;
+    const soon = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => latest.current.reload(), 250);
+    };
+    const close = connectOrderSocket(
+      (evt) => {
+        latest.current.onEvent?.(evt);
+        if (latest.current.accept(evt)) soon();
+      },
+      setConn,
+      soon,
+    );
+    // Safety net: clocks and timers move even when nothing happens
+    const poll = window.setInterval(() => latest.current.reload(), 60_000);
+    return () => {
+      close();
+      window.clearTimeout(timer);
+      window.clearInterval(poll);
+    };
+  }, []);
+  return conn;
+}
+
+/** Re-render every *ms* (timers on tickets and tables). */
+export function useNow(ms = 15_000) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), ms);
+    return () => window.clearInterval(id);
+  }, [ms]);
+  return now;
+}
+
+/* ------------------------------------------------------------------ toast */
+
+interface ToastState {
+  text: string | null;
+  tone: "ok" | "error";
+  show: (text: string, tone?: "ok" | "error") => void;
+}
+export const useStaffToast = create<ToastState>((set, get) => ({
+  text: null,
+  tone: "ok",
+  show: (text, tone = "ok") => {
+    set({ text, tone });
+    window.setTimeout(() => get().text === text && set({ text: null }), 2600);
+  },
+}));
+export const toast = (text: string, tone: "ok" | "error" = "ok") => useStaffToast.getState().show(text, tone);
+
+export function StaffToast() {
+  const { text, tone } = useStaffToast();
+  if (!text) return null;
+  return (
+    <div
+      role="status"
+      className={`fixed bottom-6 left-1/2 z-[60] w-max max-w-[calc(100vw-32px)] -translate-x-1/2 animate-pip-in rounded-2xl px-5 py-3.5 text-[15px] font-semibold shadow-xl ${
+        tone === "error" ? "bg-status-alert text-white" : "bg-guest-ink text-white"
+      }`}
+    >
+      {text}
+    </div>
+  );
+}
+
+/** Run an action; report failure as a toast. Returns whether it worked. */
+export async function attempt(fn: () => Promise<unknown>, ok?: string): Promise<boolean> {
+  try {
+    await fn();
+    if (ok) toast(ok);
+    return true;
+  } catch (e) {
+    toast(errText(e), "error");
+    return false;
+  }
+}
+
+/* ------------------------------------------------------------------ files */
+
+/** Download a file that needs the staff login (reports, QR sheets): fetch it, then save it. */
+export async function download(path: string, filename: string) {
+  const blob = await api.blob(path);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/* ------------------------------------------------------------------ buttons & surfaces */
+
+export const btn = {
+  primary:
+    "inline-flex items-center justify-center gap-2 rounded-xl bg-[#C8F135] px-4 font-bold text-guest-ink hover:brightness-95 active:scale-[0.99] disabled:opacity-50",
+  dark: "inline-flex items-center justify-center gap-2 rounded-xl bg-guest-ink px-4 font-bold text-white hover:bg-black active:scale-[0.99] disabled:opacity-50",
+  outline:
+    "inline-flex items-center justify-center gap-2 rounded-xl border border-guest-line bg-white px-4 font-bold text-guest-ink hover:bg-guest-bg active:scale-[0.99] disabled:opacity-50",
+  danger:
+    "inline-flex items-center justify-center gap-2 rounded-xl border border-[#F3C2BD] bg-white px-4 font-bold text-status-alert hover:bg-[#FDECEA] disabled:opacity-50",
+  ghost: "inline-flex items-center justify-center gap-2 rounded-xl px-3 font-semibold text-guest-muted hover:bg-guest-chip disabled:opacity-50",
+};
+
+export const input =
+  "h-11 w-full rounded-xl border border-guest-line bg-white px-3 text-[15px] outline-none focus:border-guest-ink disabled:bg-guest-bg";
+
+export function Card({ title, aside, children, className = "" }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section className={`rounded-2xl border border-guest-line bg-white p-4 md:p-5 ${className}`}>
+      {(title || aside) && (
+        <header className="mb-3 flex items-center justify-between gap-3">
+          {title && <h2 className="font-display text-lg font-bold md:text-xl">{title}</h2>}
+          {aside}
+        </header>
+      )}
+      {children}
+    </section>
+  );
+}
+
+export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
+  return (
+    <label className="flex flex-col gap-1.5">
+      <span className="text-sm font-semibold">{label}</span>
+      {children}
+      {hint && <span className="text-xs text-guest-muted">{hint}</span>}
+    </label>
+  );
+}
+
+/** A switch that looks like the design's lime toggle. */
+export function Toggle({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+  return (
+    <button
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!on)}
+      className={`relative h-8 w-14 flex-none rounded-full transition-colors disabled:opacity-50 ${on ? "bg-guest-ink" : "bg-guest-line"}`}
+    >
+      <span
+        className={`absolute top-1 h-6 w-6 rounded-full transition-all ${on ? "left-7 bg-[#C8F135]" : "left-1 bg-white"}`}
+      />
+    </button>
+  );
+}
+
+/* ------------------------------------------------------------------ table states (fixed colours) */
+
+export type TableState = "free" | "seated" | "ordering" | "waiting" | "ready" | "bill" | "calling";
+
+export const TABLE_STATE: Record<TableState, { label: string; tile: string; pill: string }> = {
+  free: { label: "E lirë", tile: "border-2 border-guest-line bg-white text-guest-ink", pill: "bg-guest-chip text-guest-ink" },
+  seated: { label: "Duke ngrënë", tile: "bg-[#EFF0EE] text-guest-ink", pill: "bg-guest-chip text-guest-ink" },
+  ordering: { label: "Duke porositur", tile: "bg-[#E3ECFB] text-status-new", pill: "bg-[#E3ECFB] text-status-new" },
+  waiting: { label: "Pret ushqimin", tile: "bg-[#FCF0D6] text-[#9A5B00]", pill: "bg-[#FCF0D6] text-[#9A5B00]" },
+  ready: { label: "Ushqimi gati", tile: "bg-status-ready text-white", pill: "bg-[#DDF3E4] text-[#17703F]" },
+  bill: { label: "Kërkon llogarinë", tile: "border-2 border-status-bill bg-[#EFE9FB] text-[#5B3BB0]", pill: "bg-[#EFE9FB] text-[#5B3BB0]" },
+  calling: { label: "Thërret kamarierin", tile: "border-2 border-status-alert bg-[#FDECEA] text-[#B42318]", pill: "bg-[#FDECEA] text-[#B42318]" },
+};
+
+export const ORDER_STATUS: Record<string, { label: string; pill: string }> = {
+  pending: { label: "E re", pill: "bg-[#E3ECFB] text-status-new" },
+  preparing: { label: "Në përgatitje", pill: "bg-[#FCF0D6] text-[#9A5B00]" },
+  ready: { label: "Gati", pill: "bg-[#DDF3E4] text-[#17703F]" },
+  served: { label: "Shërbyer", pill: "bg-guest-chip text-guest-ink" },
+  voided: { label: "Anuluar", pill: "bg-[#FDECEA] text-[#B42318]" },
+};
+
+export function Pill({ className, children }: { className: string; children: ReactNode }) {
+  return <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-[13px] font-bold ${className}`}>{children}</span>;
+}
+
+export function Avatar({ name, size = 36, dark = false }: { name: string; size?: number; dark?: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      style={{ width: size, height: size, fontSize: Math.round(size * 0.36) }}
+      className={`flex flex-none items-center justify-center rounded-full font-bold ${dark ? "bg-guest-ink text-white" : "bg-guest-chip text-guest-ink"}`}
+    >
+      {initialsOf(name)}
+    </span>
+  );
+}
+
+export const CONN_TEXT: Record<ConnState, string> = {
+  live: "Në linjë",
+  connecting: "Po lidhet…",
+  reconnecting: "Po rilidhet…",
+  offline: "Pa internet",
+};
+
+export function LivePill({ conn, dark = false }: { conn: ConnState; dark?: boolean }) {
+  const live = conn === "live";
+  return (
+    <span
+      role="status"
+      data-testid="live-pill"
+      data-state={conn}
+      className={`inline-flex flex-none items-center gap-2 rounded-full px-3 py-1.5 text-sm font-bold ${
+        live ? (dark ? "bg-status-ready text-white" : "bg-[#DDF3E4] text-[#17703F]") : conn === "offline" ? "bg-[#FDECEA] text-status-alert" : "bg-[#FCF0D6] text-[#9A5B00]"
+      }`}
+    >
+      <span className={`h-2.5 w-2.5 rounded-full ${live ? (dark ? "bg-white" : "bg-status-ready") : conn === "offline" ? "bg-status-alert" : "animate-pulse bg-status-preparing"}`} />
+      {CONN_TEXT[conn]}
+    </span>
+  );
+}
+
+/** Full-width amber bar while the live link is down: what's on screen may be out of date. */
+export function ReconnectBar({ conn }: { conn: ConnState }) {
+  if (conn === "live" || conn === "connecting") return null;
+  return (
+    <div role="alert" className="flex flex-none items-center justify-center gap-2 bg-status-preparing px-4 py-2 text-[15px] font-bold text-guest-ink">
+      <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-guest-ink" />
+      {conn === "offline" ? "Pa internet – " : "Po rilidhet – "}të dhënat mund të jenë të vjetra; gjithçka rifreskohet vetë kur kthehet lidhja.
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ screen states */
+
+export function Skeleton({ rows = 3, className = "" }: { rows?: number; className?: string }) {
+  return (
+    <div className={`flex animate-pulse flex-col gap-3 ${className}`} aria-hidden="true" data-testid="skeleton">
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="h-16 rounded-2xl bg-guest-chip" />
+      ))}
+    </div>
+  );
+}
+
+export function Empty({ title, body, action }: { title: string; body?: string; action?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-guest-line p-8 text-center">
+      <span className="font-display text-lg font-bold">{title}</span>
+      {body && <span className="max-w-sm text-[15px] text-guest-muted">{body}</span>}
+      {action}
+    </div>
+  );
+}
+
+export function ErrorState({ text, onRetry }: { text: string; onRetry?: () => void }) {
+  return (
+    <div role="alert" className="flex flex-col items-center gap-3 rounded-2xl border border-[#F3C2BD] bg-[#FDECEA] p-6 text-center">
+      <span className="font-bold text-status-alert">Nuk u ngarkua</span>
+      <span className="text-[15px] text-guest-ink">{text}</span>
+      {onRetry && (
+        <button onClick={onRetry} className={`${btn.outline} h-10`}>
+          Provo sërish
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function NoAccess({ what = "këtë faqe" }: { what?: string }) {
+  return (
+    <div role="alert" className="flex flex-col items-center gap-2 rounded-2xl border border-guest-line bg-white p-8 text-center">
+      <span className="font-display text-lg font-bold">Nuk keni qasje</span>
+      <span className="max-w-sm text-[15px] text-guest-muted">Roli juaj nuk lejon {what}. Pyesni pronarin e restorantit.</span>
+    </div>
+  );
+}
+
+/** Loading → error / no access → content; the last good data stays on screen while reloading. */
+export function Loader<T>({ state, children, rows }: { state: Loaded<T>; children: (data: T) => ReactNode; rows?: number }) {
+  if (state.forbidden) return <NoAccess />;
+  if (state.data === null) {
+    if (state.error) return <ErrorState text={state.error} onRetry={() => void state.reload()} />;
+    return <Skeleton rows={rows} />;
+  }
+  return <>{children(state.data)}</>;
+}
+
+/* ------------------------------------------------------------------ alerts */
+
+let audio: AudioContext | null = null;
+/** A short two-tone chime (no sound file needed). Browsers allow it after the first tap. */
+export function chime() {
+  try {
+    audio ??= new AudioContext();
+    if (audio.state === "suspended") void audio.resume();
+    const t = audio.currentTime;
+    for (const [i, f] of [880, 1320].entries()) {
+      const o = audio.createOscillator();
+      const g = audio.createGain();
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t + i * 0.16);
+      g.gain.exponentialRampToValueAtTime(0.25, t + i * 0.16 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.16 + 0.3);
+      o.connect(g).connect(audio.destination);
+      o.start(t + i * 0.16);
+      o.stop(t + i * 0.16 + 0.32);
+    }
+  } catch {
+    /* no audio on this device */
+  }
+}
+
+export function buzz(pattern: number | number[] = [120, 60, 120]) {
+  if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate(pattern);
+}
+
+/** Calls *onLong* after holding for *ms*; a short tap calls *onTap*. Keyboard Enter = tap. */
+export function usePress(onTap: () => void, onLong: () => void, ms = 650) {
+  const timer = useRef<number | undefined>(undefined);
+  const fired = useRef(false);
+  const start = () => {
+    fired.current = false;
+    timer.current = window.setTimeout(() => {
+      fired.current = true;
+      onLong();
+    }, ms);
+  };
+  const end = () => window.clearTimeout(timer.current);
+  return {
+    onPointerDown: start,
+    onPointerUp: end,
+    onPointerLeave: end,
+    onContextMenu: (e: { preventDefault: () => void }) => e.preventDefault(),
+    onClick: () => {
+      if (!fired.current) onTap();
+      fired.current = false;
+    },
+  };
+}

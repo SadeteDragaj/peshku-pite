@@ -227,7 +227,67 @@ and not themeable. Fonts and per-tenant uploads come with tenant theming.
 the EU 14 – `gluten crustaceans eggs fish peanuts soy dairy nuts celery mustard sesame sulphites
 lupin molluscs` – and diet tags `gluten_free lactose_free vegetarian vegan spicy`. An empty list
 means *not recorded*, and the guest app then shows nothing – never "allergen-free". Owners set
-them in the menu manager ("Alergjenë" under each dish).
+them in Admin → Menyja (the item editor).
+
+## Role dashboards (Phase 5)
+
+Staff screens are in Albanian only for now (English for staff is a known gap).
+
+**Kitchen** – `/{slug}/kitchen`, built for a large tablet or TV in landscape:
+- Columns Të reja / Në përgatitje / Gati për servirje. One tap moves a ticket forward; holding the
+  button for about 0.7 s takes it one step back (`POST /api/orders/{id}/undo`).
+- Ticket timers turn amber and red after the restaurant's own thresholds (default 8 / 15 min,
+  `GET/PUT /api/restaurant/settings`).
+- Station filter: stations are per restaurant, and each menu item is assigned to one.
+- Each line has a done checkbox (`PUT /api/orders/{id}/items/{item}/done`).
+- "Gjithë ditën" panel: counts of what is still to cook, with "Mbaroi?" to mark an item sold out
+  (the guest menu updates live) and "Mbaroi sot" to bring it back.
+- "Rikthe" lists the last 20 completed tickets (`GET /api/orders/completed`) and can step any of
+  them back.
+- New tickets chime and are highlighted; an amber bar shows while reconnecting.
+
+**Waiter** – `/{slug}/waiter`:
+- Phone layout: tabs Tavolinat / Njoftimet / Turni im. Tablet layout: feed, map and table detail
+  side by side.
+- Live table map by zone, from `GET /api/waiter/floor`. Each table is in one state, in this order of
+  precedence: calling > bill > ready > waiting > ordering (guest has items in the basket) >
+  seated > free.
+- My tables / all tables filter.
+- Feed: food ready, waiter called, bill asked. "E mora" (`/requests/{id}/ack`, `/orders/{id}/pickup`)
+  shows every other waiter who took it, then "U krye" / "U shërbye".
+- New items on my tables chime, vibrate and show a badge (also in the tab title).
+- Table detail: orders, time seated and total. Actions:
+  - order on behalf of the guest (with an Idempotency-Key, so a retry never doubles the order)
+  - mark served
+  - move / merge tables (`/tables/{id}/move`)
+  - seat guests
+  - close the table with cash/card (`/tables/{id}/close` records a `TabClosure`)
+  - managers can also void, split and reassign
+- Shift summary from `GET /api/waiter/me/summary`.
+
+**Owner / manager admin** – `/{slug}/admin/…` (`/manager` and `/menu-manager` redirect here).
+Sections are shown by permission:
+
+| Section | What | API |
+|---|---|---|
+| Salla live | today vs the same weekday last week (up to the same time), tables now, staff on shift, longest waiting, kitchen per station, hourly bars; quick actions: sold out, reassign tables, pause ordering (branch or table) | `GET /api/manager/live` |
+| Menyja | categories, items (photo URL, SQ/EN, sizes, station, allergens, option groups, availability), kitchen timers and stations | `/api/menu/…`, `/api/restaurant/settings` |
+| Tavolinat & QR | zones, tables, QR preview, printable QR (A6 or 6 per A4 PDF), link copy, key rotation, waiter assignment, devices | `/api/tables/…` |
+| Porositë | order history with date / status / table / waiter filters | `GET /api/orders/` |
+| Stafi | accounts, invites, roles, guest reviews | `/api/manager/staff`, `/api/invites/` |
+| Raportet | day / week / month revenue, best and worst sellers, peak-hours heatmap, by waiter and station, CSV and PDF export | `GET /api/manager/reports`, `/reports/export` |
+| Pamja e markës | name, texts SQ/EN, colours, logo / cover URLs with a live tablet preview (owner) | `PUT /api/restaurant/branding` |
+| Abonimi | plan and trial status (owner; no payment provider yet) | `GET /api/restaurant/billing` |
+
+Every admin screen has loading, empty, offline/error and no-access states.
+
+**Option groups (modifiers).** `menu_items.option_groups` holds groups such as
+`{"id": "side", "name": "Garnitura", "required": true, "max": 1, "options": [{"id": "fries", "name": "Patate", "price": 0}]}`
+(`max` 0 means no limit). Guests and waiters send `option_ids`; the server checks required groups
+and the maximum, and stores each choice with its group on the order line.
+
+PDFs (reports, QR sheets) are generated on the server with **reportlab** (BSD licence, no external
+service).
 
 ## Peshku i Pitë (tenant #1)
 
@@ -236,15 +296,14 @@ them in the menu manager ("Alergjenë" under each dish).
 | Table tablet | `/peshku-i-pite/t/7?key=…` (open the printed link once – the key is remembered) | none |
 | Kitchen display | `/peshku-i-pite/kitchen` | `kuzhina@example.com` |
 | Waiter floor view | `/peshku-i-pite/waiter` | `kamarieri@example.com` |
-| Manager board | `/peshku-i-pite/manager` | `admin@example.com` (owner) |
-| Menu manager | `/peshku-i-pite/menu-manager` | `admin@example.com` (owner) |
-| Pair a tablet | `/peshku-i-pite/pair` | code from Manager board → Pajisjet |
+| Owner / manager admin | `/peshku-i-pite/admin` (old `/manager`, `/menu-manager` redirect) | `admin@example.com` (owner) |
+| Pair a tablet | `/peshku-i-pite/pair` | code from Admin → Tavolinat & QR → Pajisjet |
 
 Owners and managers can list or rotate tablet links via `GET /api/tables/tablets` and
 `POST /api/tables/{id}/rotate-key`, or pair tablets with a code.
 
 Items seeded with price `0` show "Çmimi së shpejti" and can't be ordered until a price is set.
-"Today" on the manager board uses the restaurant's own time zone (`Restaurant.timezone`).
+"Today" on the admin screens and reports uses the restaurant's own time zone (`Restaurant.timezone`).
 
 ### Upgrading a database from before multi-tenancy
 
@@ -264,6 +323,16 @@ downgrade is lossless while Peshku i Pitë is the only restaurant, and refuses o
 existing row.
 `0009` adds `menu_items.allergens` (empty) and copies Peshku i Pitë's guest texts (intro, about,
 hours, address, highlights) into its `branding`, adding only keys that are missing.
+`0010` (role dashboards) only adds things:
+- step times on orders (`preparing_at`, `ready_at`, `served_at`, pick-up)
+- `order_items.done_at`
+- request acknowledgements
+- `menu_items.option_groups` / `sold_out_at`
+- `memberships.last_seen_at`
+- `tables.guest_active_at`
+- the `tab_closures` table
+
+Its downgrade removes exactly these.
 
 ## Pre-commit hooks
 ```bash

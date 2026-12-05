@@ -22,6 +22,7 @@ from app.api import (
     menu,
     orders,
     platform,
+    reports,
     restaurant,
     tables,
     waiter,
@@ -96,6 +97,7 @@ app.include_router(tables.router, prefix="/api/tables", tags=["tables"])
 app.include_router(guest.router, prefix="/api/guest/{slug}", tags=["guest"])
 app.include_router(guest.router, prefix="/api/guest", tags=["guest"], include_in_schema=False)
 app.include_router(manager.router, prefix="/api/manager", tags=["manager"])
+app.include_router(reports.router, prefix="/api/manager", tags=["reports"])
 app.include_router(branches.router, prefix="/api/branches", tags=["branches"])
 app.include_router(devices.router, prefix="/api/devices", tags=["devices"])
 app.include_router(invites.router, prefix="/api/invites", tags=["invites"])

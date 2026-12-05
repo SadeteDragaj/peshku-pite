@@ -44,6 +44,13 @@ class Order(TenantScoped, BranchScoped, Base):
     notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
     # Idempotency-Key the client sent with the order (None for orders made before Phase 3)
     client_request_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # When the order reached each status (None for orders made before Phase 5, or not reached)
+    preparing_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ready_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    served_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # A waiter said "I've got it, bringing it" for a ready order (seen by the other waiters)
+    picked_up_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    picked_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -82,5 +89,7 @@ class OrderItem(TenantScoped, Base):
     unit_price: Mapped[float] = mapped_column(Float, nullable=False)
     subtotal: Mapped[float] = mapped_column(Float, nullable=False)
     special_instructions: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    # Ticked off on the kitchen display (item-level progress); None = still to do
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     order: Mapped["Order"] = relationship(back_populates="items")

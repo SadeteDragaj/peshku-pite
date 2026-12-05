@@ -9,6 +9,7 @@ import { useSlug } from "../../lib/tenant";
 import { connectRealtime } from "../../lib/realtime";
 import { tableSocketUrl } from "../../lib/ws";
 import { useTablet } from "./store";
+import { cartCount } from "./pricing";
 import { themeVars } from "./theme";
 import { Icon, PoweredBy, RestaurantMark, Toast, outlineBtn, useT } from "./ui";
 
@@ -64,6 +65,7 @@ export default function TabletLayout() {
       onState: (conn) => s().setConn(conn),
       onEvent: (evt: Record<string, any>) => {
         if (evt.event === "menu_changed") void s().loadMenu();
+        if (evt.event === "branding_changed") void s().reloadRestaurant();
         const tableId = evt.table_id ?? evt.order?.table_id ?? evt.request?.table_id;
         if (tableId !== table.id) return;
         if (evt.event === "table_cleared") {
@@ -84,6 +86,26 @@ export default function TabletLayout() {
       window.removeEventListener("online", online);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [table?.id]);
+
+  // 2b. "Ordering" on the waiters' floor map: report when the basket fills or empties, and every
+  // few minutes while the guest keeps choosing (the server throttles).
+  useEffect(() => {
+    if (!table) return;
+    let last = -1;
+    let at = 0;
+    const report = (count: number) => {
+      const changed = (count > 0) !== (last > 0) || last === -1;
+      if (changed || (count > 0 && Date.now() - at > 4 * 60_000)) {
+        if (last === -1 && count === 0) return void (last = 0); // nothing to say on arrival
+        useTablet.getState().reportActivity(count);
+        at = Date.now();
+      }
+      last = count;
+    };
+    report(cartCount(useTablet.getState().cart));
+    const unsub = useTablet.subscribe((st) => report(cartCount(st.cart)));
+    return unsub;
   }, [table?.id]);
 
   // 3. Idle → back to the attract screen (the cart is kept).

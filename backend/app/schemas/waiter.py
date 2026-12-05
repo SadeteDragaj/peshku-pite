@@ -1,6 +1,7 @@
 """Pydantic schemas for the waiter dashboard."""
 
-from datetime import date
+from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -76,3 +77,59 @@ class WaiterDaySummary(BaseModel):
     served: int
     table_numbers: list[int]
     by_hour: dict[int, float]
+
+
+# ---------------------------------------------------------------------------
+# Live floor (Phase 5)
+# ---------------------------------------------------------------------------
+class FloorRequest(BaseModel):
+    id: str
+    kind: str  # waiter | water | bill
+    payment_method: str = ""
+    created_at: datetime
+    acknowledged_by: str | None = None
+    acknowledged_name: str = ""
+    acknowledged_at: datetime | None = None
+
+
+class FloorTable(BaseModel):
+    id: str
+    number: int
+    seats: int
+    branch_id: str
+    zone_id: str | None = None
+    zone_name: str = ""
+    waiter_id: str | None = None
+    waiter_name: str = ""
+    waiter_initials: str = ""
+    # free | seated | ordering | waiting | ready | bill | calling (app.services.floor)
+    state: str
+    since: datetime | None = None
+    seated_at: datetime | None = None
+    total: float = 0.0
+    orders: list[OrderRead] = []
+    requests: list[FloorRequest] = []
+    ordering_paused: bool = False
+    rating: int | None = None
+
+
+class MoveTableRequest(BaseModel):
+    to_table_id: str
+
+
+class MoveTableResponse(BaseModel):
+    from_table_id: str
+    to_table_id: str
+    merged: bool  # the other table already had guests: the tabs are now one
+    orders_moved: int
+
+
+class CloseTableRequest(BaseModel):
+    payment_method: Literal["cash", "card", ""] = ""
+
+
+class CloseTableResponse(BaseModel):
+    table_id: str
+    total: float
+    payment_method: str
+    session_id: str

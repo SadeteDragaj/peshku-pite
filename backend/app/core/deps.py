@@ -11,6 +11,7 @@ All tenant dependencies are ``async`` so the ContextVar they set is visible to t
 """
 
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException, Request, status
@@ -25,6 +26,8 @@ from app.core.tenant import TenantContext, set_tenant
 from app.db.session import async_session
 from app.models.tenant import Branch, Device, DeviceKind, Membership, Restaurant, RestaurantStatus
 from app.models.user import User
+
+LAST_SEEN_EVERY = timedelta(minutes=1)
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
@@ -133,6 +136,14 @@ async def authenticate(
         if membership is None:
             raise _unauthorized("No longer a member of this restaurant")
         user.membership = membership
+        now = datetime.now(timezone.utc)
+        seen = membership.last_seen_at
+        if seen is not None and seen.tzinfo is None:  # SQLite hands back naive UTC
+            seen = seen.replace(tzinfo=timezone.utc)
+        if seen is None or now - seen > LAST_SEEN_EVERY:
+            # "Staff on shift" on the manager board; written at most once a minute per person
+            membership.last_seen_at = now
+            await db.commit()
         principal = Principal(
             role=membership.role, restaurant=restaurant, user=user, branch_ids=tuple(membership.branch_ids or ())
         )

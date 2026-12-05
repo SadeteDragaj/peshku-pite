@@ -95,6 +95,10 @@ interface TabletState {
   setQty: (uid: string, qty: number) => void;
   removeLine: (uid: string) => void;
   setOrderNote: (note: string) => void;
+  /** Tell the waiters the guest is choosing (basket count; 0 = emptied). Best effort. */
+  reportActivity: (basket: number) => void;
+  /** The owner changed name, colours or texts: fetch them again. */
+  reloadRestaurant: () => Promise<void>;
   /** Queue the cart as an order and try to send it now. Throws if the server refuses it. */
   sendOrder: () => Promise<SendResult>;
   /** Send queued orders now (back online / live again). */
@@ -262,6 +266,7 @@ export const useTablet = create<TabletState>((set, get) => {
           l.size === line.size &&
           l.note === line.note &&
           l.addonIds.join() === line.addonIds.join() &&
+          (l.optionIds ?? []).join() === (line.optionIds ?? []).join() &&
           l.chips.join() === line.chips.join(),
       );
       if (same) get().setQty(same.uid, same.qty + line.qty);
@@ -285,6 +290,7 @@ export const useTablet = create<TabletState>((set, get) => {
         quantity: l.qty,
         size: l.size,
         addon_ids: l.addonIds,
+        option_ids: l.optionIds ?? [],
         special_instructions: [
           ...l.chips.map((id) => NOTE_CHIPS.find((c) => c.id === id)?.sq ?? id),
           l.note.trim(),
@@ -303,6 +309,14 @@ export const useTablet = create<TabletState>((set, get) => {
       set({ cart: [], orderNote: "" });
       if (result.status === "sent") return { queued: false, order: result.value };
       return { queued: true };
+    },
+    reportActivity: (basket) => {
+      if (!get().key || !get().tableNumber) return;
+      void api.post(`${base()}/activity`, { basket: Math.min(basket, 500) }, headers()).catch(() => {});
+    },
+    reloadRestaurant: async () => {
+      const restaurant = await guarded(() => api.get<GuestRestaurant>(`${guest()}/restaurant`));
+      if (restaurant) set({ restaurant });
     },
     retryQueued: () => {
       if (outbox?.list().length) void outbox.retryNow();

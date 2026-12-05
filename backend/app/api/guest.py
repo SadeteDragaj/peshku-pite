@@ -8,7 +8,7 @@ in the ``X-Table-Key`` header with every table-scoped call.
 """
 
 import hmac
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Response, status
 from sqlalchemy import select
@@ -24,6 +24,7 @@ from app.models.table import Table
 from app.models.tenant import Branch, Restaurant
 from app.schemas.guest import (
     FeedbackCreate,
+    GuestActivity,
     GuestCategory,
     GuestRestaurant,
     GuestTab,
@@ -133,6 +134,31 @@ async def guest_place_order(
         response.status_code = status.HTTP_200_OK
         response.headers["Idempotent-Replayed"] = "true"
     return order
+
+
+ACTIVITY_EVERY = timedelta(minutes=1)
+
+
+@router.post(
+    "/tables/{number}/activity",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="The guest has something in the basket (waiters see the table as 'ordering')",
+)
+async def guest_activity(
+    body: GuestActivity, table: Table = Depends(table_from_key), db: AsyncSession = Depends(get_db)
+):
+    now = datetime.now(timezone.utc)
+    last = table.guest_active_at
+    if last is not None and last.tzinfo is None:
+        last = last.replace(tzinfo=timezone.utc)
+    if body.basket > 0 and (last is None or now - last > ACTIVITY_EVERY):
+        table.guest_active_at = now
+    elif body.basket == 0 and last is not None:
+        table.guest_active_at = None
+    else:
+        return  # nothing the waiters don't already see (at most one write a minute per table)
+    events.record(db, {"event": "table_activity", "table_id": table.id, "branch_id": table.branch_id})
+    await events.commit_and_publish(db)
 
 
 @router.get("/tables/{number}/tab", response_model=GuestTab, summary="This table's orders and running total")

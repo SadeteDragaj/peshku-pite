@@ -72,6 +72,15 @@ ROUTES: dict[str, tuple[frozenset[str], str | None]] = {
     "ordering_paused": (FLOOR, "pause"),  # one table, or every tablet of a branch
     "menu_changed": (ALL_STAFF, "all"),
     "staff_changed": (MANAGERS, None),
+    # Phase 5 – role dashboards
+    "order_item_done": (ALL_STAFF, None),
+    "order_picked_up": (ALL_STAFF, None),
+    "order_moved": (ALL_STAFF, "table"),  # orders moved / merged onto this table: its tablet reloads the tab
+    "service_request_acknowledged": (FLOOR, None),
+    "tab_closed": (FLOOR, None),
+    "table_activity": (FLOOR, None),  # a guest started a basket, or a waiter seated a walk-in
+    "settings_changed": (ALL_STAFF, None),
+    "branding_changed": (ALL_STAFF, "all"),  # tablets reload the restaurant's look
 }
 _DEFAULT_ROUTE = (ALL_STAFF, None)
 

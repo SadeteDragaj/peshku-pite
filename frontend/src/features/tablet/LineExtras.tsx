@@ -7,7 +7,11 @@ import type { CartLine } from "./types";
 
 function useExtras(line: CartLine) {
   const lang = useTablet((s) => s.lang);
-  const addons = line.item.addons.filter((a) => line.addonIds.includes(a.id)).map((a) => `+ ${itemName(a, lang)}`);
+  const options = (line.item.option_groups ?? [])
+    .flatMap((g) => g.options)
+    .filter((o) => (line.optionIds ?? []).includes(o.id))
+    .map((o) => itemName(o, lang));
+  const addons = [...options, ...line.item.addons.filter((a) => line.addonIds.includes(a.id)).map((a) => `+ ${itemName(a, lang)}`)];
   const notes = [...line.chips.map((id) => NOTE_CHIPS.find((c) => c.id === id)?.[lang] ?? id), line.note.trim()].filter(
     Boolean,
   );

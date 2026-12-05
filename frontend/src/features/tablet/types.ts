@@ -14,6 +14,24 @@ export interface AddonOption {
   price: number;
 }
 
+/** A choice inside an option group ("Patate", "Sallatë"); price is added to the item. */
+export interface OptionChoice {
+  id: string;
+  name: string;
+  name_en: string;
+  price: number;
+}
+
+/** Modifiers: "Garnitura" (required, pick 1) or "Salca" (optional, max 0 = any number). */
+export interface OptionGroup {
+  id: string;
+  name: string;
+  name_en: string;
+  required: boolean;
+  max: number;
+  options: OptionChoice[];
+}
+
 export interface MenuItem {
   id: string;
   category_id: string;
@@ -33,6 +51,8 @@ export interface MenuItem {
   addons: AddonOption[];
   /** Allergen / diet codes (backend app/schemas/menu.py ALLERGENS); empty = not recorded. */
   allergens?: string[];
+  option_groups?: OptionGroup[];
+  sold_out_at?: string | null;
 }
 
 export interface Category {
@@ -103,6 +123,8 @@ export interface CartLine {
   item: MenuItem;
   size: string;
   addonIds: string[];
+  /** Picked options from the item's option groups */
+  optionIds?: string[];
   /** Note chip ids (sent to the kitchen in Albanian) */
   chips: string[];
   /** Free-text note, sent as typed */

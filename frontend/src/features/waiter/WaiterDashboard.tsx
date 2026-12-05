@@ -1,330 +1,430 @@
-/* Waiter floor view: table tiles coloured by what they need, a live alerts list,
- * and a side drawer per table (orders, serve / void / split, clear table). */
+/* Waiter app. Phone: tabs (tables / notifications / my shift) with the most urgent thing on top.
+ * Tablet: notifications | live table map by zone | table detail, side by side.
+ * Everything comes from GET /waiter/floor and reloads on live events. */
 
-import { useEffect, useMemo, useState } from "react";
-import { toMs } from "../../lib/time";
-import { MANAGERS, StaffHeader, currentRole, currentUserId } from "../staff/StaffShell";
-import type { Order } from "../kds/types";
-import SplitBillModal from "./SplitBillModal";
-import TableCard from "./TableCard";
-import type { FloorStatus, ServiceRequest, TableOverview } from "./types";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { api, logout } from "../../lib/api";
+import { tenantPath, useSlug } from "../../lib/tenant";
+import { HOME_BY_ROLE, currentRole, currentUserId } from "../staff/StaffShell";
+import {
+  ErrorState,
+  LivePill,
+  ReconnectBar,
+  Skeleton,
+  StaffToast,
+  TABLE_STATE,
+  attempt,
+  btn,
+  buzz,
+  can,
+  chime,
+  minutesSince,
+  money,
+  useLiveReload,
+  useLoad,
+  useMe,
+  useNow,
+} from "../staff/kit";
+import type { FloorTable } from "../staff/types";
+import { NOTICE_TEXT, byZone, isMine, notices, unseenCount, type Notice } from "./feed";
+import TableDetail from "./TableDetail";
+import type { WaiterBrief } from "./types";
 import { useNotificationPermission } from "./useNotificationPermission";
-import { connectWaiterSocket, useWaiterStore } from "./waiterStore";
 
-const STYLE: Record<FloorStatus, { tile: string; label: string; legend: string }> = {
-  bill: { tile: "bg-brand-ink text-brand-paper border-brand-ink", label: "Kërkoi llogarinë", legend: "bg-brand-ink" },
-  called: { tile: "bg-brand-orange text-brand-ink border-brand-orange", label: "Thirri kamarierin", legend: "bg-brand-orange" },
-  ready: { tile: "bg-brand-teal-tint text-brand-ink border-brand-teal", label: "Gati për shërbim", legend: "bg-brand-teal" },
-  waiting: { tile: "bg-[#FFF1D6] text-brand-ink border-[#E0A21E]", label: "Pret ushqimin", legend: "bg-[#E0A21E]" },
-  seated: { tile: "bg-[#DCE4F1] text-brand-ink border-brand-tile", label: "E zënë", legend: "bg-brand-tile" },
-  free: { tile: "bg-brand-paper text-brand-muted2 border-dashed border-brand-faint", label: "E lirë", legend: "bg-brand-paper border-2 border-dashed border-brand-faint" },
-};
+type Tab = "tables" | "feed" | "shift";
 
-function floorStatus(t: TableOverview, reqs: ServiceRequest[]): FloorStatus {
-  if (reqs.some((r) => r.kind === "bill")) return "bill";
-  if (reqs.some((r) => r.kind === "waiter")) return "called";
-  if (t.active_orders.some((o) => o.status === "ready")) return "ready";
-  if (t.active_orders.length > 0) return "waiting";
-  if (t.occupied) return "seated";
-  return "free";
+interface DaySummary {
+  revenue: number;
+  orders: number;
+  items_sold: number;
+  tabs: number;
+  served: number;
+  table_numbers: number[];
 }
 
-const minsAgo = (iso: string, now: number) => {
-  const m = Math.floor((now - toMs(iso)) / 60000);
-  return m < 1 ? "tani" : `${m} min`;
-};
-
-// Backend messages the waiter can actually hit, in Albanian
-const ERROR_TEXT: Record<string, string> = {
-  "Table still has orders that are not served":
-    "Tavolina ka ende porosi që s'janë shërbyer. Shërbejini (ose anulojini) para se ta pastroni.",
-  "Can only serve orders that are ready": "Porosia s'është gati ende – prisni kuzhinën.",
-  "Order already closed": "Kjo porosi është mbyllur tashmë.",
-  "Target user is not a waiter": "Ky person nuk është kamarier aktiv.",
-};
-
-const REQUEST_LABEL: Record<string, string> = { waiter: "Thirri kamarierin", water: "Ujë", bill: "Kërkoi llogarinë" };
+const greeting = (h = new Date().getHours()) => (h < 12 ? "Mirëmëngjes" : h < 18 ? "Mirëdita" : "Mirëmbrëma");
 
 export default function WaiterDashboard() {
-  const tables = useWaiterStore((s) => s.tables);
-  const requests = useWaiterStore((s) => s.requests);
-  const loading = useWaiterStore((s) => s.loading);
-  const conn = useWaiterStore((s) => s.conn);
-  const { transferTable, splitBill, closeOrder, resolveRequest, clearTable } = useWaiterStore.getState();
-  const role = currentRole();
-  const canManage = !!role && MANAGERS.includes(role);
-
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [splitOrder, setSplitOrder] = useState<Order | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  useEffect(() => setError(null), [selectedId]);
-  const [now, setNow] = useState(() => Date.now());
-  // null = not chosen yet: start on "my tables" if the manager assigned me any
-  const [scope, setScope] = useState<"mine" | "all" | null>(null);
-  const me = currentUserId();
-  const myCount = tables.filter((t) => t.assigned_waiter_id === me).length;
-  const effectiveScope = scope ?? (myCount > 0 ? "mine" : "all");
-
+  const me = useMe();
+  const meId = me?.id ?? currentUserId();
+  const slug = useSlug();
+  const navigate = useNavigate();
+  const floorState = useLoad<FloorTable[]>("/waiter/floor");
+  const floor = useMemo(() => floorState.data ?? [], [floorState.data]);
+  const conn = useLiveReload(floorState.reload, (e) => !!e.event && e.event !== "settings_changed");
+  const now = useNow(30_000);
   useNotificationPermission();
-  useEffect(() => connectWaiterSocket(), []);
+
+  const [names, setNames] = useState<Record<string, string>>({});
   useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(id);
+    api.get<WaiterBrief[]>("/waiter/staff").then((ws) => setNames(Object.fromEntries(ws.map((w) => [w.id, w.name]))), () => {});
   }, []);
 
-  const visibleTables = effectiveScope === "mine" ? tables.filter((t) => t.assigned_waiter_id === me) : tables;
-  const visibleIds = new Set(visibleTables.map((t) => t.id));
-  const visibleRequests = requests.filter((r) => visibleIds.has(r.table_id));
+  const [scope, setScope] = useState<"mine" | "all" | null>(null);
+  const myTables = floor.filter((t) => t.waiter_id === meId);
+  const effectiveScope = scope ?? (myTables.length > 0 ? "mine" : "all");
+  const [tab, setTab] = useState<Tab>("tables");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = floor.find((t) => t.id === selectedId) ?? null;
 
-  const reqsByTable = useMemo(() => {
-    const map: Record<string, ServiceRequest[]> = {};
-    for (const r of requests) (map[r.table_id] ??= []).push(r);
-    return map;
-  }, [requests]);
+  const all = notices(floor, names);
+  const feed = effectiveScope === "mine" ? all.filter((n) => isMine(n.table, meId)) : all;
+  const badge = unseenCount(all, meId);
 
-  const readyOrders = visibleTables.flatMap((t) =>
-    t.active_orders.filter((o) => o.status === "ready").map((o) => ({ table: t, order: o })),
+  // Sound + vibration for something new on my tables (not for what was there when the screen opened)
+  const seen = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!floorState.data) return;
+    const mine = all.filter((n) => !n.takenBy && isMine(n.table, meId)).map((n) => n.id);
+    if (seen.current === null) {
+      seen.current = new Set(all.map((n) => n.id));
+      return;
+    }
+    if (mine.some((id) => !seen.current!.has(id))) {
+      chime();
+      buzz();
+    }
+    for (const n of all) seen.current.add(n.id);
+  }, [floorState.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const base = "Kamarieri · Tablio";
+    document.title = badge ? `(${badge}) ${base}` : base;
+    return () => void (document.title = "Tablio");
+  }, [badge]);
+
+  const perms = {
+    place: me ? can(me, "place_order") : true,
+    serve: me ? can(me, "order_serve") : true,
+    void: me ? can(me, "order_void") : false,
+    reassign: me ? can(me, "reassign_tables") : false,
+  };
+
+  const shown = effectiveScope === "mine" ? floor.filter((t) => isMine(t, meId)) : floor;
+  const firstName = (me?.full_name || "").split(" ")[0];
+  const role = currentRole();
+
+  const header = (
+    <header className="flex flex-none flex-wrap items-center gap-3 border-b border-guest-line bg-white px-4 py-3">
+      <div className="min-w-0 flex-1">
+        <h1 className="truncate font-display text-xl font-bold">
+          {greeting()}
+          {firstName && `, ${firstName}`}
+        </h1>
+        <p className="truncate text-sm text-guest-muted">{me?.restaurant.name}</p>
+      </div>
+      <div role="group" aria-label="Cilat tavolina" className="flex gap-1 rounded-xl bg-guest-chip p-1">
+        {(
+          [
+            ["mine", `Të miat (${myTables.length})`],
+            ["all", `Të gjitha (${floor.length})`],
+          ] as const
+        ).map(([k, label]) => (
+          <button
+            key={k}
+            onClick={() => setScope(k)}
+            aria-pressed={effectiveScope === k}
+            className={`h-9 rounded-lg px-3 text-sm font-bold ${effectiveScope === k ? "bg-white shadow-sm" : "text-guest-muted"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <LivePill conn={conn} />
+      <nav className="hidden items-center gap-1 lg:flex">
+        <button onClick={() => setTab(tab === "shift" ? "tables" : "shift")} className={`${btn.ghost} h-10 text-sm`} aria-pressed={tab === "shift"}>
+          Turni im
+        </button>
+        <Link to={tenantPath(slug, "kitchen")} className={`${btn.ghost} h-10 text-sm`}>
+          Kuzhina
+        </Link>
+        {role && role !== "waiter" && (
+          <Link to={tenantPath(slug, HOME_BY_ROLE[role] ?? "manager")} className={`${btn.ghost} h-10 text-sm`}>
+            Paneli
+          </Link>
+        )}
+      </nav>
+      <button
+        onClick={() => {
+          logout();
+          navigate("/login");
+        }}
+        className={`${btn.ghost} h-10 text-sm`}
+      >
+        Dil
+      </button>
+    </header>
   );
-  const selected = tables.find((t) => t.id === selectedId) ?? null;
 
-  const act = async (fn: () => Promise<unknown>) => {
-    setError(null);
-    try {
-      await fn();
-      return true;
-    } catch (e: any) {
-      setError(ERROR_TEXT[e?.message] ?? e?.message ?? "Diçka shkoi keq");
-      return false;
-    }
-  };
+  if (!floorState.data) {
+    return (
+      <div className="flex h-dvh flex-col bg-guest-bg text-guest-ink">
+        {header}
+        <div className="p-4">
+          {floorState.forbidden ? (
+            <ErrorState text="Roli juaj nuk e sheh sallën." />
+          ) : floorState.error ? (
+            <ErrorState text={floorState.error} onRetry={() => void floorState.reload()} />
+          ) : (
+            <Skeleton rows={5} />
+          )}
+        </div>
+      </div>
+    );
+  }
 
-  const clear = async (t: TableOverview) => {
-    if (await act(() => clearTable(t.id))) {
-      setSelectedId(null);
-      setNotice(`Tavolina ${t.number} u pastrua – tableti është gati për mysafirët e rinj.`);
-      window.setTimeout(() => setNotice(null), 4000);
-    }
-  };
+  const map = <FloorMap tables={shown} all={effectiveScope === "all"} meId={meId} now={now} selectedId={selectedId} onSelect={setSelectedId} />;
+  const feedList = <Feed list={feed} now={now} meId={meId} onOpen={setSelectedId} onChanged={floorState.reload} />;
+  const shift = <Shift />;
+  const hero = feed.find((n) => n.kind === "ready" && !n.takenBy && n.table.waiter_id === meId);
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-brand-cream text-brand-ink">
-      <StaffHeader title="Kamarieri" conn={conn} />
+    <div className="flex h-dvh flex-col overflow-hidden bg-guest-bg text-guest-ink">
+      {header}
+      <ReconnectBar conn={conn} />
 
-      {/* Phones / portrait tablets: one scrolling column (tables, then alerts); landscape: side by side */}
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3 md:p-5 lg:flex-row lg:gap-5 lg:overflow-hidden">
-        <section className="flex min-w-0 flex-none flex-col gap-3.5 lg:flex-1">
-          <div className="flex flex-wrap items-center gap-4 text-sm font-semibold text-brand-ink2">
-            <div role="group" aria-label="Cilat tavolina" className="flex gap-1 rounded-xl bg-brand-chip p-1">
-              {(
-                [
-                  ["mine", `Tavolinat e mia (${myCount})`],
-                  ["all", `Të gjitha (${tables.length})`],
-                ] as const
-              ).map(([k, label]) => (
-                <button
-                  key={k}
-                  onClick={() => setScope(k)}
-                  aria-pressed={effectiveScope === k}
-                  className={`h-10 rounded-lg px-3 text-sm font-bold ${effectiveScope === k ? "bg-brand-ink text-brand-paper" : "text-brand-muted"}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {(Object.keys(STYLE) as FloorStatus[]).map((k) => (
-              <span key={k} className="flex items-center gap-1.5">
-                <span className={`h-[18px] w-[18px] rounded-[5px] ${STYLE[k].legend}`} />
-                {STYLE[k].label}
-              </span>
-            ))}
-          </div>
-          <div className="grid auto-rows-[100px] grid-cols-[repeat(auto-fill,minmax(100px,1fr))] content-start gap-2.5 rounded-3xl border border-brand-line bg-brand-paper p-3 md:auto-rows-[120px] md:grid-cols-[repeat(auto-fill,minmax(150px,1fr))] md:gap-4 md:p-5 lg:flex-1 lg:overflow-y-auto">
-            {visibleTables.map((t) => {
-              const reqs = reqsByTable[t.id] ?? [];
-              const st = STYLE[floorStatus(t, reqs)];
-              return (
-                <button
-                  key={t.id}
-                  onClick={() => setSelectedId(t.id)}
-                  aria-label={`Tavolina ${t.number}: ${st.label}`}
-                  className={`flex flex-col justify-between rounded-2xl border-2 p-3 text-left ${st.tile} ${
-                    selectedId === t.id ? "ring-4 ring-brand-tile/40" : ""
-                  }`}
-                >
-                  <span className="flex items-start justify-between gap-1">
-                    <span className="font-display text-[30px] font-extrabold leading-none">{t.number}</span>
-                    {effectiveScope === "all" && t.assigned_waiter_name && t.assigned_waiter_id !== me && (
-                      <span className="truncate text-xs font-semibold opacity-70">{t.assigned_waiter_name}</span>
-                    )}
-                    {reqs.some((r) => r.kind === "water") && (
-                      <span className="rounded-full bg-[#DCE4F1] px-2 py-0.5 text-xs font-bold text-brand-tile">Ujë</span>
-                    )}
-                  </span>
-                  <span className="flex items-end justify-between gap-1">
-                    <span className="text-xs font-bold leading-tight">{st.label}</span>
-                    {t.total_pending > 0 && <span className="text-xs font-semibold opacity-80">€{t.total_pending.toFixed(2)}</span>}
-                  </span>
-                </button>
-              );
-            })}
-            {tables.length === 0 && !loading && (
-              <p className="col-span-full mt-10 text-center text-brand-muted">
-                S'ka tavolina. Ekzekutoni <code>python -m app.seed</code> në backend.
-              </p>
-            )}
-            {tables.length > 0 && visibleTables.length === 0 && (
-              <p className="col-span-full mt-10 text-center text-brand-muted">
-                Nuk keni tavolina të caktuara. Menaxheri i cakton te Menaxheri → Tavolinat.
-              </p>
-            )}
-          </div>
-        </section>
-
-        <aside aria-label="Njoftimet" className="flex flex-none flex-col gap-2.5 lg:w-[340px] lg:overflow-y-auto">
-          <div className="flex items-baseline justify-between">
-            <h2 className="font-display text-2xl font-extrabold">Njoftimet</h2>
-            <span className="text-sm text-brand-muted2">{visibleRequests.length + readyOrders.length} aktive</span>
-          </div>
-          {visibleRequests.map((r) => (
-            <Alert
-              key={r.id}
-              table={r.table_number ?? "?"}
-              title={REQUEST_LABEL[r.kind]}
-              sub={r.kind === "bill" ? (r.payment_method === "cash" ? "Para në dorë" : "Me kartë") : "Nga tableti"}
-              age={minsAgo(r.created_at, now)}
-              tone={r.kind === "bill" ? "ink" : r.kind === "waiter" ? "orange" : "tile"}
-              action="U krye"
-              onAction={() => act(() => resolveRequest(r.id))}
-              onOpen={() => setSelectedId(r.table_id)}
-            />
-          ))}
-          {readyOrders.map(({ table, order }) => (
-            <Alert
-              key={order.id}
-              table={table.number}
-              title="Porosia gati"
-              sub={order.items.map((i) => `${i.quantity}× ${i.name || "?"}`).join(", ")}
-              age={minsAgo(order.updated_at, now)}
-              tone="teal"
-              action="Shërbeje"
-              onAction={() => act(() => closeOrder(order.id, false))}
-              onOpen={() => setSelectedId(table.id)}
-            />
-          ))}
-          {visibleRequests.length + readyOrders.length === 0 && (
-            <p className="rounded-2xl bg-brand-paper p-5 text-center text-brand-muted">Asgjë në pritje.</p>
+      {/* Tablet / desktop: three panes */}
+      <div className="hidden min-h-0 flex-1 gap-4 p-4 lg:grid lg:grid-cols-[320px_minmax(0,1fr)_400px]">
+        <aside aria-label="Njoftimet" className="flex min-h-0 flex-col gap-2">
+          <h2 className="flex items-center gap-2 font-display text-lg font-bold">
+            Njoftimet {badge > 0 && <Badge n={badge} />}
+          </h2>
+          <div className="min-h-0 flex-1 overflow-y-auto">{tab === "shift" ? shift : feedList}</div>
+        </aside>
+        <main className="min-h-0 overflow-y-auto">{map}</main>
+        <aside aria-label="Detajet e tavolinës" className="min-h-0 overflow-hidden rounded-2xl border border-guest-line bg-white">
+          {selected ? (
+            <TableDetail table={selected} floor={floor} meId={meId} can={perms} onChanged={floorState.reload} onClose={() => setSelectedId(null)} />
+          ) : (
+            <p className="flex h-full items-center justify-center p-8 text-center text-guest-muted">Zgjidhni një tavolinë për të parë porositë dhe veprimet.</p>
           )}
         </aside>
       </div>
 
-      {selected && (
-        <div className="fixed inset-0 z-40">
-          <div className="absolute inset-0 bg-[rgba(24,58,61,.35)]" onClick={() => setSelectedId(null)} aria-hidden="true" />
-          <aside
-            role="dialog"
-            aria-label={`Tavolina ${selected.number}`}
-            className="absolute bottom-0 right-0 top-0 flex w-full flex-col gap-4 overflow-y-auto bg-brand-cream p-4 shadow-2xl sm:w-[460px] md:p-6"
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-3xl font-extrabold">Tavolina {selected.number}</h2>
-              <button onClick={() => setSelectedId(null)} className="h-11 rounded-xl bg-brand-chip px-4 font-semibold">
-                Mbyll
-              </button>
-            </div>
-            {(reqsByTable[selected.id] ?? []).map((r) => (
-              <div key={r.id} className="flex items-center justify-between rounded-xl bg-brand-paper p-3">
-                <span className="font-semibold">
-                  {REQUEST_LABEL[r.kind]}
-                  {r.kind === "bill" && ` · ${r.payment_method === "cash" ? "para në dorë" : "kartë"}`}
-                </span>
-                <button onClick={() => act(() => resolveRequest(r.id))} className="h-10 rounded-lg bg-brand-chip px-3 text-sm font-bold">
-                  U krye
+      {/* Phone: one pane at a time */}
+      <div className="min-h-0 flex-1 overflow-y-auto p-3 lg:hidden">
+        {tab === "tables" && (
+          <div className="flex flex-col gap-3">
+            {hero && (
+              <div className="flex flex-col gap-3 rounded-2xl bg-status-ready p-4 text-white">
+                <button onClick={() => setSelectedId(hero.table.id)} className="text-left">
+                  <span className="block font-display text-xl font-bold">Tavolina {hero.table.number} · ushqimi gati</span>
+                  <span className="block text-sm opacity-90">{hero.detail}</span>
+                </button>
+                <button
+                  className="h-12 rounded-xl bg-white font-bold text-guest-ink"
+                  onClick={() => void attempt(() => api.post(`/waiter/orders/${hero.ref}/pickup`, {})).then(() => floorState.reload())}
+                >
+                  E mora, po e çoj
                 </button>
               </div>
-            ))}
-            <TableCard
-              table={selected}
-              onTransfer={(id, w) => act(() => transferTable(id, w))}
-              onCloseOrder={(id, v) => act(() => closeOrder(id, v))}
-              canManage={canManage}
-              onSplitBill={(orderId) => setSplitOrder(selected.active_orders.find((o) => o.id === orderId) ?? null)}
-            />
-            <div className="flex-1" />
-            {error && (
-              <p role="alert" className="rounded-xl bg-brand-orange-tint p-3 text-sm font-semibold text-brand-orange-deep">
-                {error}
-              </p>
             )}
+            {map}
+          </div>
+        )}
+        {tab === "feed" && feedList}
+        {tab === "shift" && shift}
+      </div>
+      <nav aria-label="Seksionet" className="grid flex-none grid-cols-3 border-t border-guest-line bg-white lg:hidden">
+        {(
+          [
+            ["tables", "Tavolinat"],
+            ["feed", "Njoftimet"],
+            ["shift", "Turni im"],
+          ] as const
+        ).map(([k, label]) => (
+          <button key={k} onClick={() => setTab(k)} aria-current={tab === k ? "page" : undefined} className={`relative flex h-16 flex-col items-center justify-center gap-1 text-sm font-bold ${tab === k ? "text-guest-ink" : "text-guest-faint"}`}>
+            <span className={`h-1 w-8 rounded-full ${tab === k ? "bg-[#C8F135]" : "bg-transparent"}`} />
+            <span className="flex items-center gap-1.5">
+              {label}
+              {k === "feed" && badge > 0 && <Badge n={badge} />}
+            </span>
+          </button>
+        ))}
+      </nav>
+
+      {selected && (
+        <div className="fixed inset-0 z-40 bg-white lg:hidden">
+          <TableDetail table={selected} floor={floor} meId={meId} can={perms} onChanged={floorState.reload} onClose={() => setSelectedId(null)} />
+        </div>
+      )}
+      <StaffToast />
+    </div>
+  );
+}
+
+function Badge({ n }: { n: number }) {
+  return (
+    <span aria-label={`${n} të reja`} className="flex h-6 min-w-6 items-center justify-center rounded-full bg-status-alert px-1.5 text-xs font-bold text-white">
+      {n}
+    </span>
+  );
+}
+
+/* ------------------------------------------------------------------ map */
+
+function FloorMap({
+  tables,
+  all,
+  meId,
+  now,
+  selectedId,
+  onSelect,
+}: {
+  tables: FloorTable[];
+  all: boolean;
+  meId: string | null;
+  now: number;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+}) {
+  if (!tables.length)
+    return (
+      <p className="rounded-2xl border border-dashed border-guest-line p-8 text-center text-guest-muted">
+        Nuk keni tavolina të caktuara. Shihni “Të gjitha”, ose kërkojini menaxherit t'ju caktojë.
+      </p>
+    );
+  return (
+    <div className="flex flex-col gap-4">
+      {byZone(tables).map((z) => (
+        <section key={z.name} aria-label={z.name}>
+          <h2 className="mb-2 font-display text-lg font-bold">{z.name}</h2>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
+            {z.tables.map((t) => {
+              const st = TABLE_STATE[t.state];
+              const others = all && t.waiter_id && t.waiter_id !== meId;
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => onSelect(t.id)}
+                  aria-label={`Tavolina ${t.number}: ${st.label}`}
+                  className={`flex h-28 flex-col justify-between rounded-2xl p-3 text-left ${st.tile} ${others ? "opacity-55" : ""} ${
+                    selectedId === t.id ? "outline outline-[3px] outline-offset-2 outline-guest-ink" : ""
+                  }`}
+                >
+                  <span className="flex items-start justify-between gap-1">
+                    <span className="font-display text-3xl font-bold leading-none">{t.number}</span>
+                    {t.waiter_initials && (
+                      <span title={t.waiter_name} className="rounded-full bg-black/10 px-2 py-0.5 text-xs font-bold">
+                        {t.waiter_initials}
+                      </span>
+                    )}
+                  </span>
+                  <span className="flex items-end justify-between gap-1">
+                    <span className="text-[13px] font-bold leading-tight">{st.label}</span>
+                    <span className="text-xs font-semibold opacity-80">
+                      {t.since && t.state !== "free" ? `${minutesSince(t.since, now)}′` : ""}
+                      {t.total > 0 && ` · ${money(t.total)}`}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ notifications */
+
+const KIND_CHIP: Record<string, string> = {
+  ready: "bg-status-ready text-white",
+  waiter: "bg-status-alert text-white",
+  water: "bg-status-alert text-white",
+  bill: "bg-status-bill text-white",
+};
+
+function Feed({ list, now, meId, onOpen, onChanged }: { list: Notice[]; now: number; meId: string | null; onOpen: (id: string) => void; onChanged: () => void }) {
+  const fresh = list.filter((n) => !n.takenBy);
+  const taken = list.filter((n) => n.takenBy);
+  if (!list.length) return <p className="rounded-2xl bg-white p-6 text-center text-guest-muted">Asgjë në pritje. 👌</p>;
+  const run = (fn: () => Promise<unknown>, ok?: string) => void attempt(fn, ok).then(onChanged);
+  const card = (n: Notice) => {
+    const mineTaken = n.takenById === meId;
+    return (
+      <li key={n.id} className={`flex flex-col gap-2.5 rounded-2xl bg-white p-3 ${n.takenBy ? "opacity-75" : "shadow-sm"}`}>
+        <button onClick={() => onOpen(n.table.id)} className="flex items-center gap-3 text-left">
+          <span className={`flex h-11 w-11 flex-none items-center justify-center rounded-xl font-display text-lg font-bold ${KIND_CHIP[n.kind]}`}>{n.table.number}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-bold">
+              {NOTICE_TEXT[n.kind]}
+              {n.detail && n.kind === "bill" && <span className="font-normal text-guest-muted"> · {n.detail}</span>}
+            </span>
+            {n.kind === "ready" && <span className="block truncate text-sm text-guest-muted">{n.detail}</span>}
+            {n.takenBy && <span className="block text-sm text-guest-muted">{mineTaken ? "E more ju" : `E mori ${n.takenBy}`}</span>}
+          </span>
+          <span className="text-sm font-bold text-guest-muted">{minutesSince(n.at, now)}′</span>
+        </button>
+        <div className="flex gap-2">
+          {!n.takenBy && (
             <button
-              onClick={() => clear(selected)}
-              className="h-14 rounded-2xl bg-brand-ink text-lg font-bold text-brand-paper"
+              className={`${btn.primary} h-11 flex-1 text-sm`}
+              onClick={() => run(() => api.post(n.kind === "ready" ? `/waiter/orders/${n.ref}/pickup` : `/waiter/requests/${n.ref}/ack`, {}))}
             >
-              Pastro tavolinën (mysafirët ikën)
+              {n.kind === "ready" ? "E mora, po e çoj" : "E mora"}
             </button>
-            <p className="text-sm text-brand-muted2">
-              Fillon një llogari të re në tabletin e tavolinës. Lejohet vetëm kur të gjitha porositë janë shërbyer.
-            </p>
-          </aside>
+          )}
+          <button
+            className={`${btn.outline} h-11 flex-1 text-sm`}
+            onClick={() =>
+              run(
+                () => api.post(n.kind === "ready" ? `/waiter/orders/${n.ref}/close` : `/waiter/requests/${n.ref}/done`, n.kind === "ready" ? { void: false } : {}),
+                n.kind === "ready" ? "U shënua e shërbyer" : undefined,
+              )
+            }
+          >
+            {n.kind === "ready" ? "U shërbye" : "U krye"}
+          </button>
         </div>
-      )}
-
-      {notice && (
-        <div
-          role="status"
-          className="fixed bottom-6 left-1/2 z-50 w-max max-w-[calc(100vw-24px)] -translate-x-1/2 rounded-2xl bg-brand-teal-deep px-5 py-4 text-base font-bold text-brand-paper shadow-xl md:px-6"
-        >
-          ✓ {notice}
-        </div>
-      )}
-
-      {splitOrder && (
-        <SplitBillModal
-          order={splitOrder}
-          onConfirm={async (orderId, splits) => {
-            await act(() => splitBill(orderId, splits));
-            setSplitOrder(null);
-          }}
-          onCancel={() => setSplitOrder(null)}
-        />
+      </li>
+    );
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      <ul className="flex flex-col gap-2">{fresh.map(card)}</ul>
+      {taken.length > 0 && (
+        <>
+          <h3 className="mt-2 text-xs font-bold uppercase tracking-wider text-guest-faint">Të marra</h3>
+          <ul className="flex flex-col gap-2">{taken.map(card)}</ul>
+        </>
       )}
     </div>
   );
 }
 
-const TONES = {
-  ink: { border: "border-brand-ink", chip: "bg-brand-ink text-brand-paper" },
-  orange: { border: "border-brand-orange", chip: "bg-brand-orange text-brand-ink" },
-  teal: { border: "border-brand-teal", chip: "bg-brand-teal-tint text-brand-ink" },
-  tile: { border: "border-brand-tile", chip: "bg-[#DCE4F1] text-brand-ink" },
-};
+/* ------------------------------------------------------------------ my shift */
 
-function Alert(props: {
-  table: number | string;
-  title: string;
-  sub: string;
-  age: string;
-  tone: keyof typeof TONES;
-  action: string;
-  onAction: () => void;
-  onOpen: () => void;
-}) {
-  const tone = TONES[props.tone];
+function Shift() {
+  const s = useLoad<DaySummary>("/waiter/me/summary");
+  if (s.forbidden) return <p className="rounded-2xl bg-white p-6 text-center text-guest-muted">Përmbledhja e turnit është për kamarierët.</p>;
+  if (!s.data) return s.error ? <ErrorState text={s.error} onRetry={() => void s.reload()} /> : <Skeleton rows={2} />;
+  const d = s.data;
+  const facts: [string, string][] = [
+    ["Shitje", money(d.revenue)],
+    ["Porosi", String(d.orders)],
+    ["Artikuj", String(d.items_sold)],
+    ["Tavolina të shërbyera", String(d.tabs)],
+  ];
   return (
-    <div className={`flex flex-col gap-2.5 rounded-[18px] border-2 bg-brand-paper p-3.5 ${tone.border}`}>
-      <button onClick={props.onOpen} className="flex items-center gap-3 text-left">
-        <span className={`flex h-12 w-12 flex-none items-center justify-center rounded-[14px] font-display text-xl font-extrabold ${tone.chip}`}>
-          {props.table}
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-base font-bold">{props.title}</span>
-          <span className="truncate text-sm text-brand-muted2">{props.sub}</span>
-        </span>
-        <span className="text-sm font-bold text-brand-muted">{props.age}</span>
+    <section aria-label="Turni im" className="flex flex-col gap-3 rounded-2xl bg-white p-4">
+      <h2 className="font-display text-lg font-bold">Turni im sot</h2>
+      <dl className="grid grid-cols-2 gap-2">
+        {facts.map(([k, v]) => (
+          <div key={k} className="rounded-xl bg-guest-bg p-3">
+            <dt className="text-xs font-semibold text-guest-muted">{k}</dt>
+            <dd className="font-display text-xl font-bold tabular-nums">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="text-sm text-guest-muted">
+        Tavolinat tuaja: {d.table_numbers.length ? d.table_numbers.map((n) => `T${n}`).join(", ") : "asnjë e caktuar"}
+      </p>
+      <button onClick={() => void s.reload()} className={`${btn.outline} h-10 text-sm`}>
+        Rifresko
       </button>
-      <button onClick={props.onAction} className="h-12 rounded-xl bg-brand-chip text-[15px] font-bold">
-        {props.action}
-      </button>
-    </div>
+    </section>
   );
 }

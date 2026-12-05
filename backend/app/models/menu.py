@@ -69,6 +69,11 @@ class MenuItem(TenantScoped, Base):
     # Allergen and diet codes from app.schemas.menu.ALLERGENS, e.g. ["gluten", "dairy", "spicy"].
     # Empty = not recorded (the guest app then says nothing, never "allergen-free").
     allergens: Mapped[list] = mapped_column(JSON, default=list, server_default="[]", nullable=False)
+    # General modifiers: [{"id", "name", "name_en", "required": bool, "max": int (0 = no limit),
+    #   "options": [{"id", "name", "name_en", "price"}]}] – see app.schemas.menu.OptionGroup
+    option_groups: Mapped[list] = mapped_column(JSON, default=list, server_default="[]", nullable=False)
+    # When it was last marked sold out (shown to staff: "Mbaroi 18:40")
+    sold_out_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

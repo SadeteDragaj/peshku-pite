@@ -1,6 +1,7 @@
 """Pydantic schemas for inventory management."""
 
 from datetime import datetime
+
 from pydantic import BaseModel, Field
 
 from app.models.inventory import TransactionType
