@@ -1,14 +1,12 @@
-"""Staff of the current restaurant.
+"""Staff of the current tenant.
 
-``User`` is global (one login across restaurants), so it is NOT tenant-filtered. Always reach
-staff through ``Membership`` – which is – using these helpers; never ``select(User)`` or
-``db.get(User, …)`` on an id that came from a request.
+``User`` is tenant-owned, so ``select(User)`` and ``db.get(User, …)`` only ever see this
+tenant's staff (the central filter). These helpers are the usual way in.
 """
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.tenant import Membership
 from app.models.user import User
 
 
@@ -16,27 +14,20 @@ def staff_name(user: User) -> str:
     return user.full_name or user.email.split("@")[0]
 
 
-async def members(
-    db: AsyncSession, roles: tuple[str, ...] | None = None, active_only: bool = False
-) -> list[tuple[User, Membership]]:
-    query = select(User, Membership).join(Membership, Membership.user_id == User.id).order_by(Membership.created_at)
+async def members(db: AsyncSession, roles: tuple[str, ...] | None = None, active_only: bool = False) -> list[User]:
+    query = select(User).order_by(User.created_at)
     if roles:
-        query = query.where(Membership.role.in_(roles))
+        query = query.where(User.role.in_(roles))
     if active_only:
-        query = query.where(Membership.active.is_(True), User.active.is_(True))
-    return [(u, m) for u, m in (await db.execute(query)).all()]
+        query = query.where(User.active.is_(True))
+    return list((await db.execute(query)).scalars().all())
 
 
-async def member(db: AsyncSession, user_id: str) -> tuple[User, Membership] | None:
-    """The user *user_id* and their membership here, or None if they don't work here."""
-    row = (
-        await db.execute(
-            select(User, Membership).join(Membership, Membership.user_id == User.id).where(User.id == user_id)
-        )
-    ).first()
-    return (row[0], row[1]) if row else None
+async def member(db: AsyncSession, user_id: str) -> User | None:
+    """The staff member *user_id* of this tenant, or None."""
+    return await db.get(User, user_id)
 
 
 async def names(db: AsyncSession) -> dict[str, str]:
     """user id → display name, for everyone who works (or worked) here."""
-    return {u.id: staff_name(u) for u, _ in await members(db)}
+    return {u.id: staff_name(u) for u in await members(db)}

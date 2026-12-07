@@ -21,7 +21,7 @@ from app.schemas.menu import (
     MenuItemUpdate,
     PaginatedResponse,
 )
-from app.services import events, media, opsettings
+from app.services import events, media
 
 router = APIRouter()
 
@@ -42,13 +42,13 @@ async def _paginate(db: AsyncSession, stmt, total_stmt, page: int, page_size: in
 
 def _image_url(actor: Principal, url: str) -> str:
     try:
-        return media.check_image_url(url, actor.restaurant.id)
+        return media.check_image_url(url, actor.tenant.id)
     except ValueError as e:
         raise HTTPException(status_code=422, detail=f"image_url: {e}") from e
 
 
 def _check_station(actor: Principal, station: str) -> None:
-    codes = opsettings.station_codes(actor.restaurant)
+    codes = {st.code for st in actor.config.settings.stations}
     if station not in codes:
         known = ", ".join(sorted(codes))
         raise HTTPException(status_code=400, detail=f"Unknown station '{station}'. Stations: {known}")

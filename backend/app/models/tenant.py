@@ -1,20 +1,15 @@
-"""Tenancy models: Restaurant (the tenant), Branch, Zone, Membership, Invite, Device, AuditLog,
-SupportSession."""
+"""Tenancy models: Tenant (one row per client restaurant, with its configuration), Zone, Device,
+AuditLog."""
 
 import uuid
 from datetime import datetime, timezone
 from enum import StrEnum
-from typing import TYPE_CHECKING
 
-from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Integer, String
+from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
-
-if TYPE_CHECKING:
-    from app.models.user import User
-
-from app.db.tenancy import BranchScoped, TenantScoped, tenant_table_args
+from app.db.tenancy import TenantScoped, tenant_table_args
 
 
 def _uuid() -> str:
@@ -23,12 +18,6 @@ def _uuid() -> str:
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
-
-
-class RestaurantStatus(StrEnum):
-    TRIAL = "trial"
-    ACTIVE = "active"
-    SUSPENDED = "suspended"
 
 
 # Slugs that would clash with app routes (/{slug}/…) or the API
@@ -79,96 +68,48 @@ RESERVED_SLUGS = frozenset(
 )
 
 
-class Restaurant(Base):
-    """The tenant. Not TenantScoped itself: it *is* the scope."""
+class Tenant(Base):
+    """A client restaurant and its whole configuration. Not TenantScoped itself: it *is* the scope.
 
-    __tablename__ = "restaurants"
+    Branding lives in columns; what a tenant may use is in ``features`` and how it works in
+    ``settings``. Read both through ``app.core.tenant_config.config(tenant)``, never as raw JSON.
+    """
+
+    __tablename__ = "tenants"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
-    name: Mapped[str] = mapped_column(String(160), nullable=False)
     slug: Mapped[str] = mapped_column(String(63), unique=True, index=True, nullable=False)
-    status: Mapped[str] = mapped_column(String(20), default=RestaurantStatus.TRIAL, nullable=False)
-    plan: Mapped[str] = mapped_column(String(40), default="starter", nullable=False)
-    trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    is_demo: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    # When guests could start ordering. Self sign-ups stay NULL until the owner finishes
-    # onboarding ("Go live"); restaurants created any other way are live from the start.
-    live_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=_now, nullable=True)
-    timezone: Mapped[str] = mapped_column(String(64), default="Europe/Tirane", nullable=False)
-    currency: Mapped[str] = mapped_column(String(3), default="EUR", nullable=False)
-    default_language: Mapped[str] = mapped_column(String(5), default="sq", nullable=False)
-    # {"logo_url", "cover_url", "accent", "font", "colors": {...}, "instagram", ...} – see Phase 6
-    branding: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
-    # Operational settings, e.g. {"kds_amber_min": 8, "kds_red_min": 15}
-    settings: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
-    # Last real-time event number (app.models.event). Bumped under the row lock in the same
-    # transaction as the change, so events are numbered in commit order without gaps.
-    event_seq: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0", nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now, nullable=False)
-
-
-class Branch(TenantScoped, Base):
-    __tablename__ = "branches"
-    __table_args__ = tenant_table_args(
-        "branches", UniqueConstraint("restaurant_id", "slug", name="uq_branches_restaurant_slug"), referenced=True
-    )
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     name: Mapped[str] = mapped_column(String(160), nullable=False)
-    slug: Mapped[str] = mapped_column(String(63), nullable=False)
-    address: Mapped[str] = mapped_column(String(300), default="", nullable=False)
-    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    # Guests can't send new orders while paused (kitchen overloaded, closing time)
-    ordering_paused: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # Optional own host: "kafeterra" → kafeterra.<APP_DOMAIN>, or a full host name
+    subdomain: Mapped[str | None] = mapped_column(String(253), unique=True, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    logo_url: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+    favicon_url: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+    cover_image_url: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+    primary_color: Mapped[str] = mapped_column(String(7), default="#16181A", nullable=False)
+    secondary_color: Mapped[str] = mapped_column(String(7), default="#5F6368", nullable=False)
+    accent_color: Mapped[str] = mapped_column(String(7), default="#C8F135", nullable=False)
+    font_family: Mapped[str] = mapped_column(String(40), default="outfit", nullable=False)
+    default_language: Mapped[str] = mapped_column(String(5), default="sq", nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), default="EUR", nullable=False)
+    time_zone: Mapped[str] = mapped_column(String(64), default="Europe/Tirane", nullable=False)
+    features: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    settings: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
+    # Internal: last real-time event number (app.models.event). Bumped under the row lock in the
+    # same transaction as the change, so events are numbered in commit order without gaps.
+    event_seq: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0", nullable=False)
 
 
-class Zone(TenantScoped, BranchScoped, Base):
-    """An area of a branch (terrace, inside, bar) that groups tables."""
+class Zone(TenantScoped, Base):
+    """An area of the restaurant (terrace, inside, bar) that groups tables."""
 
     __tablename__ = "zones"
-    __table_args__ = tenant_table_args("zones", branch=True, referenced=True)
+    __table_args__ = tenant_table_args("zones", referenced=True)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     name: Mapped[str] = mapped_column(String(80), nullable=False)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-
-
-class Membership(TenantScoped, Base):
-    """A user's role in one restaurant. Users are global; their access is per restaurant."""
-
-    __tablename__ = "memberships"
-    __table_args__ = (UniqueConstraint("restaurant_id", "user_id", name="uq_memberships_restaurant_user"),)
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
-    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
-    role: Mapped[str] = mapped_column(String(20), nullable=False)
-    # Lets the unit of work insert a new User before its Membership in one flush
-    user: Mapped["User"] = relationship(lazy="raise")
-    # Branch ids this member works in; empty list = every branch
-    branch_ids: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
-    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
-    # Last authenticated request (updated at most once a minute) – "staff on shift"
-    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-
-class Invite(TenantScoped, Base):
-    """A link that lets someone join the restaurant with a role. Only the token's hash is stored."""
-
-    __tablename__ = "invites"
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
-    email: Mapped[str] = mapped_column(String(254), nullable=False)
-    role: Mapped[str] = mapped_column(String(20), nullable=False)
-    branch_ids: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
-    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
-    invited_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
 
 
 class DeviceKind(StrEnum):
@@ -176,7 +117,7 @@ class DeviceKind(StrEnum):
     TABLE = "table"  # guest tablet on one table: gets the table's device key
 
 
-class Device(TenantScoped, BranchScoped, Base):
+class Device(TenantScoped, Base):
     """A tablet paired with a one-time code, so it stays signed in for the whole shift (and after).
 
     Only the pairing code's hash is stored; it expires after a few minutes and works once.
@@ -185,7 +126,7 @@ class Device(TenantScoped, BranchScoped, Base):
     """
 
     __tablename__ = "devices"
-    __table_args__ = tenant_table_args("devices", refs={"table_id": "tables"}, branch=True)
+    __table_args__ = tenant_table_args("devices", refs={"table_id": "tables"})
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     kind: Mapped[str] = mapped_column(String(20), nullable=False)
@@ -201,32 +142,11 @@ class Device(TenantScoped, BranchScoped, Base):
 
 class AuditLog(TenantScoped, Base):
     __tablename__ = "audit_logs"
-    __table_args__ = tenant_table_args("audit_logs", refs={"branch_id": "branches"})
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
-    branch_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     action: Mapped[str] = mapped_column(String(60), nullable=False)
     entity: Mapped[str] = mapped_column(String(60), default="", nullable=False)
     entity_id: Mapped[str] = mapped_column(String(36), default="", nullable=False)
     data: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False, index=True)
-
-
-class SupportSession(TenantScoped, Base):
-    """A Tablio super-admin's time-limited access to one restaurant, granted for a stated reason.
-
-    The owners are emailed when it starts and can end it; every change made during it is in
-    the restaurant's audit log (``support_*`` actions).
-    """
-
-    __tablename__ = "support_sessions"
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
-    admin_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
-    reason: Mapped[str] = mapped_column(String(300), nullable=False)
-    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
-    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    ended_by: Mapped[str | None] = mapped_column(String(36), nullable=True)  # user id (admin or owner)
-    owners_notified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

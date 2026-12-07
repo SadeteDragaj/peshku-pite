@@ -8,7 +8,7 @@ from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, UniqueCon
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
-from app.db.tenancy import BranchScoped, TenantScoped, tenant_table_args
+from app.db.tenancy import TenantScoped, tenant_table_args
 
 
 def new_device_key() -> str:
@@ -19,14 +19,13 @@ def new_session_id() -> str:
     return str(uuid.uuid4())
 
 
-class Table(TenantScoped, BranchScoped, Base):
+class Table(TenantScoped, Base):
     __tablename__ = "tables"
     # The number doubles as the table code in guest URLs: /{slug}/t/{number}
     __table_args__ = tenant_table_args(
         "tables",
-        UniqueConstraint("restaurant_id", "number", name="uq_tables_restaurant_number"),
+        UniqueConstraint("tenant_id", "number", name="uq_tables_tenant_number"),
         refs={"zone_id": "zones"},
-        branch=True,
         referenced=True,
     )
 

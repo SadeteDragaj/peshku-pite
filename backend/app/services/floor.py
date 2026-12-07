@@ -140,7 +140,6 @@ async def floor(db: AsyncSession, now: datetime | None = None) -> list[FloorTabl
                 id=t.id,
                 number=t.number,
                 seats=t.seats,
-                branch_id=t.branch_id,
                 zone_id=t.zone_id,
                 zone_name=zones.get(t.zone_id or "", ""),
                 waiter_id=t.assigned_waiter_id,

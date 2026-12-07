@@ -127,7 +127,7 @@ async def create_order(
 
     The same *idempotency_key* always yields the same order: a retry after a lost response,
     a tablet's offline queue sending again, or two taps at once never make a second order
-    (the database's unique (restaurant_id, client_request_id) settles concurrent duplicates).
+    (the database's unique (tenant_id, client_request_id) settles concurrent duplicates).
     """
     from app.api.inventory import consume_for_order  # api module imports this one
 
@@ -138,7 +138,6 @@ async def create_order(
 
     order = Order(
         table_id=table.id,
-        branch_id=table.branch_id,
         session_id=table.session_id,
         waiter_id=table.assigned_waiter_id,
         notes=notes,
@@ -160,7 +159,6 @@ async def create_order(
                 "event": "order_created",
                 "order_id": order.id,
                 "table_id": table.id,
-                "branch_id": table.branch_id,
                 "table_number": table.number,
                 "status": order.status,
                 "order": order_payload(order),

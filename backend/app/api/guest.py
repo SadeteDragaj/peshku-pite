@@ -1,7 +1,9 @@
 """Guest API used by the tablet on each table.
 
 Mounted at ``/api/guest/{slug}`` (and, for pre-tenancy tablets, ``/api/guest`` which resolves
-to settings.LEGACY_TENANT_SLUG). Every route is bound to that restaurant by ``guest_restaurant``.
+to settings.LEGACY_TENANT_SLUG). The tenant is resolved from the URL before any route runs
+(``app.core.tenant_resolver``); ``guest_tenant`` hands it to the routes that need the row.
+Features switched off for the tenant (``Tenant.features``) are refused with 403 ``feature_off``.
 
 Tablets don't log in. Each table has a secret ``device_key``; the tablet sends it
 in the ``X-Table-Key`` header with every table-scoped call.
@@ -15,18 +17,19 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.tables import TabletSetup, _setup
+from app.api.tenant import TenantConfigOut, tenant_config
 from app.core.config import settings
-from app.core.deps import get_db, guest_restaurant
+from app.core.deps import get_db, guest_tenant, require_feature
+from app.core.tenant_config import read_features, read_settings
 from app.models.menu import MenuCategory
 from app.models.order import Order, OrderStatus
 from app.models.service import Feedback, RequestKind, RequestStatus, ServiceRequest
 from app.models.table import Table
-from app.models.tenant import Branch, Restaurant
+from app.models.tenant import Tenant
 from app.schemas.guest import (
     FeedbackCreate,
     GuestActivity,
     GuestCategory,
-    GuestRestaurant,
     GuestTab,
     GuestTable,
     ServiceRequestCreate,
@@ -36,7 +39,7 @@ from app.schemas.order import OrderCreate, OrderItemCreate, OrderRead
 from app.services import events
 from app.services.ordering import check_idempotency_key, create_order
 
-router = APIRouter(dependencies=[Depends(guest_restaurant)])
+router = APIRouter(dependencies=[Depends(guest_tenant)])
 
 
 class GuestOrderCreate(OrderCreate):
@@ -47,7 +50,7 @@ class GuestOrderCreate(OrderCreate):
 
 
 async def table_from_key(
-    _restaurant: Restaurant = Depends(guest_restaurant),
+    _tenant: Tenant = Depends(guest_tenant),
     number: int = Path(..., ge=1),
     x_table_key: str = Header(..., alias="X-Table-Key"),
     db: AsyncSession = Depends(get_db),
@@ -61,14 +64,16 @@ async def table_from_key(
 # ===================================================================
 # Restaurant & menu (public)
 # ===================================================================
-@router.get("/restaurant", response_model=GuestRestaurant, summary="Name, branding and language of the restaurant")
-async def guest_restaurant_info(restaurant: Restaurant = Depends(guest_restaurant)):
-    return restaurant
+@router.get(
+    "/restaurant", response_model=TenantConfigOut, summary="Same as GET /api/tenant/config (older tablet bundles)"
+)
+async def guest_restaurant_info(tenant: Tenant = Depends(guest_tenant)):
+    return tenant_config(tenant)
 
 
-@router.get("/demo/tables", response_model=list[TabletSetup], summary="Demo only: every table's tablet link")
-async def demo_tables(restaurant: Restaurant = Depends(guest_restaurant), db: AsyncSession = Depends(get_db)):
-    if not (settings.DEMO_MODE or restaurant.is_demo):
+@router.get("/demo/tables", response_model=list[TabletSetup], summary="DEMO_MODE only: every table's tablet link")
+async def demo_tables(db: AsyncSession = Depends(get_db)):
+    if not settings.DEMO_MODE:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
     tables = (await db.execute(select(Table).order_by(Table.number))).scalars().all()
     return [_setup(t) for t in tables]
@@ -102,11 +107,8 @@ async def guest_table(table: Table = Depends(table_from_key), db: AsyncSession =
 async def _ordering_paused(db: AsyncSession, table: Table) -> bool:
     if table.ordering_paused:
         return True
-    restaurant = await db.get(Restaurant, table.restaurant_id)
-    if restaurant is None or restaurant.live_at is None:
-        return True  # still being set up (onboarding): guests can look, not order yet
-    branch = await db.get(Branch, table.branch_id)
-    return bool(branch and branch.ordering_paused)
+    tenant = await db.get(Tenant, table.tenant_id)
+    return tenant is None or read_settings(tenant.settings).ordering_paused
 
 
 @router.post(
@@ -160,7 +162,7 @@ async def guest_activity(
         table.guest_active_at = None
     else:
         return  # nothing the waiters don't already see (at most one write a minute per table)
-    events.record(db, {"event": "table_activity", "table_id": table.id, "branch_id": table.branch_id})
+    events.record(db, {"event": "table_activity", "table_id": table.id})
     await events.commit_and_publish(db)
 
 
@@ -216,6 +218,10 @@ async def guest_create_request(
     table: Table = Depends(table_from_key),
     db: AsyncSession = Depends(get_db),
 ):
+    tenant = await db.get(Tenant, table.tenant_id)
+    features = read_features(tenant.features if tenant else None)
+    if not (features.request_bill if body.kind == RequestKind.BILL else features.call_waiter):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="feature_off")
     if body.kind == RequestKind.BILL and not body.payment_method:
         raise HTTPException(status_code=400, detail="Choose cash or card")
 
@@ -237,7 +243,6 @@ async def guest_create_request(
 
     req = ServiceRequest(
         table_id=table.id,
-        branch_id=table.branch_id,
         session_id=table.session_id,
         kind=body.kind,
         payment_method=body.payment_method if body.kind == RequestKind.BILL else "",
@@ -275,7 +280,6 @@ async def guest_cancel_request(
                 "event": "service_request_closed",
                 "request_id": req.id,
                 "table_id": table.id,
-                "branch_id": table.branch_id,
             },
         )
         await events.commit_and_publish(db)
@@ -285,6 +289,7 @@ async def guest_cancel_request(
     "/tables/{number}/feedback",
     status_code=status.HTTP_201_CREATED,
     summary="Post-meal rating",
+    dependencies=[Depends(require_feature("ratings"))],
 )
 async def guest_feedback(
     body: FeedbackCreate,
@@ -293,7 +298,6 @@ async def guest_feedback(
 ):
     fb = Feedback(
         table_id=table.id,
-        branch_id=table.branch_id,
         session_id=table.session_id,
         rating=body.rating,
         tags=body.tags,

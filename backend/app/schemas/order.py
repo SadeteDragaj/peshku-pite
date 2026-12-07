@@ -59,7 +59,6 @@ class OrderStatusUpdate(BaseModel):
 class OrderRead(BaseModel):
     id: str
     table_id: str
-    branch_id: str | None = None
     table_number: int | None = None
     session_id: str = ""
     status: str

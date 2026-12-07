@@ -1,8 +1,8 @@
 """Real-time event log (outbox).
 
 Every event staff screens and tablets receive is first written here, in the same transaction
-as the change it describes, with a per-restaurant sequence number (``Restaurant.event_seq``,
-incremented under the restaurant row lock, so sequence order = commit order and there are no
+as the change it describes, with a per-tenant sequence number (``Tenant.event_seq``,
+incremented under the tenant row lock, so sequence order = commit order and there are no
 gaps). The publisher (``app.api.ws``) fans events out in that order; a client that reconnects
 sends the last ``seq`` it saw and gets everything after it replayed.
 
@@ -23,14 +23,12 @@ class Event(TenantScoped, Base):
     __tablename__ = "events"
     __table_args__ = tenant_table_args(
         "events",
-        UniqueConstraint("restaurant_id", "seq", name="uq_events_restaurant_seq"),
-        refs={"branch_id": "branches"},
+        UniqueConstraint("tenant_id", "seq", name="uq_events_tenant_seq"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     seq: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    # Routing: which branch / table the event concerns (None = the whole restaurant)
-    branch_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    # Routing: which table the event concerns (None = the whole restaurant)
     table_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     type: Mapped[str] = mapped_column(String(60), nullable=False)
     payload: Mapped[dict] = mapped_column(JSON, nullable=False)

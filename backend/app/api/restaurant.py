@@ -1,47 +1,43 @@
-"""Owner-only restaurant settings: billing, branding, deletion request, Tablio support access.
-
-Deleting a restaurant is never done by the API: the owner files a request (recorded in the
-audit log) and the platform team handles it.
-"""
+"""The tenant's own settings, edited from the admin: branding (owner) and how the kitchen works
+(managers). Both write the ``tenants`` row – branding to its columns, the rest to ``settings``
+through ``app.core.tenant_config``. Open screens reload the look at once."""
 
 import re
-from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.tenant import TenantConfigOut, tenant_config
 from app.core.deps import Principal, get_db, require
 from app.core.permissions import Perm
+from app.core.tenant_config import Station, TenantSettings, read_settings, write_settings
+from app.core.tenant_resolver import cache
 from app.models.menu import MenuItem
-from app.models.tenant import AuditLog, SupportSession
-from app.services import events, media, opsettings, theme
-from app.services.opsettings import OpsSettings, OpsSettingsUpdate
-from app.services.support import SupportRead, support_emails, support_read
+from app.models.tenant import AuditLog
+from app.services import events, media, theme
 
 router = APIRouter()
 
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
-class Billing(BaseModel):
-    plan: str
-    status: str
-    trial_ends_at: datetime | None
-    currency: str
-
-
 class BrandingUpdate(BaseModel):
-    """Fields left out are unchanged. Full theming (fonts, contrast checks, uploads) is Phase 6."""
+    """Fields left out are unchanged."""
 
-    display_name: str | None = Field(default=None, max_length=160)
+    model_config = {"extra": "forbid"}  # a misspelt field is an error, not a silent no-op
+
+    name: str | None = Field(default=None, min_length=1, max_length=160)
     logo_url: str | None = Field(default=None, max_length=500)
-    cover_url: str | None = Field(default=None, max_length=500)
-    accent: str | None = None
+    favicon_url: str | None = Field(default=None, max_length=500)
+    cover_image_url: str | None = Field(default=None, max_length=500)
+    primary_color: str | None = None
+    secondary_color: str | None = None
+    accent_color: str | None = None
     # Heading font, from a fixed list (theme.FONTS); body text stays the platform font
-    font: str | None = None
-    colors: dict[str, str] | None = None
+    font_family: str | None = None
+    palette: dict[str, str] | None = None
     instagram: str | None = Field(default=None, max_length=80)
     tagline: str | None = Field(default=None, max_length=120)
     address: str | None = Field(default=None, max_length=200)
@@ -58,20 +54,27 @@ class BrandingUpdate(BaseModel):
             raise ValueError("texts are {'sq': …, 'en': …}, up to 600 characters each")
         return v
 
-    @field_validator("accent")
+    @field_validator("accent_color")
     @classmethod
     def _accent(cls, v: str | None) -> str | None:
         # Button text is ink or white, whichever contrasts more; refused if neither reaches AA
         return None if v is None else theme.check_accent(v)
 
-    @field_validator("font")
+    @field_validator("primary_color", "secondary_color")
+    @classmethod
+    def _color(cls, v: str | None) -> str | None:
+        if v is not None and not _HEX.match(v):
+            raise ValueError("colour must look like #1A2B3C")
+        return None if v is None else v.upper()
+
+    @field_validator("font_family")
     @classmethod
     def _font(cls, v: str | None) -> str | None:
         if v is not None and v not in theme.FONTS:
             raise ValueError(f"font must be one of: {', '.join(theme.FONTS)}")
         return v
 
-    @field_validator("colors")
+    @field_validator("palette")
     @classmethod
     def _colors(cls, v: dict[str, str] | None) -> dict[str, str] | None:
         if v is not None:
@@ -80,48 +83,66 @@ class BrandingUpdate(BaseModel):
         return v
 
 
-class DeletionRequest(BaseModel):
-    confirm_slug: str  # type the restaurant's slug to confirm
+COLUMNS = (
+    "name",
+    "logo_url",
+    "favicon_url",
+    "cover_image_url",
+    "primary_color",
+    "secondary_color",
+    "accent_color",
+    "font_family",
+)
+GUEST_TEXTS = ("tagline", "address", "instagram", "intro", "about", "hours", "highlights")
 
 
-@router.get("/billing", response_model=Billing, summary="Plan and subscription status (owner)")
-async def billing(actor: Principal = Depends(require(Perm.BILLING))):
-    r = actor.restaurant
-    return Billing(plan=r.plan, status=r.status, trial_ends_at=r.trial_ends_at, currency=r.currency)
-
-
-@router.put("/branding", response_model=dict, summary="Logo, colours and name guests see (owner)")
+@router.put("/branding", response_model=TenantConfigOut, summary="Name, logo, colours, font and guest texts (owner)")
 async def update_branding(
     body: BrandingUpdate, db: AsyncSession = Depends(get_db), actor: Principal = Depends(require(Perm.BRANDING))
 ):
-    restaurant = actor.restaurant
+    tenant = actor.tenant
     changes = body.model_dump(exclude_unset=True)
-    for key in ("logo_url", "cover_url"):
+    for key in ("logo_url", "favicon_url", "cover_image_url"):
         if key in changes:
             try:
-                changes[key] = media.check_image_url(changes[key] or "", restaurant.id)
+                changes[key] = media.check_image_url(changes[key] or "", tenant.id)
             except ValueError as e:
                 raise HTTPException(status_code=422, detail=f"{key}: {e}") from e
-    restaurant.branding = {**(restaurant.branding or {}), **changes}
-    db.add(AuditLog(user_id=actor.id, action="branding_updated", entity="restaurant", entity_id=restaurant.id))
+    for key in COLUMNS:
+        if changes.get(key) is not None:
+            setattr(tenant, key, changes[key])
+    guest = read_settings(tenant.settings).guest.model_dump()
+    guest.update({k: changes[k] for k in GUEST_TEXTS if k in changes and changes[k] is not None})
+    extra = {"palette": changes["palette"]} if changes.get("palette") is not None else {}
+    write_settings(tenant, guest=guest, **extra)
+    db.add(AuditLog(user_id=actor.id, action="branding_updated", entity="tenant", entity_id=tenant.id))
     events.record(db, {"event": "branding_changed"})  # open tablets pick up the new look
     await events.commit_and_publish(db)
-    return restaurant.branding
+    cache.invalidate(tenant)
+    return tenant_config(tenant)
 
 
-@router.get("/settings", response_model=OpsSettings, summary="Kitchen timers and stations (every staff screen)")
+class SettingsUpdate(BaseModel):
+    kitchen_warn_min: int | None = None
+    kitchen_late_min: int | None = None
+    ticket_target_min: int | None = None
+    stations: list[Station] | None = None
+
+
+@router.get("/settings", response_model=TenantSettings, summary="Kitchen timers and stations (every staff screen)")
 async def get_settings(actor: Principal = Depends(require(Perm.ORDERS_VIEW))):
-    return opsettings.get(actor.restaurant)
+    return actor.config.settings
 
 
-@router.put("/settings", response_model=OpsSettings, summary="Change kitchen timers and stations (managers)")
+@router.put("/settings", response_model=TenantSettings, summary="Change kitchen timers and stations (managers)")
 async def update_settings(
-    body: OpsSettingsUpdate, db: AsyncSession = Depends(get_db), actor: Principal = Depends(require(Perm.EDIT_MENU))
+    body: SettingsUpdate, db: AsyncSession = Depends(get_db), actor: Principal = Depends(require(Perm.EDIT_MENU))
 ):
-    restaurant = actor.restaurant
-    current = opsettings.get(restaurant).model_dump()
+    tenant = actor.tenant
     try:
-        merged = OpsSettings(**{**current, **body.model_dump(exclude_unset=True, exclude_none=True)})
+        merged = TenantSettings(
+            **{**read_settings(tenant.settings).model_dump(), **body.model_dump(exclude_unset=True, exclude_none=True)}
+        )
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e).splitlines()[-1].strip()) from e
     codes = {s.code for s in merged.stations}
@@ -130,60 +151,30 @@ async def update_settings(
         raise HTTPException(
             status_code=400, detail=f"Station still used by menu items: {', '.join(sorted(used - codes))}"
         )
-    restaurant.settings = {**(restaurant.settings or {}), **merged.model_dump()}
-    db.add(AuditLog(user_id=actor.id, action="settings_updated", entity="restaurant", entity_id=restaurant.id))
+    write_settings(tenant, **merged.model_dump())
+    db.add(AuditLog(user_id=actor.id, action="settings_updated", entity="tenant", entity_id=tenant.id))
     events.record(db, {"event": "settings_changed"})
     await events.commit_and_publish(db)
     return merged
 
 
-@router.post(
-    "/deletion-request",
-    status_code=status.HTTP_202_ACCEPTED,
-    summary="Ask Tablio to delete this restaurant (owner). Nothing is deleted right away.",
+class PauseOrdering(BaseModel):
+    paused: bool
+
+
+class OrderingState(BaseModel):
+    ordering_paused: bool
+
+
+@router.put(
+    "/ordering-paused",
+    response_model=OrderingState,
+    summary="Pause / resume guest ordering for the whole restaurant (managers)",
 )
-async def request_deletion(
-    body: DeletionRequest,
-    db: AsyncSession = Depends(get_db),
-    actor: Principal = Depends(require(Perm.DELETE_RESTAURANT)),
+async def pause_ordering(
+    body: PauseOrdering, db: AsyncSession = Depends(get_db), actor: Principal = Depends(require(Perm.PAUSE_ORDERING))
 ):
-    restaurant = actor.restaurant
-    if body.confirm_slug != restaurant.slug:
-        raise HTTPException(status_code=400, detail="Type the restaurant's address name to confirm")
-    now = datetime.now(timezone.utc)
-    restaurant.settings = {**(restaurant.settings or {}), "deletion_requested_at": now.isoformat()}
-    db.add(AuditLog(user_id=actor.id, action="deletion_requested", entity="restaurant", entity_id=restaurant.id))
-    await db.commit()
-    return {"status": "requested", "requested_at": now}
-
-
-# --------------------------------------------------------------------------- support access
-@router.get(
-    "/support-sessions", response_model=list[SupportRead], summary="Tablio support access to this restaurant (owner)"
-)
-async def support_sessions(db: AsyncSession = Depends(get_db), actor: Principal = Depends(require(Perm.BILLING))):
-    rows = (
-        (await db.execute(select(SupportSession).order_by(SupportSession.started_at.desc()).limit(20))).scalars().all()
-    )
-    emails = await support_emails(db, {s.admin_id for s in rows})
-    return [support_read(s, emails) for s in rows]
-
-
-@router.post(
-    "/support-sessions/{session_id}/end",
-    response_model=SupportRead,
-    summary="End Tablio support access now (owner)",
-)
-async def end_support_session(
-    session_id: str, db: AsyncSession = Depends(get_db), actor: Principal = Depends(require(Perm.BILLING))
-):
-    session = await db.get(SupportSession, session_id)
-    if session is None:
-        raise HTTPException(status_code=404, detail="Support session not found")
-    if session.ended_at is None:
-        session.ended_at, session.ended_by = datetime.now(timezone.utc), actor.id
-        db.add(
-            AuditLog(user_id=actor.id, action="support_access_ended", entity="support_session", entity_id=session.id)
-        )
-        await db.commit()
-    return support_read(session, await support_emails(db, {session.admin_id}))
+    write_settings(actor.tenant, ordering_paused=body.paused)
+    events.record(db, {"event": "ordering_paused", "paused": body.paused})
+    await events.commit_and_publish(db)
+    return OrderingState(ordering_paused=body.paused)

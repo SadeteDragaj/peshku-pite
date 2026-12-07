@@ -3,8 +3,8 @@
     events.record(db, {"event": "order_created", ...})   # any time before committing
     await events.commit_and_publish(db)                   # instead of db.commit()
 
-At commit time each recorded event gets the restaurant's next sequence number (taken under
-the restaurant row lock, which is the last lock the transaction takes) and is written to the
+At commit time each recorded event gets the tenant's next sequence number (taken under
+the tenant row lock, which is the last lock the transaction takes) and is written to the
 ``events`` table in the same transaction. Only after the commit succeeds are they published,
 reading the log in sequence order. So an event is never sent for a change that
 didn't happen, never lost for one that did, and every screen sees events in commit order.
@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.tenant import require_tenant
 from app.models.event import Event
-from app.models.tenant import Restaurant
+from app.models.tenant import Tenant
 
 _PENDING = "pending_events"
 log = logging.getLogger("tablio.realtime")
@@ -28,13 +28,6 @@ def event_table_id(message: dict) -> str | None:
     for source in (message, message.get("order") or {}, message.get("request") or {}):
         if source.get("table_id"):
             return source["table_id"]
-    return None
-
-
-def event_branch_id(message: dict) -> str | None:
-    for source in (message, message.get("order") or {}, message.get("request") or {}):
-        if source.get("branch_id"):
-            return source["branch_id"]
     return None
 
 
@@ -55,10 +48,10 @@ async def commit_and_publish(db: AsyncSession) -> list[Event]:
     if pending:
         ctx = require_tenant()
         bump = (
-            update(Restaurant)
-            .where(Restaurant.id == ctx.restaurant_id)
-            .values(event_seq=Restaurant.event_seq + len(pending))
-            .returning(Restaurant.event_seq)
+            update(Tenant)
+            .where(Tenant.id == ctx.tenant_id)
+            .values(event_seq=Tenant.event_seq + len(pending))
+            .returning(Tenant.event_seq)
             .execution_options(synchronize_session=False)
         )
         last = (await db.execute(bump)).scalar_one()
@@ -68,7 +61,6 @@ async def commit_and_publish(db: AsyncSession) -> list[Event]:
                 Event(
                     seq=last - len(pending) + 1 + offset,
                     type=message["event"],
-                    branch_id=event_branch_id(message),
                     table_id=event_table_id(message),
                     payload=message,
                     created_at=now,
@@ -83,10 +75,10 @@ async def commit_and_publish(db: AsyncSession) -> list[Event]:
     if logged:
         from app.api.ws import manager  # the publisher lives with the sockets
 
-        rid = logged[0].restaurant_id
+        rid = logged[0].tenant_id
         manager.notify(rid, logged[0].seq)
         try:
             await manager.publish_pending(rid)
         except Exception:  # noqa: BLE001 – committed is committed; the poller sends it
-            log.exception("publish after commit failed", extra={"restaurant_id": rid})
+            log.exception("publish after commit failed", extra={"tenant_id": rid})
     return logged

@@ -8,7 +8,7 @@ from sqlalchemy import JSON, DateTime, Float, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.db.tenancy import BranchScoped, TenantScoped, tenant_table_args
+from app.db.tenancy import TenantScoped, tenant_table_args
 from app.models.table import Table
 
 
@@ -28,9 +28,9 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-class ServiceRequest(TenantScoped, BranchScoped, Base):
+class ServiceRequest(TenantScoped, Base):
     __tablename__ = "service_requests"
-    __table_args__ = tenant_table_args("service_requests", refs={"table_id": "tables"}, branch=True)
+    __table_args__ = tenant_table_args("service_requests", refs={"table_id": "tables"})
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     table_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
@@ -51,9 +51,9 @@ class ServiceRequest(TenantScoped, BranchScoped, Base):
         return self.table.number if self.table is not None else None
 
 
-class Feedback(TenantScoped, BranchScoped, Base):
+class Feedback(TenantScoped, Base):
     __tablename__ = "feedback"
-    __table_args__ = tenant_table_args("feedback", refs={"table_id": "tables"}, branch=True)
+    __table_args__ = tenant_table_args("feedback", refs={"table_id": "tables"})
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     table_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
@@ -64,11 +64,11 @@ class Feedback(TenantScoped, BranchScoped, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
 
 
-class TabClosure(TenantScoped, BranchScoped, Base):
+class TabClosure(TenantScoped, Base):
     """A table's tab was paid and closed: how much, how, by whom. One row per closed tab."""
 
     __tablename__ = "tab_closures"
-    __table_args__ = tenant_table_args("tab_closures", refs={"table_id": "tables"}, branch=True)
+    __table_args__ = tenant_table_args("tab_closures", refs={"table_id": "tables"})
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     table_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)

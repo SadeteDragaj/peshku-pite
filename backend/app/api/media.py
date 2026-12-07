@@ -45,7 +45,7 @@ async def upload(
             detail=f"Image is larger than {settings.MEDIA_MAX_BYTES // (1024 * 1024)} MB",
         )
     try:
-        stored = await run_in_threadpool(media.store, actor.restaurant.id, kind, data)
+        stored = await run_in_threadpool(media.store, actor.tenant.id, kind, data)
     except media.MediaError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
     db.add(

@@ -45,7 +45,6 @@ class ZoneRead(BaseModel):
     id: str
     name: str
     sort_order: int
-    branch_id: str
 
     model_config = {"from_attributes": True}
 
@@ -220,7 +219,7 @@ async def update_table(table_id: str, body: TableUpdate, db: AsyncSession = Depe
         if zone_id:
             await _zone(db, zone_id)
         table.zone_id = zone_id
-    events.record(db, {"event": "table_activity", "table_id": table.id, "branch_id": table.branch_id})
+    events.record(db, {"event": "table_activity", "table_id": table.id})
     await events.commit_and_publish(db)
     await db.refresh(table)
     return table
@@ -280,7 +279,7 @@ async def tables_qr_pdf(
     tables = (await db.execute(query)).scalars().all()
     if not tables or (wanted and len(tables) != len(set(wanted))):
         raise HTTPException(status_code=404, detail="Table not found")
-    pdf = qr_pdf(actor.restaurant.name, [(f"Tavolina {t.number}", _guest_url(base, t)) for t in tables], layout)
-    name = f"{actor.restaurant.slug}-qr-{tables[0].number if len(tables) == 1 else 'all'}.pdf"
+    pdf = qr_pdf(actor.tenant.name, [(f"Tavolina {t.number}", _guest_url(base, t)) for t in tables], layout)
+    name = f"{actor.tenant.slug}-qr-{tables[0].number if len(tables) == 1 else 'all'}.pdf"
     disposition = f'attachment; filename="{name}"'
     return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": disposition})

@@ -10,7 +10,7 @@ from app.models.order import Order, OrderItem
 from app.models.table import Table
 from app.tests.conftest import TENANT_A, async_session_test, make_tenant
 
-TENANT_B = TenantContext(restaurant_id="rest-b", slug="restaurant-b", default_branch_id="branch-b")
+TENANT_B = TenantContext(tenant_id="rest-b", slug="restaurant-b")
 
 
 @pytest.fixture
@@ -78,23 +78,45 @@ async def test_writes_to_other_restaurant_are_rejected(data):
         with pytest.raises(TenantViolation):
             await db.flush()
     async with await _as(TENANT_A) as db:
-        db.add(MenuCategory(name="x", restaurant_id=TENANT_B.restaurant_id))
+        db.add(MenuCategory(name="x", tenant_id=TENANT_B.tenant_id))
         with pytest.raises(TenantViolation):
             await db.flush()
     async with await _as(TENANT_A) as db:
         mine = await db.get(MenuCategory, "a-cat")
-        mine.restaurant_id = TENANT_B.restaurant_id  # moving a row between restaurants
+        mine.tenant_id = TENANT_B.tenant_id  # moving a row between restaurants
         with pytest.raises(TenantViolation):
             await db.flush()
 
 
 @pytest.mark.asyncio
-async def test_new_rows_are_stamped_with_restaurant_and_branch(data):
+async def test_new_rows_are_stamped_with_their_tenant(data):
     async with await _as(TENANT_A) as db:
         t = Table(number=12)
         db.add(t)
         await db.flush()
-        assert (t.restaurant_id, t.branch_id) == (TENANT_A.restaurant_id, TENANT_A.default_branch_id)
+        assert t.tenant_id == TENANT_A.tenant_id
+
+
+@pytest.mark.asyncio
+async def test_users_belong_to_one_tenant_and_only_super_admins_to_none(data):
+    from app.models.user import User
+
+    async with await _as(TENANT_A) as db:
+        db.add(User(id="u-x", email="x@a.com", hashed_password="h"))
+        await db.flush()
+        assert (await db.get(User, "u-x")).tenant_id == TENANT_A.tenant_id
+        await db.commit()
+    async with await _as(TENANT_B) as db:
+        assert await db.get(User, "u-x") is None  # B can't see or sign in A's staff
+    async with async_session_test() as db:
+        db.add(User(id="u-sa", email="sa@x.com", hashed_password="h", is_superadmin=True))
+        with pytest.raises(TenantContextMissing):
+            await db.flush()  # no tenant and no system scope
+    async with async_session_test() as db:
+        with system_scope():
+            db.add(User(id="u-sa", email="sa@x.com", hashed_password="h", is_superadmin=True))
+            await db.commit()
+            assert (await db.get(User, "u-sa")).tenant_id is None
 
 
 @pytest.mark.asyncio
@@ -102,7 +124,7 @@ async def test_database_refuses_cross_restaurant_references(data):
     """Composite FKs: even with the ORM guard bypassed, A's row can't point at B's."""
     async with async_session_test() as db:
         with system_scope():
-            db.add(MenuItem(category_id="b-cat", name="x", price=1, restaurant_id=TENANT_A.restaurant_id))
+            db.add(MenuItem(category_id="b-cat", name="x", price=1, tenant_id=TENANT_A.tenant_id))
             with pytest.raises(IntegrityError):
                 await db.flush()
 

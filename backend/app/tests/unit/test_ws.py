@@ -55,9 +55,9 @@ async def test_accepts_staff_and_table(db_session):
 
 
 def test_tablet_only_sees_its_own_table():
-    table1 = Subscriber(restaurant_id="rest-a", kind="table", table_id="t-1")
-    staff = Subscriber(restaurant_id="rest-a", kind="staff")
-    a = {"restaurant_id": "rest-a"}
+    table1 = Subscriber(tenant_id="rest-a", kind="table", table_id="t-1")
+    staff = Subscriber(tenant_id="rest-a", kind="staff")
+    a = {"tenant_id": "rest-a"}
     other = {**a, "event": "order_created", "table_id": "t-2", "order": {"table_id": "t-2"}}
     mine = {**a, "event": "order_status_changed", "order": {"table_id": "t-1"}}
     request = {**a, "event": "service_request", "request": {"table_id": "t-1"}}
@@ -71,11 +71,11 @@ def test_tablet_only_sees_its_own_table():
 
 def test_nobody_sees_another_restaurants_events():
     for sub in (
-        Subscriber(restaurant_id="rest-b", kind="staff"),
-        Subscriber(restaurant_id="rest-b", kind="table", table_id="t-1"),
+        Subscriber(tenant_id="rest-b", kind="staff"),
+        Subscriber(tenant_id="rest-b", kind="table", table_id="t-1"),
     ):
         for evt in ("order_created", "menu_changed", "staff_changed"):
-            assert not should_receive(sub, {"restaurant_id": "rest-a", "event": evt, "table_id": "t-1"})
+            assert not should_receive(sub, {"tenant_id": "rest-a", "event": evt, "table_id": "t-1"})
         assert not should_receive(sub, {"event": "order_created"})  # unstamped = nobody
 
 
@@ -87,12 +87,12 @@ def test_events_are_stamped_from_the_log_not_the_payload():
     from app.models.event import Event
 
     evt = Event(
-        restaurant_id="rest-a",
+        tenant_id="rest-a",
         seq=7,
         type="order_created",
-        payload={"event": "order_created", "restaurant_id": "rest-b"},
+        payload={"event": "order_created", "tenant_id": "rest-b"},
         created_at=datetime.now(timezone.utc),
     )
     msg = envelope(evt)
-    assert msg["restaurant_id"] == "rest-a" and msg["seq"] == 7
-    assert not should_receive(Subscriber(restaurant_id="rest-b", kind="staff"), msg)
+    assert msg["tenant_id"] == "rest-a" and msg["seq"] == 7
+    assert not should_receive(Subscriber(tenant_id="rest-b", kind="staff"), msg)

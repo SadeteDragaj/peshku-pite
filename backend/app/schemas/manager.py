@@ -19,7 +19,6 @@ class StaffMember(BaseModel):
     active: bool
     created_at: datetime
     table_numbers: list[int] = []
-    branch_ids: list[str] = []  # empty = every branch
 
 
 class StaffCreate(BaseModel):
@@ -27,7 +26,6 @@ class StaffCreate(BaseModel):
     full_name: str = Field(min_length=1, max_length=120)
     password: str = Field(min_length=8, max_length=128)
     role: StaffRole = "waiter"
-    branch_ids: list[str] = []
 
 
 class StaffUpdate(BaseModel):
@@ -35,7 +33,6 @@ class StaffUpdate(BaseModel):
     role: StaffRole | None = None
     password: str | None = Field(default=None, min_length=8, max_length=128)
     active: bool | None = None
-    branch_ids: list[str] | None = None
 
 
 # ---------------------------------------------------------------------------

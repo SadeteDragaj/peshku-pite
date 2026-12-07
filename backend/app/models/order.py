@@ -9,7 +9,7 @@ from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text,
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.db.tenancy import BranchScoped, TenantScoped, tenant_table_args
+from app.db.tenancy import TenantScoped, tenant_table_args
 
 if TYPE_CHECKING:
     from app.models.table import Table
@@ -23,14 +23,13 @@ class OrderStatus(StrEnum):
     VOIDED = "voided"
 
 
-class Order(TenantScoped, BranchScoped, Base):
+class Order(TenantScoped, Base):
     __tablename__ = "orders"
     __table_args__ = tenant_table_args(
         "orders",
         # A retried request (lost response, offline queue, double tap) never makes a second order
-        UniqueConstraint("restaurant_id", "client_request_id", name="uq_orders_restaurant_client_request"),
+        UniqueConstraint("tenant_id", "client_request_id", name="uq_orders_tenant_client_request"),
         refs={"table_id": "tables"},
-        branch=True,
         referenced=True,
     )
 

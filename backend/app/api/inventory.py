@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import get_current_user, get_db, require
+from app.core.deps import get_current_user, get_db, require, require_staff_feature
 from app.core.permissions import Perm
 from app.models.inventory import (
     InventoryItem,
@@ -25,7 +25,7 @@ from app.schemas.inventory import (
 )
 from app.schemas.menu import PaginatedResponse
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_staff_feature("inventory"))])
 
 _admin = [Depends(require(Perm.INVENTORY))]
 _staff = [Depends(require(Perm.ORDERS_VIEW))]

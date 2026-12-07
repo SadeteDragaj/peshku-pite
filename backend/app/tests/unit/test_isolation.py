@@ -17,6 +17,7 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.core.security import hash_password
 from app.core.tenant import TenantContext, system_scope
+from app.core.tenant_resolver import cache
 from app.db.base import Base
 from app.db.tenancy import TenantScoped
 from app.main import app
@@ -25,11 +26,11 @@ from app.models.menu import MenuCategory, MenuItem
 from app.models.order import Order, OrderItem, OrderStatus
 from app.models.service import Feedback, ServiceRequest
 from app.models.table import Table
-from app.models.tenant import Device, Invite, Restaurant, SupportSession, Zone
+from app.models.tenant import Device, Tenant, Zone
 from app.models.user import User
 from app.tests.conftest import TENANT_A, async_session_test, auth_for, make_tenant
 
-TENANT_B = TenantContext(restaurant_id="rest-b", slug="restaurant-b", default_branch_id="branch-b")
+TENANT_B = TenantContext(tenant_id="rest-b", slug="restaurant-b")
 SECRET = "B-SECRET"
 PW = "StrongPass1!"
 
@@ -98,19 +99,6 @@ async def _populate(ctx: TenantContext, p: str, marker: str) -> None:
                     pairing_code_hash=f"{p}-code-hash",
                     pairing_expires_at=datetime.now(timezone.utc) + timedelta(minutes=10),
                 ),
-                SupportSession(
-                    id=f"{p}-support",
-                    admin_id=f"{p}-owner",
-                    reason=f"{marker} printer help",
-                    expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
-                ),
-                Invite(
-                    id=f"{p}-invite",
-                    email=f"{p}-new@x.com",
-                    role="waiter",
-                    token_hash=f"{p}-token-hash",
-                    expires_at=datetime.now(timezone.utc) + timedelta(days=7),
-                ),
             ]
         )
         await db.commit()
@@ -125,22 +113,26 @@ async def _snapshot_b() -> dict:
                 cls = mapper.class_
                 if not issubclass(cls, TenantScoped):
                     continue
-                rows = (
-                    (await db.execute(select(cls).where(cls.restaurant_id == TENANT_B.restaurant_id))).scalars().all()
-                )
+                rows = (await db.execute(select(cls).where(cls.tenant_id == TENANT_B.tenant_id))).scalars().all()
                 snap[cls.__name__] = sorted(
                     (tuple((c.key, repr(getattr(r, c.key))) for c in mapper.column_attrs) for r in rows), key=repr
                 )
             users = (await db.execute(select(User).where(User.id.like("b-%")))).scalars().all()
             snap["User"] = sorted((u.id, u.hashed_password, u.full_name, u.active) for u in users)
-            b = await db.get(Restaurant, TENANT_B.restaurant_id)
-            snap["Restaurant"] = (b.name, b.status, b.plan, repr(b.branding), repr(b.settings), repr(b.live_at))
+            b = await db.get(Tenant, TENANT_B.tenant_id)
+            snap["Tenant"] = tuple((c.key, repr(getattr(b, c.key))) for c in Tenant.__mapper__.column_attrs)
     return snap
 
 
 @pytest_asyncio.fixture
 async def two(db_session):
     await make_tenant(db_session, TENANT_B, "Restaurant B")
+    async with async_session_test() as db:  # every feature on, so every endpoint is reachable
+        with system_scope():
+            for t in (await db.execute(select(Tenant))).scalars():
+                t.features = {"inventory": True}
+            await db.commit()
+    cache.invalidate()
     await _populate(TENANT_A, "a", "A-VISIBLE")
     await _populate(TENANT_B, "b", SECRET)
     return auth_for("a-owner", "owner")
@@ -170,10 +162,8 @@ READS = [
     "/api/manager/tables",
     "/api/manager/reviews",
     "/api/waiter/me/summary",
-    "/api/branches/",
     "/api/devices/",
-    "/api/invites/",
-    "/api/restaurant/billing",
+    "/api/tenant/config",
     "/api/restaurant/settings",
     "/api/orders/completed",
     "/api/waiter/floor",
@@ -181,13 +171,11 @@ READS = [
     "/api/manager/reports?period=month",
     "/api/manager/reports/export?format=csv&period=month",
     "/api/tables/zones",
-    "/api/restaurant/support-sessions",
-    "/api/onboarding/status",
 ]
 
 # Lists that must show A's own data – proves the reads above aren't vacuously empty
 NON_EMPTY = {"/api/menu/items", "/api/orders/", "/api/waiter/tables", "/api/manager/staff", "/api/manager/reviews",
-             "/api/inventory/items", "/api/tables/", "/api/branches/", "/api/devices/", "/api/invites/"}  # fmt: skip
+             "/api/inventory/items", "/api/tables/", "/api/devices/"}  # fmt: skip
 
 
 @pytest.mark.asyncio
@@ -198,7 +186,7 @@ async def test_reads_never_show_other_restaurant(client: AsyncClient, two, path)
     assert SECRET not in resp.text
     assert '"b-' not in resp.text and "b-key" not in resp.text
     if path in NON_EMPTY:
-        assert resp.status_code == 200 and any(m in resp.text for m in ("A-VISIBLE", '"a-', '"branch-a"'))
+        assert resp.status_code == 200 and any(m in resp.text for m in ("A-VISIBLE", '"a-'))
 
 
 # --------------------------------------------------------------------------- staff writes
@@ -265,16 +253,9 @@ WRITES = [
     ("PUT", "/api/manager/tables/a-t7/waiter", {"waiter_id": "b-waiter"}),
     ("PUT", "/api/menu/items/b-item/availability", {"available": False}),
     ("PUT", "/api/manager/tables/b-t7/pause", {"paused": True}),
-    ("PUT", "/api/branches/branch-b/pause", {"paused": True}),
     ("POST", "/api/devices/", {"kind": "table", "table_id": "b-t7"}),
-    ("POST", "/api/devices/", {"kind": "kitchen", "branch_id": "branch-b"}),
     ("POST", "/api/devices/b-dev/code", None),
     ("DELETE", "/api/devices/b-dev", None),
-    ("DELETE", "/api/invites/b-invite", None),
-    ("POST", "/api/invites/", {"email": "x@x.com", "role": "waiter", "branch_ids": ["branch-b"]}),
-    ("POST", "/api/manager/staff", {"email": "y@x.com", "full_name": "Y", "password": "Strong123!", "branch_ids": ["branch-b"]}),
-    ("PATCH", "/api/manager/staff/a-waiter", {"branch_ids": ["branch-b"]}),
-    ("POST", "/api/restaurant/support-sessions/b-support/end", None),
     ("POST", "/api/tables/bulk", {"from_number": 50, "count": 2, "zone_id": "b-zone"}),
 ]
 
@@ -343,7 +324,9 @@ async def test_guest_cannot_order_or_cancel_across_restaurants(client: AsyncClie
     tab = (await client.get(f"/api/guest/{A}/tables/7/tab", headers=a_key)).text
     assert SECRET not in tab and "A-VISIBLE" in tab
     # A basket on A's table 7 marks only A's table 7; A's key does nothing at B's table 7
-    assert (await client.post(f"/api/guest/{A}/tables/7/activity", headers=a_key, json={"basket": 2})).status_code == 204
+    assert (
+        await client.post(f"/api/guest/{A}/tables/7/activity", headers=a_key, json={"basket": 2})
+    ).status_code == 204
     assert (await client.post(f"/api/guest/{B}/tables/7/activity", headers=a_key, json={"basket": 2})).status_code in (
         401,
         403,
@@ -363,8 +346,8 @@ async def test_guest_order_lands_in_its_restaurant(client: AsyncClient, two):
     async with async_session_test() as db:
         with system_scope():
             order = await db.get(Order, resp.json()["id"])
-            assert (order.restaurant_id, order.branch_id) == (TENANT_B.restaurant_id, TENANT_B.default_branch_id)
-            assert {i.restaurant_id for i in order.items} == {TENANT_B.restaurant_id}
+            assert order.tenant_id == TENANT_B.tenant_id
+            assert {i.tenant_id for i in order.items} == {TENANT_B.tenant_id}
     # …and A's staff don't see it
     assert resp.json()["id"] not in (await client.get("/api/orders/", headers=two)).text
 
@@ -377,35 +360,34 @@ async def test_demo_links_only_for_own_restaurant(client: AsyncClient, two, monk
 
 
 @pytest.mark.asyncio
-async def test_suspended_restaurant_is_unavailable_to_guests(client: AsyncClient, two):
+async def test_inactive_tenant_is_unavailable_to_guests(client: AsyncClient, two):
     async with async_session_test() as db:
-        restaurant = await db.get(Restaurant, TENANT_B.restaurant_id)
-        restaurant.status = "suspended"
-        await db.commit()
+        with system_scope():
+            (await db.get(Tenant, TENANT_B.tenant_id)).is_active = False
+            await db.commit()
+    cache.invalidate()
     resp = await client.get(f"/api/guest/{B}/menu")
-    assert resp.status_code == 403 and resp.json()["detail"] == "restaurant_unavailable"
+    assert resp.status_code == 403 and resp.json()["detail"] == "tenant_inactive"
+    assert (await client.get(f"/api/guest/{A}/menu")).status_code == 200
 
 
 @pytest.mark.asyncio
 async def test_token_cannot_be_pointed_at_another_restaurant(client: AsyncClient, two):
-    resp = await client.get("/api/orders/", headers={**two, "X-Restaurant": B})
+    resp = await client.get("/api/orders/", headers={**two, "X-Tenant": B})
     assert resp.status_code == 403
 
 
 @pytest.mark.asyncio
 async def test_owner_settings_touch_only_own_restaurant(client: AsyncClient, two):
     before = await _snapshot_b()
-    resp = await client.put("/api/restaurant/branding", headers=two, json={"accent": "#112233"})
-    assert resp.status_code == 200 and resp.json()["accent"] == "#112233"
+    resp = await client.put("/api/restaurant/branding", headers=two, json={"primary_color": "#112233"})
+    assert resp.status_code == 200 and resp.json()["primary_color"] == "#112233"
     resp = await client.put("/api/restaurant/settings", headers=two, json={"kitchen_warn_min": 6})
     assert resp.status_code == 200 and resp.json()["kitchen_warn_min"] == 6
-    resp = await client.post("/api/restaurant/deletion-request", headers=two, json={"confirm_slug": B})
-    assert resp.status_code == 400  # B's name doesn't confirm A's deletion
-    resp = await client.post("/api/restaurant/deletion-request", headers=two, json={"confirm_slug": A})
-    assert resp.status_code == 202
-    resp = await client.put("/api/onboarding/step", headers=two, json={"step": 5, "qr_downloaded": True})
-    assert resp.status_code == 200 and resp.json()["checklist"]["qr_downloaded"]
-    assert (await client.post("/api/onboarding/go-live", headers=two)).status_code == 200
+    resp = await client.put("/api/restaurant/ordering-paused", headers=two, json={"paused": True})
+    assert resp.status_code == 200
+    b_tablet = await client.get(f"/api/guest/{B}/tables/7", headers={"X-Table-Key": "b-key"})
+    assert b_tablet.json()["ordering_paused"] is False
     assert await _snapshot_b() == before
 
 
@@ -428,23 +410,6 @@ async def test_pairing_code_only_works_in_its_restaurant(client: AsyncClient, tw
     assert resp.status_code == 200 and resp.json()["restaurant_slug"] == B
 
 
-@pytest.mark.asyncio
-async def test_invite_link_joins_only_its_restaurant(client: AsyncClient, two):
-    from app.api.invites import _hash
-
-    async with async_session_test() as db:
-        with system_scope():
-            (await db.get(Invite, "b-invite")).token_hash = _hash("b-token")
-            await db.commit()
-    preview = (await client.get("/api/invites/token/b-token")).json()
-    assert preview["restaurant_slug"] == B
-    resp = await client.post("/api/invites/token/b-token/accept", json={"password": "Joining123!", "full_name": "N"})
-    assert resp.status_code == 200 and resp.json()["restaurant_slug"] == B
-    # The new member's token doesn't open A
-    hdr = {"Authorization": f"Bearer {resp.json()['access_token']}", "X-Restaurant": A}
-    assert (await client.get("/api/orders/", headers=hdr)).status_code == 403
-
-
 # --------------------------------------------------------------------------- coverage
 GUEST_TESTED = {
     ("GET", "/api/guest/{slug}/restaurant"),
@@ -462,47 +427,25 @@ GUEST_TESTED = {
 NOT_TENANT_DATA = {
     ("POST", "/api/auth/login"),  # test_auth
     ("POST", "/api/auth/refresh"),
-    ("GET", "/api/platform/me"),  # test_roles: platform only
-    ("GET", "/api/platform/restaurants"),
-    # Super-admin only; each one binds the request to the restaurant it names – test_platform.py
-    ("GET", "/api/platform/plans"),
-    ("GET", "/api/platform/metrics"),
-    ("POST", "/api/platform/demo/reset"),  # only ever the is_demo restaurant (test_demo)
-    ("POST", "/api/platform/restaurants/from-demo"),  # copies into a brand-new tenant (test_demo)
-    ("GET", "/api/platform/restaurants/{restaurant_id}"),
-    ("PUT", "/api/platform/restaurants/{restaurant_id}/plan"),
-    ("POST", "/api/platform/restaurants/{restaurant_id}/trial"),
-    ("POST", "/api/platform/restaurants/{restaurant_id}/suspend"),
-    ("POST", "/api/platform/restaurants/{restaurant_id}/reactivate"),
-    ("POST", "/api/platform/restaurants/{restaurant_id}/support"),
-    ("POST", "/api/platform/restaurants/{restaurant_id}/support/{session_id}/end"),
+    # Super-admin only: list tenants, switch one on/off – test_roles
+    ("GET", "/api/platform/tenants"),
+    ("PUT", "/api/platform/tenants/{tenant_id}/active"),
 }
-PUBLIC_TESTED = {  # no login; the code / token names the restaurant – tests below
+PUBLIC_TESTED = {  # no login; the code / URL names the restaurant – tests above
     ("POST", "/api/devices/pair"),
-    ("GET", "/api/invites/token/{token}"),
-    ("POST", "/api/invites/token/{token}/accept"),
-    # sign-up creates a brand-new restaurant; the slug check reads only whether a slug is free
-    ("GET", "/api/onboarding/slug"),
-    ("POST", "/api/onboarding/signup"),
-    ("GET", "/api/demo"),  # test_demo
-    ("POST", "/api/demo/login"),  # test_demo: signs in to the demo only
 }
 CREATES_OWN_ROWS = {  # only ever create rows in the caller's restaurant (auto-stamped)
     ("POST", "/api/menu/categories"),
     ("POST", "/api/inventory/items"),
     ("POST", "/api/tables/"),
     ("POST", "/api/tables/zones"),
-    ("POST", "/api/branches/"),
-    ("POST", "/api/invites/"),
     # files go under the caller's own restaurant prefix – test_theming.py checks the path
     ("POST", "/api/media/{kind}"),
 }
-OWN_RESTAURANT_ONLY = {  # act on the caller's own restaurant row – test_owner_settings_touch_only_own_restaurant
+OWN_RESTAURANT_ONLY = {  # act on the caller's own tenant row – test_owner_settings_touch_only_own_restaurant
     ("PUT", "/api/restaurant/branding"),
-    ("POST", "/api/restaurant/deletion-request"),
     ("PUT", "/api/restaurant/settings"),
-    ("PUT", "/api/onboarding/step"),
-    ("POST", "/api/onboarding/go-live"),
+    ("PUT", "/api/restaurant/ordering-paused"),
 }
 
 

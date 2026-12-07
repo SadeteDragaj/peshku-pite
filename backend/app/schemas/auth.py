@@ -8,7 +8,7 @@ from pydantic import BaseModel, EmailStr
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
-    # Restaurant slug to sign into; omitted = the user's first restaurant
+    # Tenant slug the sign-in page belongs to (optional): must be the user's own
     restaurant: str | None = None
 
 
@@ -25,12 +25,11 @@ class TokenResponse(BaseModel):
 
 
 class RestaurantBrief(BaseModel):
+    """The tenant the caller works for."""
+
     id: str
     slug: str
     name: str
-    status: str = "active"  # trial | active | suspended
-    live: bool = True  # False while a new restaurant is still being set up (onboarding)
-    is_demo: bool = False
 
 
 class MeResponse(BaseModel):
@@ -42,7 +41,4 @@ class MeResponse(BaseModel):
     created_at: datetime
     # What the UI may offer; the API enforces it regardless (app.core.permissions)
     permissions: list[str] = []
-    branch_ids: list[str] = []  # empty = every branch
     is_device: bool = False  # a paired kitchen display, not a person
-    # Set when this is Tablio support on time-limited access: when that access ends
-    support_until: datetime | None = None

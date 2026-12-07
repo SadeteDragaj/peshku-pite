@@ -32,8 +32,8 @@ def verify_password(plain: str, hashed: str) -> bool:
 # Roles
 # ---------------------------------------------------------------------------
 class Role(StrEnum):
-    """A member's role in one restaurant (``Membership.role``). Platform super-admins are
-    ``User.is_superadmin`` and have no restaurant role. What each role may do is in
+    """A staff member's role in their tenant (``User.role``). Platform super-admins are
+    ``User.is_superadmin`` and have no tenant role. What each role may do is in
     ``app.core.permissions``."""
 
     OWNER = "owner"
@@ -74,6 +74,12 @@ def create_device_token(data: dict, expires_delta: timedelta | None = None) -> s
     expire = datetime.now(timezone.utc) + (expires_delta or timedelta(days=settings.DEVICE_TOKEN_EXPIRE_DAYS))
     to_encode.update({"exp": expire, "type": "device"})
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+
+
+def token_tenant(payload: dict) -> tuple[str | None, str | None]:
+    """(tenant id, slug) a token is for. Tokens issued before the Tenants table (still on paired
+    kitchen displays for up to a year) name them ``rid`` / ``rs``; they keep working."""
+    return payload.get("tid") or payload.get("rid"), payload.get("ts") or payload.get("rs")
 
 
 def decode_token(token: str) -> dict | None:

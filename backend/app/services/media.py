@@ -2,7 +2,7 @@
 
 Every upload is decoded (so only real JPEG / PNG / WebP images get through), turned upright,
 stripped of metadata (EXIF can carry GPS positions), resized for where it is shown and saved as
-WebP under the restaurant's own prefix: ``<MEDIA_ROOT>/<restaurant_id>/<kind>/<random>.webp``.
+WebP under the restaurant's own prefix: ``<MEDIA_ROOT>/<tenant_id>/<kind>/<random>.webp``.
 Dish photos also get a small ``-480`` copy for menu cards.
 
 Files are public by URL (guests need them) with unguessable names. Replaced files are kept;
@@ -83,9 +83,9 @@ def process(data: bytes, kind: str) -> list[tuple[str, bytes, int, int]]:
     return out
 
 
-def store(restaurant_id: str, kind: str, data: bytes) -> Stored:
+def store(tenant_id: str, kind: str, data: bytes) -> Stored:
     versions = process(data, kind)
-    folder = root() / restaurant_id / kind
+    folder = root() / tenant_id / kind
     folder.mkdir(parents=True, exist_ok=True)
     name = secrets.token_urlsafe(12).replace("-", "x").replace("_", "y")
     urls = []
@@ -94,12 +94,12 @@ def store(restaurant_id: str, kind: str, data: bytes) -> Stored:
         tmp = path.with_suffix(".tmp")
         tmp.write_bytes(blob)
         os.replace(tmp, path)  # never a half-written file at the public URL
-        urls.append(f"{settings.MEDIA_URL}/{restaurant_id}/{kind}/{path.name}")
+        urls.append(f"{settings.MEDIA_URL}/{tenant_id}/{kind}/{path.name}")
     _, blob, w, h = versions[0]
     return Stored(url=urls[0], width=w, height=h, bytes=len(blob), small_url=urls[1] if len(urls) > 1 else None)
 
 
-def check_image_url(url: str, restaurant_id: str) -> str:
+def check_image_url(url: str, tenant_id: str) -> str:
     """An image URL a restaurant may use: its own uploads, the app's static files, or http(s).
 
     Raises ValueError for anything else – another restaurant's uploads, javascript:/data: URLs,
@@ -114,6 +114,6 @@ def check_image_url(url: str, restaurant_id: str) -> str:
     if not url.startswith("/") or url.startswith("//") or ".." in url or "\\" in url:
         raise ValueError("image links must start with https:// or be an uploaded image")
     m = re.match(rf"^{re.escape(settings.MEDIA_URL)}/([^/]+)/", url)
-    if url.startswith(settings.MEDIA_URL + "/") and (not m or m.group(1) != restaurant_id):
+    if url.startswith(settings.MEDIA_URL + "/") and (not m or m.group(1) != tenant_id):
         raise ValueError("this image belongs to another restaurant")
     return url

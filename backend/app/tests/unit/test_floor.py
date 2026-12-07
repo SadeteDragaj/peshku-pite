@@ -10,7 +10,6 @@ from app.core.tenant import system_scope
 from app.models.menu import MenuCategory, MenuItem
 from app.models.service import TabClosure
 from app.models.table import Table
-from app.models.tenant import Membership
 from app.models.user import User
 from app.tests.conftest import async_session_test, auth_for
 from app.tests.unit.test_realtime import FakeWs
@@ -243,12 +242,12 @@ async def test_staff_on_shift_is_tracked_at_most_once_a_minute(client: AsyncClie
     await client.get("/api/waiter/floor", headers=ANA)
     async with async_session_test() as db:
         with system_scope():
-            seen = (await db.execute(select(Membership.last_seen_at).where(Membership.user_id == "u-ana"))).scalar_one()
+            seen = (await db.execute(select(User.last_seen_at).where(User.id == "u-ana"))).scalar_one()
     assert seen is not None
     await client.get("/api/waiter/floor", headers=ANA)
     async with async_session_test() as db:
         with system_scope():
             again = (
-                await db.execute(select(Membership.last_seen_at).where(Membership.user_id == "u-ana"))
+                await db.execute(select(User.last_seen_at).where(User.id == "u-ana"))
             ).scalar_one()
     assert again == seen

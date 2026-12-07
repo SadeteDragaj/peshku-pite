@@ -68,22 +68,30 @@ def test_mid_tones_that_fail_aa_are_refused_with_passing_suggestions():
 
 @pytest.mark.asyncio
 async def test_branding_rejects_low_contrast_accents_and_unknown_fonts(client: AsyncClient, crew):
-    res = await client.put("/api/restaurant/branding", json={"accent": "#7A7A7A"}, headers=OWNER)
+    res = await client.put("/api/restaurant/branding", json={"accent_color": "#7A7A7A"}, headers=OWNER)
     assert res.status_code == 422 and "4.5:1" in res.text
-    res = await client.put("/api/restaurant/branding", json={"font": "comic-sans"}, headers=OWNER)
+    res = await client.put("/api/restaurant/branding", json={"font_family": "comic-sans"}, headers=OWNER)
     assert res.status_code == 422
-    res = await client.put("/api/restaurant/branding", json={"accent": "#1b4d8c", "font": "fraunces"}, headers=OWNER)
-    assert res.status_code == 200 and res.json()["accent"] == "#1B4D8C"
+    res = await client.put("/api/restaurant/branding", json={"primary_color": "navy"}, headers=OWNER)
+    assert res.status_code == 422
+    res = await client.put("/api/restaurant/branding", json={"accent": "#1b4d8c"}, headers=OWNER)
+    assert res.status_code == 422  # old field name: an error, not silently ignored
+    res = await client.put(
+        "/api/restaurant/branding", json={"accent_color": "#1b4d8c", "font_family": "fraunces"}, headers=OWNER
+    )
+    assert res.status_code == 200 and res.json()["accent_color"] == "#1B4D8C"
 
 
 @pytest.mark.asyncio
-async def test_the_public_payload_carries_a_ready_theme(client: AsyncClient, crew):
-    t = (await client.get("/api/guest/restaurant")).json()["theme"]
-    assert (t["accent"], t["accent_ink"], t["font"]) == ("#C8F135", theme.INK, "outfit")  # defaults
-    await client.put("/api/restaurant/branding", json={"accent": "#1B4D8C", "font": "lora"}, headers=OWNER)
-    t = (await client.get("/api/guest/restaurant")).json()["theme"]
-    assert (t["accent"], t["accent_ink"], t["font"]) == ("#1B4D8C", theme.WHITE, "lora")
-    assert "Lora" in t["font_family"] and t["contrast"] >= 4.5
+async def test_the_public_config_carries_a_ready_theme(client: AsyncClient, crew):
+    t = (await client.get("/api/guest/restaurant")).json()
+    assert (t["accent_color"], t["accent_ink"], t["font_family"]) == ("#C8F135", theme.INK, "outfit")  # defaults
+    await client.put(
+        "/api/restaurant/branding", json={"accent_color": "#1B4D8C", "font_family": "lora"}, headers=OWNER
+    )
+    t = (await client.get("/api/guest/restaurant")).json()
+    assert (t["accent_color"], t["accent_ink"], t["font_family"]) == ("#1B4D8C", theme.WHITE, "lora")
+    assert "Lora" in t["font_stack"]
 
 
 def test_status_colours_are_not_themeable():
@@ -100,7 +108,7 @@ async def test_upload_is_resized_stripped_and_stored_under_the_restaurant(client
     )
     assert res.status_code == 201, res.text
     body = res.json()
-    assert body["url"].startswith(f"/media/{TENANT_A.restaurant_id}/cover/") and body["url"].endswith(".webp")
+    assert body["url"].startswith(f"/media/{TENANT_A.tenant_id}/cover/") and body["url"].endswith(".webp")
     assert (body["width"], body["height"]) == (2000, 1000)
     path = media_root / Path(body["url"]).relative_to("/media")
     assert path.exists()
@@ -143,7 +151,7 @@ async def test_uploads_refuse_non_images_and_respect_roles(client: AsyncClient, 
 
 
 def test_image_links_from_another_restaurant_or_odd_schemes_are_refused():
-    own = TENANT_A.restaurant_id
+    own = TENANT_A.tenant_id
     assert media.check_image_url(f"/media/{own}/item/a.webp", own)
     assert media.check_image_url("/brand/logo-disc.png", own)
     assert media.check_image_url("https://cdn.example.com/a.jpg", own)
@@ -167,7 +175,7 @@ async def test_menu_and_branding_refuse_another_restaurants_images(client: Async
     assert res.status_code == 422
     res = await client.put("/api/restaurant/branding", json={"logo_url": stolen}, headers=OWNER)
     assert res.status_code == 422
-    own = f"/media/{TENANT_A.restaurant_id}/logo/x.webp"
+    own = f"/media/{TENANT_A.tenant_id}/logo/x.webp"
     assert (await client.put("/api/restaurant/branding", json={"logo_url": own}, headers=OWNER)).status_code == 200
 
 

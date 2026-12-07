@@ -122,7 +122,7 @@ def test_tenancy_migration_moves_everything_into_peshku_and_back(fresh_db, monke
     counts = _run(_counts)
     assert counts["orders"] == 2 and counts["users"] == 5
 
-    _alembic(monkeypatch, "upgrade", "head")
+    _alembic(monkeypatch, "upgrade", "0011")
 
     def check_upgraded(conn):
         assert _counts(conn) == counts
@@ -136,9 +136,6 @@ def test_tenancy_migration_moves_everything_into_peshku_and_back(fresh_db, monke
             ("u-admin", "owner", True), ("u-gone", "waiter", False), ("u-kitchen", "kitchen", True),
             ("u-waiter", "waiter", True),
         ]  # fmt: skip
-        # Schema now matches the models exactly
-        diff = compare_metadata(MigrationContext.configure(conn), Base.metadata)
-        assert diff == [], diff
         # The database itself refuses a cross-restaurant reference
         conn.execute(
             sa.text(
@@ -169,14 +166,14 @@ def test_tenancy_migration_moves_everything_into_peshku_and_back(fresh_db, monke
     assert _run(lambda c: c.execute(sa.text("SELECT role FROM users WHERE id = 'u-waiter'")).scalar()) == "admin"
     assert _run(lambda c: c.execute(sa.text("SELECT role FROM users WHERE id = 'u-admin'")).scalar()) == "admin"
 
-    _alembic(monkeypatch, "upgrade", "head")  # and up again
+    _alembic(monkeypatch, "upgrade", "0011")  # and up again
     assert _run(_counts) == counts
 
 
 def test_downgrade_refuses_with_a_second_restaurant(fresh_db, monkeypatch):
     _alembic(monkeypatch, "upgrade", "0005")
     _run(_script(PRE_TENANCY_DATA))
-    _alembic(monkeypatch, "upgrade", "head")
+    _alembic(monkeypatch, "upgrade", "0011")
     _run(
         lambda c: c.execute(
             sa.text(
@@ -192,7 +189,7 @@ def test_downgrade_refuses_with_a_second_restaurant(fresh_db, monkeypatch):
 
 def test_empty_database_migrates_cleanly(fresh_db, monkeypatch):
     _alembic(monkeypatch, "upgrade", "head")
-    assert _run(lambda c: c.execute(sa.text("SELECT count(*) FROM restaurants")).scalar()) == 0
+    assert _run(lambda c: c.execute(sa.text("SELECT count(*) FROM tenants")).scalar()) == 0
     assert _run(lambda c: compare_metadata(MigrationContext.configure(c), Base.metadata)) == []
 
 
@@ -274,3 +271,121 @@ def test_role_dashboards_migration_is_additive_and_reversible(fresh_db, monkeypa
     _run(check)
     _alembic(monkeypatch, "downgrade", "0009")
     assert _run(_counts) == counts
+
+
+# --------------------------------------------------------------------------- 0012 config tenancy
+AT_0011 = """
+UPDATE restaurants SET status = 'live', branding = '{"accent": "#e9963f", "font": "fraunces",
+  "colors": {"ink": "#183A3D", "teal": "#2F8C83", "cream": "#F6EFE3", "bad": "red"},
+  "logo_url": "/brand/logo-disc.png", "cover_url": "/brand/tiles.jpg", "tagline": "Peshk i freskët",
+  "display_name": "Peshku i Pitë"}', settings = '{"kitchen_warn_min": 6}' WHERE slug = 'peshku-i-pite';
+UPDATE menu_items SET image_url = '/menu/solo.jpg' WHERE id = 'm-solo';
+UPDATE menu_items SET image_url = 'https://cdn.example.com/sard.jpg' WHERE id = 'm-sard';
+UPDATE branches SET ordering_paused = true;
+UPDATE memberships SET last_seen_at = now() WHERE user_id = 'u-waiter';
+INSERT INTO restaurants (id, name, slug, status, plan, is_demo, timezone, currency, default_language, branding,
+  settings, created_at, updated_at) VALUES
+  ('r-salt', 'Salt', 'salt', 'suspended', 'starter', false, 'Europe/Rome', 'EUR', 'en', '{}', '{}', now(), now()),
+  ('r-demo', 'Demo', 'tablio-demo', 'live', 'pro', true, 'UTC', 'EUR', 'sq', '{}', '{}', now(), now());
+INSERT INTO branches (id, restaurant_id, name, slug, address, active, created_at, ordering_paused) VALUES
+  ('b-salt', 'r-salt', 'Salt', 'main', '', true, now(), false),
+  ('b-demo', 'r-demo', 'Demo', 'main', '', true, now(), false);
+INSERT INTO users (id, email, hashed_password, role, full_name, active, is_superadmin, created_at) VALUES
+  ('u-salt', 'owner@salt.al', 'x', 'owner', 'Salt', true, false, now()),
+  ('u-demo', 'demo-owner@tablio.app', 'x', 'owner', 'Demo', true, false, now()),
+  ('u-sa', 'ops@tablio.app', 'x', '', 'Ops', true, true, now());
+INSERT INTO memberships (id, restaurant_id, user_id, role, branch_ids, active, created_at) VALUES
+  ('ms-salt', 'r-salt', 'u-salt', 'owner', '[]', true, now()),
+  ('ms-demo', 'r-demo', 'u-demo', 'owner', '[]', true, now());
+INSERT INTO menu_categories (id, name, restaurant_id, created_at) VALUES ('c-demo', 'Demo', 'r-demo', now());
+INSERT INTO tables (id, number, restaurant_id, branch_id, ordering_paused) VALUES
+  ('t-demo', 7, 'r-demo', 'b-demo', false), ('t-salt', 7, 'r-salt', 'b-salt', false);
+INSERT INTO orders (id, table_id, restaurant_id, branch_id, created_at, updated_at) VALUES
+  ('o-demo', 't-demo', 'r-demo', 'b-demo', now(), now())
+"""
+
+
+def _prepare_0011() -> dict:
+    return _run(_script(AT_0011))
+
+
+def test_config_tenancy_migration_keeps_every_restaurant_row_and_drops_only_the_demo(fresh_db, monkeypatch):
+    _alembic(monkeypatch, "upgrade", "0005")
+    _run(_script(PRE_TENANCY_DATA))
+    _alembic(monkeypatch, "upgrade", "0011")
+    _prepare_0011()
+    counts = _run(_counts)
+
+    _alembic(monkeypatch, "upgrade", "head")
+
+    def check(conn):
+        def q(sql):
+            return conn.execute(sa.text(sql)).all()
+
+        after = _counts(conn)
+        # The demo's user, table and order are gone; nothing else is
+        assert after == {**counts, "users": counts["users"] - 1, "tables": counts["tables"] - 1,
+                         "orders": counts["orders"] - 1, "menu_categories": counts["menu_categories"] - 1}  # fmt: skip
+        tenants = {r.slug: r for r in conn.execute(sa.text("SELECT * FROM tenants")).mappings()}
+        assert set(tenants) == {"peshku-i-pite", "salt"}
+        p = tenants["peshku-i-pite"]
+        assert (p["id"], p["name"], p["is_active"]) == (PESHKU, "Peshku i Pitë", True)
+        assert (p["primary_color"], p["secondary_color"], p["accent_color"]) == ("#183A3D", "#2F8C83", "#E9963F")
+        assert p["logo_url"] == p["favicon_url"] == f"/media/{PESHKU}/brand/logo-disc.png"
+        assert p["cover_image_url"] == f"/media/{PESHKU}/brand/tiles.jpg"
+        assert p["font_family"] == "fraunces"
+        settings = p["settings"]
+        assert settings["kitchen_warn_min"] == 6 and settings["ordering_paused"] is True
+        assert settings["guest"] == {"tagline": "Peshk i freskët"} and settings["palette"] == {"cream": "#F6EFE3"}
+        assert p["features"]["inventory"] is False and p["features"]["ratings"] is True
+        assert tenants["salt"]["is_active"] is False and tenants["salt"]["time_zone"] == "Europe/Rome"
+        # Dish photos shipped with the app → the tenant's uploads; outside URLs untouched
+        images = dict(q("SELECT id, image_url FROM menu_items"))
+        assert images["m-solo"] == f"/media/{PESHKU}/menu/solo.jpg"
+        assert images["m-sard"] == "https://cdn.example.com/sard.jpg"
+        # Users carry their tenant, role and last-seen from the membership; super-admins none
+        users = {r.id: r for r in conn.execute(sa.text("SELECT * FROM users")).mappings()}
+        assert (users["u-admin"]["tenant_id"], users["u-admin"]["role"]) == (PESHKU, "owner")
+        assert users["u-waiter"]["last_seen_at"] is not None and users["u-gone"]["active"] is False
+        assert users["u-salt"]["tenant_id"] == "r-salt" and users["u-sa"]["tenant_id"] is None
+        assert "u-demo" not in users
+        assert q("SELECT DISTINCT tenant_id FROM orders") == [(PESHKU,)]
+        for gone in ("restaurants", "branches", "memberships", "invites", "support_sessions"):
+            assert not sa.inspect(conn).has_table(gone), gone
+        assert "branch_id" not in {c["name"] for c in sa.inspect(conn).get_columns("orders")}
+        # Schema matches the models exactly
+        diff = compare_metadata(MigrationContext.configure(conn), Base.metadata)
+        assert diff == [], diff
+        # The database refuses a cross-tenant reference: Salt's item in Peshku's category
+        with pytest.raises(sa.exc.IntegrityError):
+            with conn.begin_nested():
+                conn.execute(
+                    sa.text(
+                        "INSERT INTO menu_items (id, tenant_id, category_id, name, name_en, description,"
+                        " description_en, price, image_url, available, sort_order, is_popular, is_signature,"
+                        " is_alcoholic, station, sizes, addons, allergens, created_at) VALUES ('m-x', 'r-salt',"
+                        " 'c-fish', 'x', '', '', '', 1, '', true, 0, false, false, false, 'kitchen', '[]', '[]',"
+                        " '[]', now())"
+                    )
+                )
+
+    _run(check)
+    with pytest.raises(RuntimeError, match="restore the backup"):
+        _alembic(monkeypatch, "downgrade", "0011")
+
+
+def test_config_tenancy_migration_refuses_a_user_in_two_restaurants(fresh_db, monkeypatch):
+    _alembic(monkeypatch, "upgrade", "0005")
+    _run(_script(PRE_TENANCY_DATA))
+    _alembic(monkeypatch, "upgrade", "0011")
+    _prepare_0011()
+    _run(
+        _script(
+            "INSERT INTO memberships (id, restaurant_id, user_id, role, branch_ids, active, created_at) VALUES"
+            " ('ms-x', 'r-salt', 'u-waiter', 'waiter', '[]', true, now())"
+        )
+    )
+    with pytest.raises(RuntimeError, match="two restaurants"):
+        _alembic(monkeypatch, "upgrade", "head")
+    # Nothing was changed: the whole upgrade is one transaction
+    assert _run(lambda c: sa.inspect(c).has_table("restaurants") and not sa.inspect(c).has_table("tenants"))

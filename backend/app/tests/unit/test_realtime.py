@@ -25,7 +25,7 @@ from app.models.event import Event
 from app.models.menu import MenuCategory, MenuItem
 from app.models.order import Order
 from app.models.table import Table
-from app.models.tenant import Restaurant
+from app.models.tenant import Tenant
 from app.models.user import User
 from app.tests.conftest import TEST_DATABASE_URL, async_session_test, auth_for, token_for
 
@@ -192,7 +192,7 @@ async def test_seq_is_gapless_and_in_commit_order(client: AsyncClient, place):
     events = await _events()
     assert [e.seq for e in events] == list(range(1, 7))
     async with system_db() as db:
-        assert (await db.get(Restaurant, "rest-a")).event_seq == 6
+        assert (await db.get(Tenant, "rest-a")).event_seq == 6
 
 
 @pytest.mark.asyncio
@@ -203,14 +203,14 @@ async def test_failed_request_logs_no_event(client: AsyncClient, place, db_sessi
     assert res.status_code >= 400
     assert await _events() == []
     async with system_db() as db:
-        assert (await db.get(Restaurant, "rest-a")).event_seq == 0
+        assert (await db.get(Tenant, "rest-a")).event_seq == 0
 
 
 @pytest.mark.asyncio
 async def test_live_screens_get_each_event_once_in_order(client: AsyncClient, place):
     kitchen = _listen(Subscriber("rest-a", "staff", role="kitchen"))
-    tablet7 = _listen(Subscriber("rest-a", "table", table_id="t7", branch_id="branch-a"))
-    tablet8 = _listen(Subscriber("rest-a", "table", table_id="t8", branch_id="branch-a"))
+    tablet7 = _listen(Subscriber("rest-a", "table", table_id="t7"))
+    tablet8 = _listen(Subscriber("rest-a", "table", table_id="t8"))
     order = (await client.post("/api/guest/tables/7/orders", json={"items": ITEMS}, headers=_guest())).json()
     for s in ("preparing", "ready"):
         await client.patch(f"/api/orders/{order['id']}/status", json={"status": s}, headers=KITCHEN)
@@ -220,7 +220,7 @@ async def test_live_screens_get_each_event_once_in_order(client: AsyncClient, pl
         (2, "order_status_changed"),
         (3, "order_status_changed"),
     ]
-    assert all(m["restaurant_id"] == "rest-a" and m["ts"] for m in got)
+    assert all(m["tenant_id"] == "rest-a" and m["ts"] for m in got)
     assert [m["seq"] for m in _drain(tablet7)] == [1, 2, 3]
     assert _drain(tablet8) == []  # another table's order is none of its business
 
@@ -255,8 +255,8 @@ async def test_a_restaurant_created_after_startup_is_published_too(client: Async
     manager._cursor.clear()
     manager._started_at = datetime.now(timezone.utc)  # this process started after seq 2
     async with system_db() as db:  # what another process would have logged meanwhile
-        db.add(Event(restaurant_id="rest-a", seq=3, type="menu_changed", payload={"event": "menu_changed"}))
-        await db.execute(update(Restaurant).where(Restaurant.id == "rest-a").values(event_seq=3))
+        db.add(Event(tenant_id="rest-a", seq=3, type="menu_changed", payload={"event": "menu_changed"}))
+        await db.execute(update(Tenant).where(Tenant.id == "rest-a").values(event_seq=3))
         await db.commit()
     await manager.publish_pending("rest-a")  # the poller
     assert [m["seq"] for m in _drain(kitchen)] == [3]
@@ -269,18 +269,15 @@ def test_groups_deliver_exactly_what_should_receive_says():
     subs = []
     for rid in ("rest-a", "rest-b"):
         for role in ("owner", "manager", "waiter", "kitchen", None):
-            for branches in (frozenset(), frozenset({"b1"}), frozenset({"b1", "b2"})):
-                subs.append(Subscriber(rid, "staff", role=role, branch_ids=branches))
+            subs.append(Subscriber(rid, "staff", role=role))
+            subs.append(Subscriber(rid, "staff", role=role))
         for table in ("t1", "t2", "t3"):
-            for branch in ("b1", "b2"):
-                subs.append(Subscriber(rid, "table", table_id=table, branch_id=branch))
+            subs.append(Subscriber(rid, "table", table_id=table))
     conns = {Conn(FakeWs(), s) for s in subs}
     for c in conns:
         mgr.register(c)
     for _ in range(2000):
-        msg = {"event": rnd.choice([*ROUTES, "something_new"]), "restaurant_id": rnd.choice(["rest-a", "rest-b", None])}
-        if rnd.random() < 0.7:
-            msg["branch_id"] = rnd.choice(["b1", "b2", "b3"])
+        msg = {"event": rnd.choice([*ROUTES, "something_new"]), "tenant_id": rnd.choice(["rest-a", "rest-b", None])}
         shape = rnd.random()
         table = rnd.choice(["t1", "t2", "t9"])
         if shape < 0.3:
@@ -295,7 +292,7 @@ def test_groups_deliver_exactly_what_should_receive_says():
 
 def test_unregister_leaves_no_trace():
     mgr = ConnectionManager()
-    conns = [Conn(FakeWs(), Subscriber("rest-a", "staff", role="waiter", branch_ids=frozenset({"b1", "b2"})))]
+    conns = [Conn(FakeWs(), Subscriber("rest-a", "staff", role="waiter"))]
     conns.append(Conn(FakeWs(), Subscriber("rest-a", "table", table_id="t1")))
     for c in conns:
         mgr.register(c)
@@ -318,7 +315,7 @@ async def test_dead_or_slow_screens_do_not_hold_up_the_others(monkeypatch):
         mgr.register(c)
     writers = [asyncio.create_task(mgr.writer(c)) for c in (good, dead, slow)]
     for seq in (1, 2):
-        mgr.dispatch({"event": "order_created", "restaurant_id": "rest-a", "seq": seq})
+        mgr.dispatch({"event": "order_created", "tenant_id": "rest-a", "seq": seq})
     await asyncio.wait_for(asyncio.gather(writers[1], writers[2]), 1)  # both gave up
     await asyncio.sleep(0)
     assert [m["seq"] for m in good.ws.sent] == [1, 2]
@@ -346,7 +343,7 @@ async def test_a_screen_too_far_behind_is_dropped_not_the_server(monkeypatch):
     conn = Conn(FakeWs(), Subscriber("rest-a", "staff"))
     mgr.register(conn)
     for seq in range(1, 10):
-        mgr.dispatch({"event": "order_created", "restaurant_id": "rest-a", "seq": seq})
+        mgr.dispatch({"event": "order_created", "tenant_id": "rest-a", "seq": seq})
     assert conn.dropped
     await asyncio.wait_for(mgr.writer(conn), 1)  # returns: the socket closes, the screen replays
 
@@ -371,7 +368,7 @@ async def _place_orders(client: AsyncClient, n: int, prefix: str) -> list[str]:
 async def test_hello_carries_the_latest_seq(client: AsyncClient, place):
     await _place_orders(client, 2, "hello")
     with _ws(f"/ws/orders?token={token_for('u-kitchen', 'kitchen')}") as ws:
-        assert ws.receive_json() == {"event": "hello", "seq": 2, "restaurant_id": "rest-a"}
+        assert ws.receive_json() == {"event": "hello", "seq": 2, "tenant_id": "rest-a"}
         ws.send_text("ping")
         assert ws.receive_json() == {"event": "pong"}
 
@@ -441,18 +438,17 @@ async def test_last_seq_ahead_of_the_server_is_just_live(client: AsyncClient, pl
 
 
 # --------------------------------------------------------------------------- logging
-def test_log_lines_carry_the_restaurant_and_branch():
+def test_log_lines_carry_the_tenant():
     from app.core.tenant import TenantContext, tenant_scope
 
     record = logging.LogRecord("tablio.orders", logging.INFO, __file__, 1, "order created", None, None)
     record.order_id = "o-1"
-    ctx = TenantContext(restaurant_id="rest-a", slug="peshku-i-pite", timezone="UTC", default_branch_id="b-1")
+    ctx = TenantContext(tenant_id="rest-a", slug="peshku-i-pite", timezone="UTC")
     with tenant_scope(ctx):
         ContextFilter().filter(record)
     line = json.loads(JsonFormatter().format(record))
     assert line["msg"] == "order created"
-    assert line["restaurant_id"] == "rest-a" and line["restaurant"] == "peshku-i-pite"
-    assert line["branch_id"] == "b-1"
+    assert line["tenant_id"] == "rest-a" and line["tenant"] == "peshku-i-pite"
     assert line["order_id"] == "o-1"
 
 

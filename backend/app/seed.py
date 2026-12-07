@@ -1,4 +1,4 @@
-"""Seed tenant #1 – Peshku i Pitë: restaurant, branch, menu, tables 1–14 and dev staff accounts.
+"""Seed tenant #1 – Peshku i Pitë: tenant row, menu, tables 1–14 and dev staff accounts.
 
 Run from backend/:   python -m app.seed
 Safe to re-run: categories/items are matched by name and updated in place.
@@ -13,13 +13,15 @@ import os
 from sqlalchemy import inspect, select
 
 import app.models  # noqa: F401
+from app.cli import copy_assets
 from app.core.security import hash_password
-from app.core.tenant import TenantContext, tenant_scope
+from app.core.tenant import TenantContext, system_scope, tenant_scope
+from app.core.tenant_config import Features, write_settings
 from app.db.base import Base
 from app.db.session import async_session, engine
 from app.models.menu import MenuCategory, MenuItem, Station
 from app.models.table import Table
-from app.models.tenant import Branch, Membership, Restaurant
+from app.models.tenant import Tenant
 from app.models.user import User
 
 TARTAR = {"id": "tartar", "name": "Salcë tartar", "name_en": "Tartar sauce", "price": 0.49}
@@ -258,56 +260,58 @@ DEV_STAFF = [
     ("kuzhina@example.com", "kitchen", "Kuzhina"),
 ]
 
-# Tenant #1. Same ids as migration 0006, which moves a pre-tenancy database into this restaurant.
-PESHKU_RESTAURANT_ID = "00000000-0000-4000-8000-000000000001"
-PESHKU_BRANCH_ID = "00000000-0000-4000-8000-000000000002"
+# Tenant #1. Same id as migration 0006, which moved a pre-tenancy database into it.
+PESHKU_TENANT_ID = "00000000-0000-4000-8000-000000000001"
+_MEDIA = f"/media/{PESHKU_TENANT_ID}"  # files from backend/tenant_assets/peshku-i-pite/ (copied at start-up)
+# Peshku's own look (taken from its logo and mosaic wall). Migration 0012 writes the same row.
 PESHKU = dict(
-    id=PESHKU_RESTAURANT_ID,
+    id=PESHKU_TENANT_ID,
     slug="peshku-i-pite",
     name="Peshku i Pitë",
-    status="active",
-    plan="founding",
-    timezone="Europe/Tirane",
-    currency="EUR",
+    is_active=True,
+    logo_url=f"{_MEDIA}/brand/logo-disc.png",
+    favicon_url=f"{_MEDIA}/brand/logo-disc.png",
+    cover_image_url=f"{_MEDIA}/brand/tiles.jpg",
+    primary_color="#183A3D",  # ink
+    secondary_color="#2F8C83",  # teal
+    accent_color="#E9963F",  # orange
+    font_family="outfit",
     default_language="sq",
+    currency="EUR",
+    time_zone="Europe/Tirane",
 )
-# Peshku's own look (taken from its logo and mosaic wall) – applied to its guest screens in Phase 6
-PESHKU_BRANDING = {
-    "logo_url": "/brand/logo-disc.png",
-    "cover_url": "/brand/tiles.jpg",
-    "accent": "#E9963F",
-    "font": "Outfit",
-    "tagline": "Fish and dish!",
-    "instagram": "peshkuipite",
-    "colors": {
-        "cream": "#F3EAD8",
-        "paper": "#FFFDF8",
-        "ink": "#183A3D",
-        "orange": "#E9963F",
-        "teal": "#2F8C83",
-        "tile": "#2C5491",
+PESHKU_SETTINGS = {
+    "guest": {
+        "tagline": "Fish and dish!",
+        "instagram": "peshkuipite",
+        "address": "Isa Kastrati, objekti Albing Residence, Prishtinë",
+        "intro": {
+            "sq": "Meze, peshk i freskët, verë dhe birrë. Mbrëmja nis me shije, nata mbyllet me atmosferë.",
+            "en": "Mezze, fresh fish, wine and beer. Evenings start with flavour, nights end with atmosphere.",
+        },
+        "about": {
+            "sq": "Nga muzgu deri në mesnatë. Meze, peshk i freskët, verë dhe birrë. "
+            "Mbrëmjet nisin me shije, netët mbyllen me atmosferë.",
+            "en": "From dusk till midnight. Mezze, fresh fish, wine and beer. "
+            "Evenings start with flavour, nights end with atmosphere.",
+        },
+        "hours": {"sq": "Çdo ditë 16:00 – 00:00", "en": "Every day 16:00 – 00:00"},
+        "highlights": {"sq": "Meze · peshk · verë · birrë · kokteje", "en": "Mezze · fish · wine · beer · cocktails"},
     },
+    "palette": {"cream": "#F3EAD8", "paper": "#FFFDF8", "tile": "#2C5491"},
 }
 
 
 async def _tenant_one(db) -> TenantContext:
-    """Get or create Peshku i Pitë and its main branch."""
-    restaurant = await db.get(Restaurant, PESHKU_RESTAURANT_ID)
-    if restaurant is None:
-        restaurant = Restaurant(**PESHKU, branding=PESHKU_BRANDING)
-        db.add(restaurant)
-        await db.flush()
-    ctx = TenantContext(
-        restaurant_id=restaurant.id,
-        slug=restaurant.slug,
-        timezone=restaurant.timezone,
-        default_branch_id=PESHKU_BRANCH_ID,
-    )
-    with tenant_scope(ctx):
-        if await db.get(Branch, PESHKU_BRANCH_ID) is None:
-            db.add(Branch(id=PESHKU_BRANCH_ID, name="Peshku i Pitë", slug="main"))
+    """Get or create Peshku i Pitë."""
+    with system_scope():
+        tenant = await db.get(Tenant, PESHKU_TENANT_ID)
+        if tenant is None:
+            tenant = Tenant(**PESHKU, features=Features().model_dump())
+            write_settings(tenant, **PESHKU_SETTINGS)
+            db.add(tenant)
             await db.flush()
-    return ctx
+    return TenantContext(tenant_id=tenant.id, slug=tenant.slug, timezone=tenant.time_zone)
 
 
 async def seed() -> None:
@@ -322,6 +326,7 @@ async def seed() -> None:
             await _seed_peshku(db)
             await db.commit()
             tables = (await db.execute(select(Table).order_by(Table.number))).scalars().all()
+        copy_assets(ctx.slug, ctx.tenant_id)
 
         password = os.environ.get("SEED_STAFF_PASSWORD", "ndrysho-kete")
         print("\nMenu, tables and staff seeded. Staff password:", password, "(set SEED_STAFF_PASSWORD to change)")
@@ -351,7 +356,7 @@ async def _seed_peshku(db) -> None:
                 setattr(item, key, value)
             item.sort_order = ii
             if not item.image_url and item.name in PHOTOS:
-                item.image_url = f"/menu/{PHOTOS[item.name]}"
+                item.image_url = f"{_MEDIA}/menu/{PHOTOS[item.name]}"
 
     for n in range(1, 15):
         if (await db.execute(select(Table).where(Table.number == n))).scalar_one_or_none() is None:
@@ -359,13 +364,8 @@ async def _seed_peshku(db) -> None:
 
     password = os.environ.get("SEED_STAFF_PASSWORD", "ndrysho-kete")
     for email, role, name in DEV_STAFF:
-        user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
-        if user is None:
-            user = User(email=email, full_name=name, hashed_password=hash_password(password), role=role)
-            db.add(user)
-            await db.flush()
-        if (await db.execute(select(Membership).where(Membership.user_id == user.id))).scalar_one_or_none() is None:
-            db.add(Membership(user_id=user.id, role=role))
+        if (await db.execute(select(User).where(User.email == email))).scalar_one_or_none() is None:
+            db.add(User(email=email, full_name=name, hashed_password=hash_password(password), role=role))
 
 
 if __name__ == "__main__":

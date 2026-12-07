@@ -1,10 +1,9 @@
 """Manager board: today's money, staff accounts, table → waiter assignment, pausing, reviews.
 
 Owners and managers (see ``app.core.permissions``). "Today" is the restaurant's local
-business day (Restaurant.timezone).
+business day (Tenant.time_zone).
 """
 
-import uuid
 from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -20,7 +19,6 @@ from app.core.tenant import require_tenant, system_scope
 from app.models.order import Order, OrderStatus
 from app.models.service import Feedback, RequestStatus, ServiceRequest
 from app.models.table import Table
-from app.models.tenant import Branch, Membership
 from app.models.user import User
 from app.schemas.manager import (
     DaySummary,
@@ -171,7 +169,7 @@ async def day_summary(
 # ===================================================================
 # Staff accounts
 # ===================================================================
-async def _staff_member(db: AsyncSession, user: User, membership: Membership) -> StaffMember:
+async def _staff_member(db: AsyncSession, user: User) -> StaffMember:
     numbers = (
         (await db.execute(select(Table.number).where(Table.assigned_waiter_id == user.id).order_by(Table.number)))
         .scalars()
@@ -181,32 +179,18 @@ async def _staff_member(db: AsyncSession, user: User, membership: Membership) ->
         id=user.id,
         email=user.email,
         full_name=user.full_name,
-        role=membership.role,
-        active=membership.active and user.active,
+        role=user.role,
+        active=user.active,
         created_at=user.created_at,
         table_numbers=list(numbers),
-        branch_ids=list(membership.branch_ids or []),
     )
 
 
-async def valid_branch_ids(db: AsyncSession, requested: list[str] | None, actor: Principal) -> list[str]:
-    """Branches to give a member. Only branches the actor can see exist (central filter);
-    a member added by a branch-limited manager is limited to that manager's branches."""
-    if not requested:
-        return list(actor.branch_ids)
-    found = set((await db.execute(select(Branch.id).where(Branch.id.in_(requested)))).scalars().all())
-    if found != set(requested):
-        raise HTTPException(status_code=400, detail="Unknown branch")
-    return list(dict.fromkeys(requested))
-
-
-async def _check_not_last_owner(db: AsyncSession, membership: Membership) -> None:
-    if membership.role != Role.OWNER:
+async def _check_not_last_owner(db: AsyncSession, user: User) -> None:
+    if user.role != Role.OWNER:
         return
     owners = (
-        await db.execute(
-            select(func.count(Membership.id)).where(Membership.role == Role.OWNER, Membership.active.is_(True))
-        )
+        await db.execute(select(func.count(User.id)).where(User.role == Role.OWNER, User.active.is_(True)))
     ).scalar()
     if owners <= 1:
         raise HTTPException(status_code=400, detail="A restaurant needs at least one owner")
@@ -221,7 +205,7 @@ async def _unassign_tables(db: AsyncSession, user_id: str) -> None:
     "/staff", response_model=list[StaffMember], dependencies=[Depends(_staff_manage)], summary="All staff accounts"
 )
 async def list_staff(db: AsyncSession = Depends(get_db)):
-    return [await _staff_member(db, u, m) for u, m in await staff_svc.members(db, roles=STAFF_ROLES)]
+    return [await _staff_member(db, u) for u in await staff_svc.members(db, roles=STAFF_ROLES)]
 
 
 @router.post(
@@ -234,31 +218,27 @@ async def create_staff(
     body: StaffCreate, db: AsyncSession = Depends(get_db), actor: Principal = Depends(_staff_manage)
 ):
     check_manage_role(actor.role, body.role)
-    branch_ids = await valid_branch_ids(db, body.branch_ids, actor)
     email = body.email.lower()
-    # Users are global. Adding someone who already has a login (here or elsewhere) is an
-    # invite (POST /manager/invites) – never overwrite another restaurant's user's password here.
-    if (await db.execute(select(User.id).where(User.email == email))).scalar_one_or_none():
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail="Email already registered – send an invite instead"
-        )
+    # Emails are unique across the platform (sign-in needs no restaurant)
+    with system_scope():
+        taken = (await db.execute(select(User.id).where(User.email == email))).scalar_one_or_none()
+    if taken:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered")
     user = User(
-        id=str(uuid.uuid4()),
         email=email,
         full_name=body.full_name.strip(),
         hashed_password=hash_password(body.password),
         role=body.role,
     )
-    membership = Membership(user_id=user.id, role=body.role, branch_ids=branch_ids)
-    db.add_all([user, membership])
+    db.add(user)
     await db.commit()
-    return await _staff_member(db, user, membership)
+    return await _staff_member(db, user)
 
 
 @router.patch(
     "/staff/{user_id}",
     response_model=StaffMember,
-    summary="Rename, change role or branches, reset password, (re)activate",
+    summary="Rename, change role, reset password, (re)activate",
 )
 async def update_staff(
     user_id: str,
@@ -266,47 +246,31 @@ async def update_staff(
     db: AsyncSession = Depends(get_db),
     actor: Principal = Depends(_staff_manage),
 ):
-    found = await staff_svc.member(db, user_id)
-    if not found or found[1].role not in STAFF_ROLES:
+    user = await staff_svc.member(db, user_id)
+    if not user or user.role not in STAFF_ROLES:
         raise HTTPException(status_code=404, detail="Staff member not found")
-    user, membership = found
     # Managers may only touch waiters and kitchen staff, and only make them waiters or kitchen
-    check_manage_role(actor.role, membership.role, body.role)
+    check_manage_role(actor.role, user.role, body.role)
     if user.id == actor.id and (body.active is False or (body.role and body.role != actor.role)):
         raise HTTPException(status_code=400, detail="You can't deactivate or demote yourself")
-    if (body.active is False or (body.role and body.role != Role.OWNER)) and membership.active:
-        await _check_not_last_owner(db, membership)
+    if (body.active is False or (body.role and body.role != Role.OWNER)) and user.active:
+        await _check_not_last_owner(db, user)
 
-    if body.full_name is not None or body.password is not None:
-        # The login is shared with any other restaurant this person works at
-        with system_scope():
-            elsewhere = (
-                await db.execute(
-                    select(func.count(Membership.id)).where(
-                        Membership.user_id == user.id, Membership.restaurant_id != membership.restaurant_id
-                    )
-                )
-            ).scalar()
-        if elsewhere:
-            raise HTTPException(status_code=409, detail="This person also works at another restaurant")
     if body.full_name is not None:
         user.full_name = body.full_name.strip()
     if body.password is not None:
         user.hashed_password = hash_password(body.password)
-    if body.role is not None and body.role != membership.role:
-        membership.role = body.role
+    if body.role is not None and body.role != user.role:
+        user.role = body.role
         if body.role == Role.KITCHEN:
             await _unassign_tables(db, user.id)
-    if body.branch_ids is not None:
-        membership.branch_ids = await valid_branch_ids(db, body.branch_ids, actor)
     if body.active is not None:
-        # Deactivation is per restaurant; the login itself stays for other restaurants
-        membership.active = body.active
+        user.active = body.active
         if not body.active:
             await _unassign_tables(db, user.id)
     events.record(db, {"event": "staff_changed"})
     await events.commit_and_publish(db)
-    return await _staff_member(db, user, membership)
+    return await _staff_member(db, user)
 
 
 @router.delete(
@@ -357,17 +321,16 @@ async def assign_table(table_id: str, body: TableAssignment, db: AsyncSession = 
         raise HTTPException(status_code=404, detail="Table not found")
     name = ""
     if body.waiter_id:
-        found = await staff_svc.member(db, body.waiter_id)
-        if not found or not found[0].active or not found[1].active or found[1].role not in TABLE_ROLES:
+        waiter = await staff_svc.member(db, body.waiter_id)
+        if not waiter or not waiter.active or waiter.role not in TABLE_ROLES:
             raise HTTPException(status_code=400, detail="Not an active waiter")
-        name = staff_name(found[0])
+        name = staff_name(waiter)
     table.assigned_waiter_id = body.waiter_id or None
     events.record(
         db,
         {
             "event": "table_transferred",
             "table_id": table.id,
-            "branch_id": table.branch_id,
             "table_number": table.number,
             "new_waiter_id": table.assigned_waiter_id,
         },
@@ -400,7 +363,6 @@ async def pause_table(table_id: str, body: PauseRequest, db: AsyncSession = Depe
         {
             "event": "ordering_paused",
             "table_id": table.id,
-            "branch_id": table.branch_id,
             "paused": table.ordering_paused,
         },
     )

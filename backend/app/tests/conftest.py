@@ -1,10 +1,9 @@
 """Shared pytest fixtures – in-memory SQLite async DB + HTTPX test client.
 
-Every test gets a default restaurant ``TENANT_A`` (slug = settings.LEGACY_TENANT_SLUG, so the
-pre-tenancy ``/api/guest/…`` routes resolve to it) with one branch. ``db_session`` is bound to
-it, and staff ``User`` rows a test adds get a Membership there automatically (role = the
-user's ``role`` field) – so tests written before multi-tenancy run unchanged as tenant A.
-Isolation tests create a second restaurant with ``make_tenant``.
+Every test gets a default tenant ``TENANT_A`` (slug = settings.LEGACY_TENANT_SLUG, so the
+pre-tenancy ``/api/guest/…`` routes resolve to it). ``db_session`` is bound to it, so staff
+``User`` rows a test adds belong to tenant A (the central write guard fills ``tenant_id``).
+Isolation tests create a second tenant with ``make_tenant``.
 """
 
 import os
@@ -13,16 +12,16 @@ import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 from app.core.deps import get_db
 from app.core.security import create_access_token, hash_password
 from app.core.tenant import TenantContext, system_scope
+from app.core.tenant_resolver import cache as tenant_cache
 from app.db.base import Base
 from app.main import app
-from app.models.tenant import Branch, Membership, Restaurant
+from app.models.tenant import Tenant
 from app.models.user import User
 
 # --- In-memory SQLite by default; set TEST_DATABASE_URL to run on Postgres --------
@@ -43,9 +42,7 @@ if TEST_DATABASE_URL.startswith("sqlite"):
 
 async_session_test = async_sessionmaker(engine_test, class_=AsyncSession, expire_on_commit=False)
 
-TENANT_A = TenantContext(
-    restaurant_id="rest-a", slug=settings.LEGACY_TENANT_SLUG, timezone="Europe/Tirane", default_branch_id="branch-a"
-)
+TENANT_A = TenantContext(tenant_id="rest-a", slug=settings.LEGACY_TENANT_SLUG, timezone="Europe/Tirane")
 
 
 async def _override_get_db():
@@ -56,31 +53,14 @@ async def _override_get_db():
 app.dependency_overrides[get_db] = _override_get_db
 
 
-@event.listens_for(Session, "before_flush")
-def _auto_membership(session: Session, flush_context, instances) -> None:
-    """Test convenience: a User added through a tenant-bound test session joins that tenant."""
-    ctx: TenantContext | None = session.info.get("tenant")
-    if ctx is None:
-        return
-    for obj in list(session.new):
-        if isinstance(obj, User) and not session.info.get("no_auto_membership"):
-            if obj.id is None:
-                import uuid
-
-                obj.id = str(uuid.uuid4())
-            session.add(Membership(user_id=obj.id, role=obj.role, restaurant_id=ctx.restaurant_id))
-
-
 async def make_tenant(db: AsyncSession, ctx: TenantContext, name: str = "") -> None:
     with system_scope():
-        db.add(Restaurant(id=ctx.restaurant_id, name=name or ctx.slug, slug=ctx.slug, status="active"))
-        await db.flush()
-        db.add(Branch(id=ctx.default_branch_id, restaurant_id=ctx.restaurant_id, name="Main", slug="main"))
+        db.add(Tenant(id=ctx.tenant_id, name=name or ctx.slug, slug=ctx.slug, time_zone=ctx.timezone))
         await db.commit()
 
 
 def token_for(user_id: str, role: str, ctx: TenantContext = TENANT_A) -> str:
-    return create_access_token({"sub": user_id, "role": role, "rid": ctx.restaurant_id, "rs": ctx.slug})
+    return create_access_token({"sub": user_id, "role": role, "tid": ctx.tenant_id, "ts": ctx.slug})
 
 
 def auth_for(user_id: str, role: str, ctx: TenantContext = TENANT_A) -> dict:
@@ -94,6 +74,8 @@ async def setup_db():
 
     manager.reset()  # fresh groups and publisher; the log restarts with the database
     manager.session_factory = async_session_test
+    tenant_cache.session_factory = async_session_test
+    tenant_cache.invalidate()  # every test starts with fresh tenants
     async with engine_test.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     async with async_session_test() as db:

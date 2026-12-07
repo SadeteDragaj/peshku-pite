@@ -96,7 +96,6 @@ class FloorTable(BaseModel):
     id: str
     number: int
     seats: int
-    branch_id: str
     zone_id: str | None = None
     zone_name: str = ""
     waiter_id: str | None = None

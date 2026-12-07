@@ -6,17 +6,15 @@ the matrix below and fails if a route under ``/api`` has no policy.
 
 | Action                           | Owner | Manager | Waiter | Kitchen |
 |----------------------------------|-------|---------|--------|---------|
-| View all branches                |  ✓    |  own    |   –    |   –     |
 | Edit menu & prices               |  ✓    |  ✓      |   –    |   –     |
 | Toggle sold out                  |  ✓    |  ✓      |   –    |   ✓     |
 | Change order status              |  ✓    |  ✓      | served |  prep   |
 | Reassign tables / pause orders   |  ✓    |  ✓      |   –    |   –     |
 | Reports                          |  ✓    |  ✓      |  own   |   –     |
 | Staff management                 |  ✓    |  ✓*     |   –    |   –     |
-| Billing / branding / delete      |  ✓    |  –      |   –    |   –     |
+| Branding                         |  ✓    |  –      |   –    |   –     |
 
 \\* A manager can add and manage waiters and kitchen staff only (``can_manage_role``).
-"own" branches is enforced by the tenant context (``TenantContext.allowed_branch_ids``).
 """
 
 from __future__ import annotations
@@ -31,7 +29,6 @@ from app.models.order import OrderStatus
 
 class Perm(StrEnum):
     # Matrix rows
-    VIEW_BRANCHES = "view_branches"
     EDIT_MENU = "edit_menu"
     TOGGLE_SOLD_OUT = "toggle_sold_out"
     ORDER_PREP = "order_prep"  # pending → preparing → ready
@@ -42,22 +39,17 @@ class Perm(StrEnum):
     REPORTS = "reports"
     REPORTS_OWN = "reports_own"
     STAFF_MANAGE = "staff_manage"
-    BILLING = "billing"
     BRANDING = "branding"
-    DELETE_RESTAURANT = "delete_restaurant"
     # Supporting permissions (not rows of the matrix, needed to do the job)
     ORDERS_VIEW = "orders_view"  # see orders and the menu (every staff screen)
     PLACE_ORDER = "place_order"  # staff entering an order for a table
     FLOOR = "floor"  # waiter floor: tables, bills, guest requests, clearing tables
     INVENTORY = "inventory"  # stock and recipes
     MANAGE_TABLES = "manage_tables"  # add tables, tablet links, pair devices
-    MANAGE_BRANCHES = "manage_branches"  # add branches
-    ONBOARDING = "onboarding"  # the set-up wizard and "Go live" (owners)
 
 
 _EVERY_STAFF = {Perm.ORDERS_VIEW}
 _MANAGER = {
-    Perm.VIEW_BRANCHES,
     Perm.EDIT_MENU,
     Perm.TOGGLE_SOLD_OUT,
     Perm.ORDER_PREP,
@@ -75,10 +67,7 @@ _MANAGER = {
 } | _EVERY_STAFF
 
 ROLE_PERMS: dict[str, frozenset[Perm]] = {
-    Role.OWNER: frozenset(
-        _MANAGER
-        | {Perm.BILLING, Perm.BRANDING, Perm.DELETE_RESTAURANT, Perm.MANAGE_BRANCHES, Perm.ONBOARDING}
-    ),
+    Role.OWNER: frozenset(_MANAGER | {Perm.BRANDING}),
     Role.MANAGER: frozenset(_MANAGER),
     Role.WAITER: frozenset(_EVERY_STAFF | {Perm.ORDER_SERVE, Perm.REPORTS_OWN, Perm.PLACE_ORDER, Perm.FLOOR}),
     Role.KITCHEN: frozenset(_EVERY_STAFF | {Perm.TOGGLE_SOLD_OUT, Perm.ORDER_PREP}),

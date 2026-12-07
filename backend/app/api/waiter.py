@@ -46,7 +46,7 @@ TABLE_ROLES = (Role.WAITER, Role.MANAGER, Role.OWNER)
 
 
 async def _waiter_names(db: AsyncSession) -> dict[str, str]:
-    return {u.id: staff_name(u) for u, _ in await staff_svc.members(db, roles=TABLE_ROLES)}
+    return {u.id: staff_name(u) for u in await staff_svc.members(db, roles=TABLE_ROLES)}
 
 
 # ===================================================================
@@ -59,7 +59,7 @@ async def _waiter_names(db: AsyncSession) -> dict[str, str]:
     summary="Active waiters (for transferring a table)",
 )
 async def waiter_staff(db: AsyncSession = Depends(get_db)):
-    users = [u for u, _ in await staff_svc.members(db, roles=(Role.WAITER,), active_only=True)]
+    users = await staff_svc.members(db, roles=(Role.WAITER,), active_only=True)
     return sorted((WaiterBrief(id=u.id, name=staff_name(u)) for u in users), key=lambda w: w.name.lower())
 
 
@@ -137,10 +137,9 @@ async def transfer_table(
         raise HTTPException(status_code=404, detail="Table not found")
 
     # Validate target is an active member who can serve tables
-    found = await staff_svc.member(db, body.target_waiter_id)
-    if not found or not found[0].active or not found[1].active or found[1].role not in TABLE_ROLES:
+    target = await staff_svc.member(db, body.target_waiter_id)
+    if not target or not target.active or target.role not in TABLE_ROLES:
         raise HTTPException(status_code=400, detail="Target user is not a waiter")
-    target = found[0]
 
     table.assigned_waiter_id = body.target_waiter_id
     events.record(
@@ -148,7 +147,6 @@ async def transfer_table(
         {
             "event": "table_transferred",
             "table_id": table.id,
-            "branch_id": table.branch_id,
             "table_number": table.number,
             "new_waiter_id": body.target_waiter_id,
         },
@@ -220,7 +218,6 @@ async def split_bill(
     for group in body.splits:
         new_order = Order(
             table_id=order.table_id,
-            branch_id=order.branch_id,
             session_id=order.session_id,
             waiter_id=order.waiter_id,
             notes=f"Split from #{order_id[:8]}",
@@ -253,7 +250,6 @@ async def split_bill(
         {
             "event": "order_split",
             "original_order_id": order_id,
-            "branch_id": order.branch_id,
             "table_id": order.table_id,
             "new_order_ids": [o.id for o in new_orders],
         },
@@ -330,7 +326,6 @@ async def close_order(
         {
             "event": "order_closed",
             "order_id": order.id,
-            "branch_id": order.branch_id,
             "table_id": order.table_id,
             "old_status": old_status,
             "new_status": new_status,
@@ -389,7 +384,6 @@ async def resolve_request(request_id: str, db: AsyncSession = Depends(get_db)):
                 "event": "service_request_closed",
                 "request_id": req.id,
                 "table_id": req.table_id,
-                "branch_id": req.branch_id,
             },
         )
         await events.commit_and_publish(db)
@@ -419,7 +413,7 @@ async def _reset_table(db: AsyncSession, table: Table) -> None:
     table.guest_active_at = None
     events.record(
         db,
-        {"event": "table_cleared", "table_id": table.id, "branch_id": table.branch_id, "table_number": table.number},
+        {"event": "table_cleared", "table_id": table.id, "table_number": table.number},
     )
 
 
@@ -545,7 +539,7 @@ async def seat_table(table_id: str, db: AsyncSession = Depends(get_db)):
     if not table.occupied:
         table.occupied = True
         events.record(
-            db, {"event": "table_activity", "table_id": table.id, "branch_id": table.branch_id, "seated": True}
+            db, {"event": "table_activity", "table_id": table.id, "seated": True}
         )
         await events.commit_and_publish(db)
     return {"table_id": table.id, "occupied": True}
@@ -573,7 +567,6 @@ async def acknowledge_request(
                 "event": "service_request_acknowledged",
                 "request_id": req.id,
                 "table_id": req.table_id,
-                "branch_id": req.branch_id,
                 "by": actor.id,
             },
         )
@@ -605,7 +598,6 @@ async def pick_up_order(
                 "event": "order_picked_up",
                 "order_id": order.id,
                 "table_id": order.table_id,
-                "branch_id": order.branch_id,
                 "by": actor.id,
             },
         )
@@ -638,7 +630,6 @@ async def serve_table(
                 "event": "order_status_changed",
                 "order_id": order.id,
                 "table_id": order.table_id,
-                "branch_id": order.branch_id,
                 "old_status": OrderStatus.READY,
                 "new_status": OrderStatus.SERVED,
                 "order": order_payload(order),
@@ -707,7 +698,6 @@ async def move_table(table_id: str, body: MoveTableRequest, db: AsyncSession = D
         {
             "event": "order_moved",
             "table_id": target.id,
-            "branch_id": target.branch_id,
             "from_table_id": source.id,
             "from_table_number": source.number,
             "table_number": target.number,
@@ -742,7 +732,6 @@ async def close_table(
         db.add(
             TabClosure(
                 table_id=table.id,
-                branch_id=table.branch_id,
                 session_id=session_id,
                 total=total,
                 payment_method=body.payment_method,
@@ -755,7 +744,6 @@ async def close_table(
             {
                 "event": "tab_closed",
                 "table_id": table.id,
-                "branch_id": table.branch_id,
                 "table_number": table.number,
                 "total": total,
                 "payment_method": body.payment_method,

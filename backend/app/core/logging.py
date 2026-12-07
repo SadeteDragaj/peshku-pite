@@ -1,6 +1,6 @@
-"""Structured logging: one JSON object per line, tagged with the restaurant and branch.
+"""Structured logging: one JSON object per line, tagged with the tenant.
 
-Every record gets ``restaurant_id``, ``restaurant`` (slug) and ``branch_id`` from the tenant
+Every record gets ``tenant_id`` and ``tenant`` (slug) from the tenant
 context of the request (or job) it was logged in, plus ``request_id``. Pass more fields with
 ``extra={...}``. ``LOG_FORMAT=text`` gives readable lines for local debugging.
 """
@@ -28,12 +28,10 @@ class ContextFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         ctx = current_tenant()
         if ctx is not None:
-            if not hasattr(record, "restaurant_id"):
-                record.restaurant_id = ctx.restaurant_id
-            if not hasattr(record, "restaurant"):
-                record.restaurant = ctx.slug
-            if not hasattr(record, "branch_id"):
-                record.branch_id = ctx.branch_ids[0] if len(ctx.branch_ids) == 1 else ctx.default_branch_id
+            if not hasattr(record, "tenant_id"):
+                record.tenant_id = ctx.tenant_id
+            if not hasattr(record, "tenant"):
+                record.tenant = ctx.slug
         rid = request_id.get()
         if rid and not hasattr(record, "request_id"):
             record.request_id = rid

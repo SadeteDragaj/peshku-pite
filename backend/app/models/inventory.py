@@ -22,7 +22,7 @@ class InventoryItem(TenantScoped, Base):
     __tablename__ = "inventory_items"
     __table_args__ = tenant_table_args(
         "inventory_items",
-        UniqueConstraint("restaurant_id", "name", name="uq_inventory_items_restaurant_name"),
+        UniqueConstraint("tenant_id", "name", name="uq_inventory_items_tenant_name"),
         referenced=True,
     )
 

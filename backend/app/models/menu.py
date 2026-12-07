@@ -21,7 +21,7 @@ class MenuCategory(TenantScoped, Base):
     __tablename__ = "menu_categories"
     __table_args__ = tenant_table_args(
         "menu_categories",
-        UniqueConstraint("restaurant_id", "name", name="uq_menu_categories_restaurant_name"),
+        UniqueConstraint("tenant_id", "name", name="uq_menu_categories_tenant_name"),
         referenced=True,
     )
 

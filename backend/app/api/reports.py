@@ -22,7 +22,6 @@ from app.models.service import Feedback, RequestKind, RequestStatus, ServiceRequ
 from app.models.table import Table
 from app.schemas.reports import LiveBoard, RecentClosure, Report, StaffOnShift, WaitingOrder
 from app.services import floor as floor_svc
-from app.services import opsettings
 from app.services import reports as rep
 from app.services import staff as staff_svc
 from app.services.floor import aware, initials
@@ -35,7 +34,7 @@ Period = Literal["day", "week", "month"]
 
 
 def _tz(actor: Principal) -> ZoneInfo:
-    return ZoneInfo(actor.restaurant.timezone)
+    return ZoneInfo(actor.tenant.time_zone)
 
 
 # ===================================================================
@@ -71,7 +70,7 @@ async def live_board(db: AsyncSession = Depends(get_db), actor: Principal = Depe
         )
         for o in waiting[:5]
     ]
-    settings = opsettings.get(actor.restaurant)
+    settings = actor.config.settings
     last_hour = [o for o in orders_today if aware(o.created_at) >= now - timedelta(hours=1)]
     open_models = list(
         (await db.execute(select(Order).where(Order.status.in_([OrderStatus.PENDING, OrderStatus.PREPARING]))))
@@ -124,15 +123,15 @@ async def live_board(db: AsyncSession = Depends(get_db), actor: Principal = Depe
         if t.assigned_waiter_id:
             tables_by_waiter.setdefault(t.assigned_waiter_id, []).append(t.number)
     staff = []
-    for user, membership in await staff_svc.members(db, roles=STAFF_ROLES, active_only=True):
-        seen = aware(membership.last_seen_at)
+    for user in await staff_svc.members(db, roles=STAFF_ROLES, active_only=True):
+        seen = aware(user.last_seen_at)
         name = staff_name(user)
         staff.append(
             StaffOnShift(
                 id=user.id,
                 name=name,
                 initials=initials(name),
-                role=membership.role,
+                role=user.role,
                 online=seen is not None and now - seen < ONLINE_FOR,
                 last_seen_at=seen,
                 table_numbers=tables_by_waiter.get(user.id, []),
@@ -177,7 +176,7 @@ async def _report(db: AsyncSession, actor: Principal, period: str, day: date | N
     by_waiter: dict[str, list] = {}
     for o in rep.sold(orders):
         by_waiter.setdefault(o.waiter_id or "", []).append(o)
-    settings = opsettings.get(actor.restaurant)
+    settings = actor.config.settings
     report = Report(
         period=period,
         start=start,
@@ -225,7 +224,7 @@ async def export_report(
     actor: Principal = Depends(require(Perm.REPORTS)),
 ):
     data, orders = await _report(db, actor, period, day)
-    stem = f"{actor.restaurant.slug}-{period}-{data.start.isoformat()}"
+    stem = f"{actor.tenant.slug}-{period}-{data.start.isoformat()}"
     if format == "csv":
         return Response(
             _csv(orders, _tz(actor), await staff_svc.names(db)),
@@ -235,7 +234,7 @@ async def export_report(
     from app.services.pdf import report_pdf  # reportlab is only loaded for PDFs
 
     return Response(
-        report_pdf(actor.restaurant.name, data),
+        report_pdf(actor.tenant.name, data),
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{stem}.pdf"'},
     )

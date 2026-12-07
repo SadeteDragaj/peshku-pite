@@ -1,6 +1,6 @@
 """Per-request tenant context.
 
-The current restaurant lives in a ContextVar. It is set once per request by an auth/slug
+The current tenant (restaurant) lives in a ContextVar. It is set once per request by an auth/slug
 dependency and read by the ORM hooks in ``app.db.tenancy``, which filter every query and
 guard every write. Controllers never filter by tenant themselves.
 
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Iterator
 
 
@@ -26,16 +26,9 @@ class TenantViolation(RuntimeError):
 
 @dataclass(frozen=True)
 class TenantContext:
-    restaurant_id: str
+    tenant_id: str
     slug: str
     timezone: str = "Europe/Tirane"
-    # Branch new rows go to when the code doesn't set one (single-branch restaurants)
-    default_branch_id: str | None = None
-    # Branches whose rows this request sees and may write; empty = every branch.
-    # The member's branches, or the one picked in the branch switcher (X-Branch).
-    branch_ids: tuple[str, ...] = field(default_factory=tuple)
-    # Branches the member may work in at all (which ``Branch`` rows they see); empty = every branch
-    allowed_branch_ids: tuple[str, ...] = field(default_factory=tuple)
 
 
 _current: ContextVar[TenantContext | None] = ContextVar("tenant", default=None)
@@ -60,7 +53,7 @@ def in_system_scope() -> bool:
 def set_tenant(ctx: TenantContext) -> None:
     """Bind the current request to *ctx*. Refuses to switch to a different restaurant mid-request."""
     existing = _current.get()
-    if existing is not None and existing.restaurant_id != ctx.restaurant_id:
+    if existing is not None and existing.tenant_id != ctx.tenant_id:
         raise TenantViolation("Request is already bound to another restaurant")
     _current.set(ctx)
 

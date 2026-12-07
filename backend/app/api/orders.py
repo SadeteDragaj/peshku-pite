@@ -57,7 +57,6 @@ def _publish_status(db: AsyncSession, order: Order, old_status: str, **extra) ->
             "event": "order_status_changed",
             "order_id": order.id,
             "table_id": order.table_id,
-            "branch_id": order.branch_id,
             "old_status": old_status,
             "new_status": order.status,
             "order": order_payload(order),
@@ -296,7 +295,6 @@ async def set_item_done(order_id: str, item_id: str, body: ItemDone, db: AsyncSe
             "item_id": item.id,
             "done": body.done,
             "table_id": order.table_id,
-            "branch_id": order.branch_id,
             "order": order_payload(order),
         },
     )

@@ -10,13 +10,13 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import distinct, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import get_db, require
+from app.core.deps import get_db, require, require_staff_feature
 from app.core.permissions import Perm
 from app.models.menu import MenuItem
 from app.models.order import Order, OrderItem, OrderStatus
 from app.schemas.analytics import AnalyticsSummary, DailySales, TopMenuItem
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_staff_feature("analytics"))])
 
 _admin = [Depends(require(Perm.REPORTS))]
 

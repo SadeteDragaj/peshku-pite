@@ -2,7 +2,7 @@
 
 Covers:
   - No self-registration
-  - Login (success, wrong password, unknown email, restaurant claims, membership required)
+  - Login (success, wrong password, unknown email, tenant claims, own tenant only, inactive tenant)
   - Token refresh (success, access token rejected, garbage token)
   - GET /me (success, missing token, expired token)
   - Role-based access control via RoleChecker
@@ -22,11 +22,12 @@ from app.core.security import (
     verify_password,
 )
 from app.core.tenant import TenantContext, system_scope
-from app.models.tenant import Membership
+from app.core.tenant_resolver import cache
+from app.models.tenant import Tenant
 from app.models.user import User
 from app.tests.conftest import TENANT_A, make_tenant
 
-TENANT_B = TenantContext(restaurant_id="rest-b", slug="restaurant-b", default_branch_id="branch-b")
+TENANT_B = TenantContext(tenant_id="rest-b", slug="restaurant-b")
 
 # ======================================================================
 # Helpers
@@ -40,7 +41,7 @@ _TEST_PASSWORD = "Str0ng!Pass"
 
 
 async def _staff(db, email: str = _TEST_EMAIL, role: str = "waiter") -> None:
-    """A staff member of tenant A (membership added by the test session)."""
+    """A staff member of tenant A (the test session is bound to it)."""
     db.add(User(email=email, hashed_password=hash_password(_TEST_PASSWORD), role=role, full_name="Alice"))
     await db.commit()
 
@@ -110,7 +111,7 @@ class TestLogin:
         data = resp.json()
         assert data["restaurant_slug"] == TENANT_A.slug and data["role"] == "waiter"
         claims = decode_token(data["access_token"])
-        assert claims["rid"] == TENANT_A.restaurant_id and claims["rs"] == TENANT_A.slug and claims["role"] == "waiter"
+        assert claims["tid"] == TENANT_A.tenant_id and claims["ts"] == TENANT_A.slug and claims["role"] == "waiter"
 
     @pytest.mark.asyncio
     async def test_login_wrong_password(self, client: AsyncClient, db_session):
@@ -124,26 +125,37 @@ class TestLogin:
         assert resp.status_code == 401
 
     @pytest.mark.asyncio
-    async def test_login_without_membership_rejected(self, client: AsyncClient, db_session):
-        db_session.info["no_auto_membership"] = True
-        await _staff(db_session)
+    async def test_login_without_a_tenant_rejected(self, client: AsyncClient):
+        """A user row with no tenant (and not a super-admin) can't sign in anywhere."""
+        with system_scope():
+            from app.tests.conftest import async_session_test
+
+            async with async_session_test() as db:
+                db.add(User(email=_TEST_EMAIL, hashed_password=hash_password(_TEST_PASSWORD), role="waiter"))
+                await db.commit()
         assert (await _login(client)).status_code == 401
 
     @pytest.mark.asyncio
-    async def test_login_into_chosen_restaurant(self, client: AsyncClient, db_session):
-        """Someone working at two restaurants signs into the one they ask for."""
+    async def test_login_only_into_own_restaurant(self, client: AsyncClient, db_session):
+        """Staff belong to one tenant: naming another one (or signing in on its page) fails."""
         await make_tenant(db_session, TENANT_B)
         await _staff(db_session)
-        user_id = (await db_session.execute(User.__table__.select().where(User.email == _TEST_EMAIL))).first().id
-        with system_scope():
-            db_session.add(Membership(user_id=user_id, role="kitchen", restaurant_id=TENANT_B.restaurant_id))
-            await db_session.commit()
+        assert (await _login(client, restaurant=TENANT_A.slug)).status_code == 200
+        assert (await _login(client, restaurant=TENANT_B.slug)).status_code == 401
+        on_b = await client.post(
+            LOGIN_URL, json={"email": _TEST_EMAIL, "password": _TEST_PASSWORD}, headers={"X-Tenant": TENANT_B.slug}
+        )
+        assert on_b.status_code == 401
 
-        a = (await _login(client)).json()
-        b = (await _login(client, restaurant=TENANT_B.slug)).json()
-        assert (a["restaurant_slug"], a["role"]) == (TENANT_A.slug, "waiter")
-        assert (b["restaurant_slug"], b["role"]) == (TENANT_B.slug, "kitchen")
-        assert (await _login(client, restaurant="not-mine")).status_code == 401
+    @pytest.mark.asyncio
+    async def test_login_into_inactive_tenant_refused(self, client: AsyncClient, db_session):
+        await _staff(db_session)
+        with system_scope():
+            (await db_session.get(Tenant, TENANT_A.tenant_id)).is_active = False
+            await db_session.commit()
+        cache.invalidate()
+        resp = await _login(client)
+        assert resp.status_code == 403 and resp.json()["detail"] == "tenant_inactive"
 
 
 # ======================================================================
@@ -156,13 +168,13 @@ class TestRefresh:
         refresh_token = (await _login(client)).json()["refresh_token"]
         resp = await client.post(REFRESH_URL, json={"refresh_token": refresh_token})
         assert resp.status_code == 200
-        assert decode_token(resp.json()["access_token"])["rs"] == TENANT_A.slug
+        assert decode_token(resp.json()["access_token"])["ts"] == TENANT_A.slug
 
     @pytest.mark.asyncio
-    async def test_refresh_rechecks_membership(self, client: AsyncClient, db_session):
+    async def test_refresh_rechecks_the_user(self, client: AsyncClient, db_session):
         await _staff(db_session)
         refresh_token = (await _login(client)).json()["refresh_token"]
-        await db_session.execute(update(Membership).values(active=False))
+        await db_session.execute(update(User).values(active=False))
         await db_session.commit()
         resp = await client.post(REFRESH_URL, json={"refresh_token": refresh_token})
         assert resp.status_code == 401
@@ -175,7 +187,18 @@ class TestRefresh:
         old = create_refresh_token({"sub": user_id, "role": "waiter"})
         resp = await client.post(REFRESH_URL, json={"refresh_token": old})
         assert resp.status_code == 200
-        assert decode_token(resp.json()["access_token"])["rid"] == TENANT_A.restaurant_id
+        assert decode_token(resp.json()["access_token"])["tid"] == TENANT_A.tenant_id
+
+    @pytest.mark.asyncio
+    async def test_tokens_from_before_the_tenants_table_keep_working(self, client: AsyncClient, db_session):
+        """Paired kitchen displays and open sessions hold rid/rs tokens: they still work."""
+        await _staff(db_session)
+        user_id = (await db_session.execute(User.__table__.select().where(User.email == _TEST_EMAIL))).first().id
+        claims = {"sub": user_id, "role": "waiter", "rid": TENANT_A.tenant_id, "rs": TENANT_A.slug}
+        me = await client.get(ME_URL, headers={"Authorization": f"Bearer {create_access_token(claims)}"})
+        assert me.status_code == 200
+        resp = await client.post(REFRESH_URL, json={"refresh_token": create_refresh_token(claims)})
+        assert resp.status_code == 200 and decode_token(resp.json()["access_token"])["tid"] == TENANT_A.tenant_id
 
     @pytest.mark.asyncio
     async def test_refresh_with_access_token_rejected(self, client: AsyncClient, db_session):
@@ -233,10 +256,12 @@ class TestMe:
         assert (await client.get(ME_URL, headers={"Authorization": f"Bearer {old}"})).status_code == 401
 
     @pytest.mark.asyncio
-    async def test_restaurant_header_must_match_token(self, client: AsyncClient, db_session):
+    async def test_tenant_header_must_match_token(self, client: AsyncClient, db_session):
+        await make_tenant(db_session, TENANT_B)
         await _staff(db_session)
         token = (await _login(client)).json()["access_token"]
         headers = {"Authorization": f"Bearer {token}"}
-        ok = await client.get(ME_URL, headers={**headers, "X-Restaurant": TENANT_A.slug})
-        bad = await client.get(ME_URL, headers={**headers, "X-Restaurant": "restaurant-b"})
-        assert ok.status_code == 200 and bad.status_code == 403
+        ok = await client.get(ME_URL, headers={**headers, "X-Tenant": TENANT_A.slug})
+        bad = await client.get(ME_URL, headers={**headers, "X-Tenant": TENANT_B.slug})
+        unknown = await client.get(ME_URL, headers={**headers, "X-Tenant": "no-such-place"})
+        assert ok.status_code == 200 and bad.status_code == 403 and unknown.status_code == 404

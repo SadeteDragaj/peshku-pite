@@ -2,12 +2,11 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field
 
 from app.models.service import RequestKind
 from app.schemas.menu import MenuItemRead
 from app.schemas.order import OrderRead
-from app.services.theme import theme as theme_of
 
 
 class GuestCategory(BaseModel):
@@ -45,7 +44,6 @@ class ServiceRequestCreate(BaseModel):
 class ServiceRequestRead(BaseModel):
     id: str
     table_id: str
-    branch_id: str | None = None
     table_number: int | None = None
     kind: str
     payment_method: str
@@ -67,27 +65,3 @@ class FeedbackCreate(BaseModel):
     rating: int = Field(ge=1, le=5)
     tags: list[str] = Field(default=[], max_length=10)
     comment: str = Field(default="", max_length=1000)
-
-
-class GuestRestaurant(BaseModel):
-    """Public restaurant info for the guest app (no internal settings)."""
-
-    name: str
-    slug: str
-    status: str
-    default_language: str
-    currency: str
-    branding: dict
-    # Ready-to-apply theme: accent, contrast-safe text colour, tint, heading font (CSS variables)
-    theme: dict = {}
-
-    model_config = {"from_attributes": True}
-
-    @model_validator(mode="after")
-    def _display_name(self) -> "GuestRestaurant":
-        self.theme = theme_of(self.branding)
-        # The name guests see: the owner's display name from branding, else the account name
-        shown = (self.branding or {}).get("display_name")
-        if isinstance(shown, str) and shown.strip():
-            self.name = shown.strip()
-        return self

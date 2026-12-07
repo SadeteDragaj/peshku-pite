@@ -4,22 +4,22 @@ Connect (credentials are checked once, when the socket opens):
 
 * staff screens:  ``/ws/orders?token=<access token>`` (any staff role), or a paired kitchen
   display's device token
-* table tablets:  ``/ws/orders?slug=<restaurant>&table=<number>&key=<device key>``
+* table tablets:  ``/ws/orders?slug=<tenant>&table=<number>&key=<device key>``
   (no ``slug`` = settings.LEGACY_TENANT_SLUG, for tablets set up before multi-tenancy)
 * add ``&last_seq=<n>`` when reconnecting: every event after ``n`` the screen may see is
   replayed first (or ``resync_required`` if it missed more than EVENT_REPLAY_LIMIT).
 
 The first message is always ``{"event": "hello", "seq": <latest>}``. Every event carries the
-restaurant's ``seq``; screens remember the last one. Clients send ``ping`` (any text) and get
+tenant's ``seq``; screens remember the last one. Clients send ``ping`` (any text) and get
 ``{"event": "pong"}``, so a dead link is noticed within seconds.
 
 Delivery (SignalR-style groups): a connection joins
-``staff[restaurant][role][branch | *]`` or ``tablets[restaurant][table]``. ``ROUTES`` says which
+``staff[tenant][role]`` or ``tablets[tenant][table]``. ``ROUTES`` says which
 roles and which tablets get each event type; ``should_receive`` is the same rule for one
 subscriber and is what the tests check the groups against.
 
 Ordering: events are logged with the change (``app.services.events``). Right after commit the
-request publishes (one publisher per restaurant at a time, reading the log in ``seq`` order,
+request publishes (one publisher per tenant at a time, reading the log in ``seq`` order,
 plus a poller as safety net) and puts each event on the queue of every recipient;
 one writer per connection sends its queue in order. A slow or dead screen is disconnected
 (it reconnects and replays) instead of holding up the others.
@@ -37,14 +37,15 @@ from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect, status
 from sqlalchemy import delete, func, select
 
 from app.core.config import settings
-from app.core.deps import get_db, tenant_context_for
-from app.core.security import STAFF_ROLES, Role, decode_token
-from app.core.tenant import system_scope
+from app.core.deps import get_db
+from app.core.security import STAFF_ROLES, Role, decode_token, token_tenant
+from app.core.tenant import current_tenant, set_tenant, system_scope
+from app.core.tenant_resolver import cache as tenant_cache
 from app.models.event import Event
 from app.models.table import Table
-from app.models.tenant import Device, DeviceKind, Membership, Restaurant, RestaurantStatus
+from app.models.tenant import Device, DeviceKind, Tenant
 from app.models.user import User
-from app.services.events import event_branch_id, event_table_id
+from app.services.events import event_table_id
 
 router = APIRouter()
 log = logging.getLogger("tablio.realtime")
@@ -69,7 +70,7 @@ ROUTES: dict[str, tuple[frozenset[str], str | None]] = {
     "service_request_closed": (FLOOR, "table"),
     "table_transferred": (FLOOR, None),
     "table_cleared": (FLOOR, "table"),
-    "ordering_paused": (FLOOR, "pause"),  # one table, or every tablet of a branch
+    "ordering_paused": (FLOOR, "pause"),  # one table, or every tablet
     "menu_changed": (ALL_STAFF, "all"),
     "staff_changed": (MANAGERS, None),
     # Phase 5 – role dashboards
@@ -91,32 +92,25 @@ def route(event_type: str) -> tuple[frozenset[str], str | None]:
 
 @dataclass(frozen=True)
 class Subscriber:
-    restaurant_id: str
+    tenant_id: str
     kind: str  # "staff" | "table"
     table_id: str | None = None
-    branch_ids: frozenset[str] = frozenset()  # staff limited to some branches; empty = all
     role: str | None = None  # staff role; None = every staff event (tests, tools)
-    branch_id: str | None = None  # a tablet's branch
 
 
 def should_receive(sub: Subscriber, message: dict) -> bool:
     """The delivery rule for one subscriber (the groups implement exactly this)."""
-    if not message.get("restaurant_id") or message.get("restaurant_id") != sub.restaurant_id:
+    if not message.get("tenant_id") or message.get("tenant_id") != sub.tenant_id:
         return False
     roles, tablets = route(message.get("event", ""))
-    branch = event_branch_id(message)
     if sub.kind == "staff":
-        if sub.role is not None and sub.role not in roles:
-            return False
-        return not (sub.branch_ids and branch and branch not in sub.branch_ids)
+        return sub.role is None or sub.role in roles
     if tablets == "all":
         return True
     table = event_table_id(message)
     if tablets in ("table", "pause") and table:
         return table == sub.table_id
-    if tablets == "pause":
-        return branch is None or branch == sub.branch_id
-    return False
+    return tablets == "pause"  # the whole restaurant paused / resumed
 
 
 # --------------------------------------------------------------------------- connections
@@ -136,10 +130,10 @@ class ConnectionManager:
         self.reset()
 
     def reset(self) -> None:
-        # staff[rid][role | None][branch_id | "*"] / tablets[rid][table_id]
-        self._staff: dict[str, dict[str | None, dict[str, set[Conn]]]] = {}
+        # staff[tenant_id][role | None] / tablets[tenant_id][table_id]
+        self._staff: dict[str, dict[str | None, set[Conn]]] = {}
         self._tablets: dict[str, dict[str, set[Conn]]] = {}
-        self._cursor: dict[str, int] = {}  # last seq published per restaurant
+        self._cursor: dict[str, int] = {}  # last seq published per tenant
         self._locks: dict[str, asyncio.Lock] = {}
         self._task: asyncio.Task | None = None
         self._last_prune = 0.0
@@ -147,46 +141,33 @@ class ConnectionManager:
         self.session_factory = None  # set at startup (and by tests)
 
     # ---- groups -----------------------------------------------------------
-    def _keys(self, sub: Subscriber) -> list[str]:
-        return sorted(sub.branch_ids) or ["*"]
-
     def register(self, conn: Conn) -> None:
         sub = conn.sub
         if sub.kind == "staff":
-            by_branch = self._staff.setdefault(sub.restaurant_id, {}).setdefault(sub.role, {})
-            for key in self._keys(sub):
-                by_branch.setdefault(key, set()).add(conn)
+            self._staff.setdefault(sub.tenant_id, {}).setdefault(sub.role, set()).add(conn)
         else:
-            self._tablets.setdefault(sub.restaurant_id, {}).setdefault(sub.table_id or "", set()).add(conn)
+            self._tablets.setdefault(sub.tenant_id, {}).setdefault(sub.table_id or "", set()).add(conn)
 
     def unregister(self, conn: Conn) -> None:
         sub = conn.sub
         if sub.kind == "staff":
-            by_branch = self._staff.get(sub.restaurant_id, {}).get(sub.role, {})
-            for key in self._keys(sub):
-                by_branch.get(key, set()).discard(conn)
+            self._staff.get(sub.tenant_id, {}).get(sub.role, set()).discard(conn)
         else:
-            self._tablets.get(sub.restaurant_id, {}).get(sub.table_id or "", set()).discard(conn)
+            self._tablets.get(sub.tenant_id, {}).get(sub.table_id or "", set()).discard(conn)
 
     def connections(self) -> int:
-        staff = {c for r in self._staff.values() for b in r.values() for conns in b.values() for c in conns}
+        staff = {c for r in self._staff.values() for conns in r.values() for c in conns}
         return len(staff) + sum(len(c) for r in self._tablets.values() for c in r.values())
 
     def recipients(self, message: dict) -> set[Conn]:
-        rid = message.get("restaurant_id")
+        rid = message.get("tenant_id")
         if not rid:
             return set()
         roles, tablets = route(message.get("event", ""))
-        branch = event_branch_id(message)
         out: set[Conn] = set()
-        for role, by_branch in self._staff.get(rid, {}).items():
-            if role is not None and role not in roles:
-                continue
-            if branch:
-                out |= by_branch.get(branch, set()) | by_branch.get("*", set())
-            else:
-                for conns in by_branch.values():
-                    out |= conns
+        for role, conns in self._staff.get(rid, {}).items():
+            if role is None or role in roles:
+                out |= conns
         if tablets:
             by_table = self._tablets.get(rid, {})
             table = event_table_id(message)
@@ -197,7 +178,7 @@ class ConnectionManager:
                 out |= by_table.get(table, set())
             elif tablets == "pause":
                 for conns in by_table.values():
-                    out |= {c for c in conns if branch is None or c.sub.branch_id == branch}
+                    out |= conns
         return out
 
     # ---- sending ----------------------------------------------------------
@@ -209,7 +190,7 @@ class ConnectionManager:
         except asyncio.QueueFull:
             # Too far behind: drop it; it reconnects and replays from its last seq
             conn.dropped = True  # the writer stops at its next message
-            log.warning("ws queue full, dropping connection", extra={"restaurant_id": conn.sub.restaurant_id})
+            log.warning("ws queue full, dropping connection", extra={"tenant_id": conn.sub.tenant_id})
 
     def dispatch(self, message: dict) -> int:
         targets = self.recipients(message)
@@ -234,10 +215,10 @@ class ConnectionManager:
                 return
 
     # ---- publisher --------------------------------------------------------
-    def notify(self, restaurant_id: str, first_seq: int) -> None:
+    def notify(self, tenant_id: str, first_seq: int) -> None:
         """Events from *first_seq* on were just committed (first time: start the cursor there)."""
-        if restaurant_id not in self._cursor:
-            self._cursor[restaurant_id] = first_seq - 1
+        if tenant_id not in self._cursor:
+            self._cursor[tenant_id] = first_seq - 1
 
     def _lock(self, rid: str) -> asyncio.Lock:
         lock = self._locks.get(rid)
@@ -262,7 +243,7 @@ class ConnectionManager:
                             (
                                 await db.execute(
                                     select(Event)
-                                    .where(Event.restaurant_id == rid, Event.seq > self._cursor[rid])
+                                    .where(Event.tenant_id == rid, Event.seq > self._cursor[rid])
                                     .order_by(Event.seq)
                                     .limit(200)
                                 )
@@ -285,7 +266,7 @@ class ConnectionManager:
                 before = (
                     await db.execute(
                         select(func.max(Event.seq)).where(
-                            Event.restaurant_id == rid, Event.created_at < self._started_at
+                            Event.tenant_id == rid, Event.created_at < self._started_at
                         )
                     )
                 ).scalar_one_or_none()
@@ -298,7 +279,7 @@ class ConnectionManager:
         self._started_at = datetime.now(timezone.utc)
         async with session_factory() as db:
             with system_scope():
-                rows = (await db.execute(select(Restaurant.id, Restaurant.event_seq))).all()
+                rows = (await db.execute(select(Tenant.id, Tenant.event_seq))).all()
         self._cursor = {rid: seq for rid, seq in rows}
         if poll:
             self._task = asyncio.get_running_loop().create_task(self._poll(), name="tablio-publisher")
@@ -316,7 +297,7 @@ class ConnectionManager:
                 try:
                     await self.publish_pending(rid)
                 except Exception:  # noqa: BLE001 – keep going; retried next round
-                    log.exception("publishing failed", extra={"restaurant_id": rid})
+                    log.exception("publishing failed", extra={"tenant_id": rid})
             try:
                 await self._maybe_prune()
             except Exception:  # noqa: BLE001
@@ -335,9 +316,7 @@ class ConnectionManager:
 
 
 def envelope(evt: Event) -> dict:
-    message = {**evt.payload, "seq": evt.seq, "restaurant_id": evt.restaurant_id}
-    if evt.branch_id:
-        message.setdefault("branch_id", evt.branch_id)
+    message = {**evt.payload, "seq": evt.seq, "tenant_id": evt.tenant_id}
     created = evt.created_at if evt.created_at.tzinfo else evt.created_at.replace(tzinfo=timezone.utc)
     message["ts"] = created.isoformat()
     return message
@@ -360,45 +339,32 @@ async def _authenticate(
             payload = decode_token(token)
             if not payload or payload.get("type") not in ("access", "device"):
                 return None
-            restaurant = await db.get(Restaurant, payload.get("rid") or "")
-            if restaurant is None or restaurant.slug != payload.get("rs"):
+            tenant_id, slug = token_tenant(payload)
+            resolved = current_tenant()  # a slug in the URL must be the token's tenant
+            if resolved is not None and resolved.tenant_id != tenant_id:
                 return None
-            await tenant_context_for(db, restaurant)
+            ref = resolved or await tenant_cache.by_id(tenant_id or "")
+            if ref is None or ref.slug != slug or not ref.is_active:
+                return None
+            if resolved is None:
+                set_tenant(ref.context())
             if payload["type"] == "device":
                 device = await db.get(Device, payload.get("did") or "")
                 if device is None or device.revoked_at is not None or device.kind != DeviceKind.KITCHEN:
                     return None
-                return Subscriber(
-                    restaurant_id=restaurant.id,
-                    kind="staff",
-                    role=Role.KITCHEN,
-                    branch_ids=frozenset({device.branch_id}),
-                )
-            user = await db.get(User, payload.get("sub") or "")
-            if user is None or not user.active:
+                return Subscriber(tenant_id=ref.id, kind="staff", role=Role.KITCHEN)
+            user = await db.get(User, payload.get("sub") or "")  # tenant-filtered
+            if user is None or not user.active or user.role not in STAFF_ROLES:
                 return None
-            membership = (
-                await db.execute(select(Membership).where(Membership.user_id == user.id, Membership.active.is_(True)))
-            ).scalar_one_or_none()
-            if membership is None or membership.role not in STAFF_ROLES:
-                return None
-            return Subscriber(
-                restaurant_id=restaurant.id,
-                kind="staff",
-                role=membership.role,
-                branch_ids=frozenset(membership.branch_ids or ()),
-            )
+            return Subscriber(tenant_id=ref.id, kind="staff", role=user.role)
         if table is not None and key:
-            restaurant = (
-                await db.execute(select(Restaurant).where(Restaurant.slug == (slug or settings.LEGACY_TENANT_SLUG)))
-            ).scalar_one_or_none()
-            if restaurant is None or restaurant.status == RestaurantStatus.SUSPENDED:
+            ref = current_tenant()  # the middleware resolved ?slug= (or the legacy tenant)
+            if ref is None:
                 return None
-            await tenant_context_for(db, restaurant)
             row = (await db.execute(select(Table).where(Table.number == table))).scalar_one_or_none()
             if row is None or not hmac.compare_digest(row.device_key, key):
                 return None
-            return Subscriber(restaurant_id=restaurant.id, kind="table", table_id=row.id, branch_id=row.branch_id)
+            return Subscriber(tenant_id=ref.tenant_id, kind="table", table_id=row.id)
         return None
     finally:
         await gen.aclose()
@@ -412,7 +378,7 @@ async def _catch_up(ws: WebSocket, sub: Subscriber, last_seq: int | None) -> tup
     try:
         with system_scope():
             latest = (
-                await db.execute(select(Restaurant.event_seq).where(Restaurant.id == sub.restaurant_id))
+                await db.execute(select(Tenant.event_seq).where(Tenant.id == sub.tenant_id))
             ).scalar_one()
             if last_seq is None or last_seq >= latest:
                 return latest, [], False
@@ -421,7 +387,7 @@ async def _catch_up(ws: WebSocket, sub: Subscriber, last_seq: int | None) -> tup
                 (
                     await db.execute(
                         select(Event)
-                        .where(Event.restaurant_id == sub.restaurant_id, Event.seq > last_seq, Event.seq <= latest)
+                        .where(Event.tenant_id == sub.tenant_id, Event.seq > last_seq, Event.seq <= latest)
                         .order_by(Event.seq)
                         .limit(limit + 1)
                     )
@@ -456,12 +422,12 @@ async def orders_ws(
     # The log is read before the handshake completes, so a client that hangs up at once
     # never interrupts a database read.
     manager.register(conn)
-    extra = {"restaurant_id": sub.restaurant_id, "kind": sub.kind, "role": sub.role, "table_id": sub.table_id}
+    extra = {"tenant_id": sub.tenant_id, "kind": sub.kind, "role": sub.role, "table_id": sub.table_id}
     writer: asyncio.Task | None = None
     try:
         latest, replay, resync = await _catch_up(websocket, sub, last_seq)
         await websocket.accept()
-        await websocket.send_json({"event": "hello", "seq": latest, "restaurant_id": sub.restaurant_id})
+        await websocket.send_json({"event": "hello", "seq": latest, "tenant_id": sub.tenant_id})
         if resync:
             await websocket.send_json({"event": "resync_required", "seq": latest})
         for message in replay:

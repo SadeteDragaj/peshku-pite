@@ -46,7 +46,6 @@ import websockets
 BACKEND = Path(__file__).resolve().parent.parent
 SLUG = "load-test"
 RID = "11111111-1111-4111-8111-111111111111"
-BRANCH = "22222222-2222-4222-8222-222222222222"
 
 
 # --------------------------------------------------------------------------- setup
@@ -92,23 +91,21 @@ async def seed(url: str, tables: int) -> dict[int, str]:
     from app.core.tenant import TenantContext, system_scope
     from app.models.menu import MenuCategory, MenuItem
     from app.models.table import Table
-    from app.models.tenant import Branch, Membership, Restaurant
+    from app.models.tenant import Tenant
     from app.models.user import User
 
     engine = create_async_engine(url)
     keys = {n: secrets.token_hex(8) for n in range(1, tables + 1)}
     async with async_sessionmaker(engine, expire_on_commit=False)() as db:
         with system_scope():
-            db.add(Restaurant(id=RID, name="Load Test", slug=SLUG, status="active"))
-            await db.flush()
-            db.add(Branch(id=BRANCH, restaurant_id=RID, name="Main", slug="main"))
+            db.add(Tenant(id=RID, name="Load Test", slug=SLUG))
             await db.flush()
             password = hash_password(secrets.token_hex(8))
-            db.add(User(id="u-kitchen", email="kitchen@load.test", hashed_password=password, role="kitchen"))
-            await db.flush()
-            db.add(Membership(user_id="u-kitchen", role="kitchen", restaurant_id=RID))
+            db.add(
+                User(id="u-kitchen", email="kitchen@load.test", hashed_password=password, role="kitchen", tenant_id=RID)
+            )
             await db.commit()
-        db.info["tenant"] = TenantContext(restaurant_id=RID, slug=SLUG, timezone="UTC", default_branch_id=BRANCH)
+        db.info["tenant"] = TenantContext(tenant_id=RID, slug=SLUG, timezone="UTC")
         db.add(MenuCategory(id="c-1", name="Peshk"))
         await db.flush()
         db.add_all(
@@ -302,7 +299,7 @@ async def main(a) -> int:
 
     from app.core.security import create_access_token
 
-    token = create_access_token({"sub": "u-kitchen", "role": "kitchen", "rid": RID, "rs": SLUG})
+    token = create_access_token({"sub": "u-kitchen", "role": "kitchen", "tid": RID, "ts": SLUG})
     port = free_port()
     base, ws_base = f"http://127.0.0.1:{port}", f"ws://127.0.0.1:{port}/ws/orders"
     server = start_server(env, port)

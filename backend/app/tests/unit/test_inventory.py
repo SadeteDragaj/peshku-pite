@@ -3,10 +3,21 @@
 import pytest
 import pytest_asyncio
 
+from app.core.tenant_resolver import cache
 from app.models.inventory import InventoryItem, MenuItemIngredient
 from app.models.menu import MenuCategory, MenuItem
 from app.models.table import Table
-from app.tests.conftest import staff_header
+from app.models.tenant import Tenant
+from app.tests.conftest import TENANT_A, staff_header
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def inventory_on(db_session):
+    """Inventory is an optional feature (off for new tenants); these tests switch it on."""
+    tenant = await db_session.get(Tenant, TENANT_A.tenant_id)
+    tenant.features = {**(tenant.features or {}), "inventory": True}
+    await db_session.commit()
+    cache.invalidate()
 
 
 # ---------------------------------------------------------------------------
@@ -184,3 +195,12 @@ class TestOrderConsumption:
         }, headers=admin_header)
         assert resp.status_code == 400
         assert "Insufficient stock" in resp.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_inventory_is_refused_while_the_feature_is_off(client, db_session, admin_header):
+    tenant = await db_session.get(Tenant, TENANT_A.tenant_id)
+    tenant.features = {**tenant.features, "inventory": False}
+    await db_session.commit()
+    resp = await client.get("/api/inventory/items", headers=admin_header)
+    assert resp.status_code == 403 and resp.json()["detail"] == "feature_off"
