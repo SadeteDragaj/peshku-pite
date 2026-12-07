@@ -13,7 +13,7 @@ import { Page } from "./AdminShell";
 
 const MAX_TEXT = 600;
 const HEX = /^#[0-9a-fA-F]{6}$/;
-const SWATCHES = [DEFAULT_ACCENT, "#1F5C3F", "#C2552B", "#13294B", "#7A2E5C", "#E9963F"];
+export const SWATCHES = [DEFAULT_ACCENT, "#1F5C3F", "#C2552B", "#13294B", "#7A2E5C", "#E9963F"];
 
 type Texts = { sq: string; en: string };
 type TextKey = "intro" | "about" | "hours";
@@ -267,7 +267,7 @@ function TextBox({ label, hint, value, onChange }: { label: string; hint: string
   );
 }
 
-function FontPicker({ value, sample, onChange }: { value: string; sample: string; onChange: (v: string) => void }) {
+export function FontPicker({ value, sample, onChange }: { value: string; sample: string; onChange: (v: string) => void }) {
   useEffect(() => FONTS.forEach((f) => loadFont(f.key)), []);
   return (
     <div role="radiogroup" aria-label="Shkronjat e titujve" className="grid grid-cols-2 gap-2">
@@ -293,7 +293,7 @@ function FontPicker({ value, sample, onChange }: { value: string; sample: string
   );
 }
 
-function AccentPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+export function AccentPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const valid = HEX.test(value);
   const ink = valid ? textOn(value) : "#16181A";
   const ratio = valid ? contrast(value, ink) : 0;

@@ -68,9 +68,11 @@ export interface Me {
   email: string;
   full_name: string;
   role: "owner" | "manager" | "waiter" | "kitchen";
-  restaurant: { id: string; slug: string; name: string };
+  restaurant: { id: string; slug: string; name: string; status?: string; live?: boolean; is_demo?: boolean };
   permissions: string[];
   is_device: boolean;
+  /** Tablio support on time-limited access: when it ends */
+  support_until?: string | null;
 }
 
 let meCache: Promise<Me> | null = null;

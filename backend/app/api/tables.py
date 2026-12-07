@@ -98,6 +98,38 @@ async def create_table(
     return table
 
 
+class TablesBulk(BaseModel):
+    from_number: int = Field(default=1, ge=1, le=9999)
+    count: int = Field(ge=1, le=200)
+    seats: int = Field(default=4, ge=1, le=50)
+    zone_id: str | None = None
+
+
+@router.post(
+    "/bulk",
+    response_model=list[TableRead],
+    status_code=status.HTTP_201_CREATED,
+    dependencies=_admin_only,
+    summary="Add several numbered tables at once (onboarding)",
+)
+async def create_tables(body: TablesBulk, db: AsyncSession = Depends(get_db)):
+    """Tables ``from_number`` … ``from_number + count - 1``, all or none."""
+    numbers = range(body.from_number, body.from_number + body.count)
+    if numbers[-1] > 9999:
+        raise HTTPException(status_code=422, detail="Table numbers go up to 9999")
+    taken = (await db.execute(select(Table.number).where(Table.number.in_(numbers)))).scalars().all()
+    if taken:
+        raise HTTPException(status_code=409, detail=f"Tables already exist: {', '.join(map(str, sorted(taken)))}")
+    if body.zone_id:
+        await _zone(db, body.zone_id)
+    tables = [Table(number=n, seats=body.seats, zone_id=body.zone_id or None) for n in numbers]
+    db.add_all(tables)
+    await db.commit()
+    for t in tables:
+        await db.refresh(t)
+    return tables
+
+
 @router.get("/tablets", response_model=list[TabletSetup], dependencies=_admin_only, summary="Tablet setup links")
 async def tablet_links(db: AsyncSession = Depends(get_db)):
     tables = (await db.execute(select(Table).order_by(Table.number))).scalars().all()
@@ -117,7 +149,6 @@ async def rotate_key(table_id: str, db: AsyncSession = Depends(get_db)):
     table.device_key = new_device_key()
     await db.commit()
     return _setup(table)
-
 
 
 # ===================================================================

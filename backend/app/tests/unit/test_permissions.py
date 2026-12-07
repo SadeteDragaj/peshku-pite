@@ -250,6 +250,8 @@ PUBLIC = {  # no staff role involved: guests, sign-in, one-time codes and links
     "/api/devices/pair",
     "/api/invites/token/{token}",
     "/api/invites/token/{token}/accept",
+    "/api/onboarding/slug",  # anyone may check a slug and sign up a new restaurant
+    "/api/onboarding/signup",
 }
 
 

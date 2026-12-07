@@ -24,7 +24,16 @@ from app.core.permissions import Perm, check
 from app.core.security import Role, decode_token
 from app.core.tenant import TenantContext, set_tenant
 from app.db.session import async_session
-from app.models.tenant import Branch, Device, DeviceKind, Membership, Restaurant, RestaurantStatus
+from app.models.tenant import (
+    AuditLog,
+    Branch,
+    Device,
+    DeviceKind,
+    Membership,
+    Restaurant,
+    RestaurantStatus,
+    SupportSession,
+)
 from app.models.user import User
 
 LAST_SEEN_EVERY = timedelta(minutes=1)
@@ -89,6 +98,8 @@ class Principal:
     user: User | None = None  # a person signed in with email + password
     device: Device | None = None  # a paired kitchen tablet (no person)
     branch_ids: tuple[str, ...] = ()  # branches they may work in; empty = all
+    # A Tablio super-admin inside the restaurant on time-limited support access (``user`` is them)
+    support: SupportSession | None = None
 
     @property
     def id(self) -> str:
@@ -126,6 +137,16 @@ async def authenticate(
         raise _unauthorized("Restaurant not found")
     await tenant_context_for(db, restaurant)
 
+    support_id = payload.get("sup") if kind == "access" else None
+    if (
+        restaurant.status == RestaurantStatus.SUSPENDED
+        and not support_id
+        and request.url.path not in SUSPENDED_STILL_OPEN
+    ):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="restaurant_suspended")
+
+    if support_id:
+        return await _support_principal(db, request, payload, restaurant, support_id)
     if kind == "access":
         user = await db.get(User, payload.get("sub") or "")
         if user is None or not user.active:
@@ -151,9 +172,7 @@ async def authenticate(
         device = await db.get(Device, payload.get("did") or "")
         if device is None or device.revoked_at is not None or device.kind != DeviceKind.KITCHEN:
             raise _unauthorized("This device was unpaired – pair it again")
-        principal = Principal(
-            role=Role.KITCHEN, restaurant=restaurant, device=device, branch_ids=(device.branch_id,)
-        )
+        principal = Principal(role=Role.KITCHEN, restaurant=restaurant, device=device, branch_ids=(device.branch_id,))
 
     scope = principal.branch_ids
     if x_branch:
@@ -166,6 +185,51 @@ async def authenticate(
     if scope or principal.branch_ids:
         await tenant_context_for(db, restaurant, scope, principal.branch_ids)
     return principal
+
+
+# A suspended restaurant's staff can still sign in and see why (and the owner the subscription)
+SUSPENDED_STILL_OPEN = frozenset({"/api/auth/me", "/api/restaurant/billing"})
+# Never done on someone else's behalf, even by Tablio support
+SUPPORT_DENIED = frozenset({Perm.DELETE_RESTAURANT})
+_READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def _aware(dt: datetime) -> datetime:
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt  # SQLite hands back naive UTC
+
+
+async def _support_principal(
+    db: AsyncSession, request: Request, payload: dict, restaurant: Restaurant, support_id: str
+) -> Principal:
+    """A super-admin acting inside *restaurant* on support access: owner's view, every change audited.
+
+    The token alone is not enough: its session must still be open (not ended by the admin or
+    an owner, not expired) and belong to this admin."""
+    user = await db.get(User, payload.get("sub") or "")
+    session = await db.get(SupportSession, support_id)  # tenant-filtered: only this restaurant's
+    now = datetime.now(timezone.utc)
+    if (
+        user is None
+        or not user.active
+        or not user.is_superadmin
+        or session is None
+        or session.admin_id != user.id
+        or session.ended_at is not None
+        or _aware(session.expires_at) <= now
+    ):
+        raise _unauthorized("support_access_ended")
+    if request.method not in _READ_METHODS:
+        db.add(
+            AuditLog(
+                user_id=user.id,
+                action="support_request",
+                entity="support_session",
+                entity_id=session.id,
+                data={"method": request.method, "path": request.url.path},
+            )
+        )
+        await db.commit()
+    return Principal(role=Role.OWNER, restaurant=restaurant, user=user, support=session)
 
 
 async def get_current_user(principal: Principal = Depends(authenticate)) -> User:
@@ -185,6 +249,8 @@ def require(*perms: Perm):
     async def _require(principal: Principal = Depends(authenticate)) -> Principal:
         for perm in perms:
             check(principal.role, perm)
+            if principal.support is not None and perm in SUPPORT_DENIED:
+                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not available on support access")
         return principal
 
     _require.perms = perms  # type: ignore[attr-defined]  # read by the policy-coverage test
@@ -210,9 +276,7 @@ async def guest_restaurant(request: Request, db: AsyncSession = Depends(get_db))
 # ---------------------------------------------------------------------------
 # Platform (Tablio super-admin) – not bound to any restaurant
 # ---------------------------------------------------------------------------
-async def require_superadmin(
-    token: Annotated[str, Depends(oauth2_scheme)], db: AsyncSession = Depends(get_db)
-) -> User:
+async def require_superadmin(token: Annotated[str, Depends(oauth2_scheme)], db: AsyncSession = Depends(get_db)) -> User:
     payload = decode_token(token)
     if payload is None or payload.get("type") != "access" or not payload.get("sa"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Platform admins only")

@@ -3,13 +3,10 @@
 import pytest
 import pytest_asyncio
 
-from app.tests.conftest import staff_header
-
-from app.models.inventory import InventoryItem, InventoryTransaction, MenuItemIngredient, TransactionType
+from app.models.inventory import InventoryItem, MenuItemIngredient
 from app.models.menu import MenuCategory, MenuItem
-from app.models.order import Order, OrderItem
 from app.models.table import Table
-from app.core.security import hash_password
+from app.tests.conftest import staff_header
 
 
 # ---------------------------------------------------------------------------

@@ -28,6 +28,9 @@ class RestaurantBrief(BaseModel):
     id: str
     slug: str
     name: str
+    status: str = "active"  # trial | active | suspended
+    live: bool = True  # False while a new restaurant is still being set up (onboarding)
+    is_demo: bool = False
 
 
 class MeResponse(BaseModel):
@@ -41,3 +44,5 @@ class MeResponse(BaseModel):
     permissions: list[str] = []
     branch_ids: list[str] = []  # empty = every branch
     is_device: bool = False  # a paired kitchen display, not a person
+    # Set when this is Tablio support on time-limited access: when that access ends
+    support_until: datetime | None = None

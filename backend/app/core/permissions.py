@@ -52,6 +52,7 @@ class Perm(StrEnum):
     INVENTORY = "inventory"  # stock and recipes
     MANAGE_TABLES = "manage_tables"  # add tables, tablet links, pair devices
     MANAGE_BRANCHES = "manage_branches"  # add branches
+    ONBOARDING = "onboarding"  # the set-up wizard and "Go live" (owners)
 
 
 _EVERY_STAFF = {Perm.ORDERS_VIEW}
@@ -74,7 +75,10 @@ _MANAGER = {
 } | _EVERY_STAFF
 
 ROLE_PERMS: dict[str, frozenset[Perm]] = {
-    Role.OWNER: frozenset(_MANAGER | {Perm.BILLING, Perm.BRANDING, Perm.DELETE_RESTAURANT, Perm.MANAGE_BRANCHES}),
+    Role.OWNER: frozenset(
+        _MANAGER
+        | {Perm.BILLING, Perm.BRANDING, Perm.DELETE_RESTAURANT, Perm.MANAGE_BRANCHES, Perm.ONBOARDING}
+    ),
     Role.MANAGER: frozenset(_MANAGER),
     Role.WAITER: frozenset(_EVERY_STAFF | {Perm.ORDER_SERVE, Perm.REPORTS_OWN, Perm.PLACE_ORDER, Perm.FLOOR}),
     Role.KITCHEN: frozenset(_EVERY_STAFF | {Perm.TOGGLE_SOLD_OUT, Perm.ORDER_PREP}),

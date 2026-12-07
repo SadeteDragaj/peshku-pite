@@ -25,7 +25,7 @@ from app.models.menu import MenuCategory, MenuItem
 from app.models.order import Order, OrderItem, OrderStatus
 from app.models.service import Feedback, ServiceRequest
 from app.models.table import Table
-from app.models.tenant import Device, Invite, Restaurant, Zone
+from app.models.tenant import Device, Invite, Restaurant, SupportSession, Zone
 from app.models.user import User
 from app.tests.conftest import TENANT_A, async_session_test, auth_for, make_tenant
 
@@ -98,6 +98,12 @@ async def _populate(ctx: TenantContext, p: str, marker: str) -> None:
                     pairing_code_hash=f"{p}-code-hash",
                     pairing_expires_at=datetime.now(timezone.utc) + timedelta(minutes=10),
                 ),
+                SupportSession(
+                    id=f"{p}-support",
+                    admin_id=f"{p}-owner",
+                    reason=f"{marker} printer help",
+                    expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+                ),
                 Invite(
                     id=f"{p}-invite",
                     email=f"{p}-new@x.com",
@@ -128,7 +134,7 @@ async def _snapshot_b() -> dict:
             users = (await db.execute(select(User).where(User.id.like("b-%")))).scalars().all()
             snap["User"] = sorted((u.id, u.hashed_password, u.full_name, u.active) for u in users)
             b = await db.get(Restaurant, TENANT_B.restaurant_id)
-            snap["Restaurant"] = (b.name, b.status, b.plan, repr(b.branding), repr(b.settings))
+            snap["Restaurant"] = (b.name, b.status, b.plan, repr(b.branding), repr(b.settings), repr(b.live_at))
     return snap
 
 
@@ -175,6 +181,8 @@ READS = [
     "/api/manager/reports?period=month",
     "/api/manager/reports/export?format=csv&period=month",
     "/api/tables/zones",
+    "/api/restaurant/support-sessions",
+    "/api/onboarding/status",
 ]
 
 # Lists that must show A's own data – proves the reads above aren't vacuously empty
@@ -266,6 +274,8 @@ WRITES = [
     ("POST", "/api/invites/", {"email": "x@x.com", "role": "waiter", "branch_ids": ["branch-b"]}),
     ("POST", "/api/manager/staff", {"email": "y@x.com", "full_name": "Y", "password": "Strong123!", "branch_ids": ["branch-b"]}),
     ("PATCH", "/api/manager/staff/a-waiter", {"branch_ids": ["branch-b"]}),
+    ("POST", "/api/restaurant/support-sessions/b-support/end", None),
+    ("POST", "/api/tables/bulk", {"from_number": 50, "count": 2, "zone_id": "b-zone"}),
 ]
 
 
@@ -393,6 +403,9 @@ async def test_owner_settings_touch_only_own_restaurant(client: AsyncClient, two
     assert resp.status_code == 400  # B's name doesn't confirm A's deletion
     resp = await client.post("/api/restaurant/deletion-request", headers=two, json={"confirm_slug": A})
     assert resp.status_code == 202
+    resp = await client.put("/api/onboarding/step", headers=two, json={"step": 5, "qr_downloaded": True})
+    assert resp.status_code == 200 and resp.json()["checklist"]["qr_downloaded"]
+    assert (await client.post("/api/onboarding/go-live", headers=two)).status_code == 200
     assert await _snapshot_b() == before
 
 
@@ -451,11 +464,24 @@ NOT_TENANT_DATA = {
     ("POST", "/api/auth/refresh"),
     ("GET", "/api/platform/me"),  # test_roles: platform only
     ("GET", "/api/platform/restaurants"),
+    # Super-admin only; each one binds the request to the restaurant it names – test_platform.py
+    ("GET", "/api/platform/plans"),
+    ("GET", "/api/platform/metrics"),
+    ("GET", "/api/platform/restaurants/{restaurant_id}"),
+    ("PUT", "/api/platform/restaurants/{restaurant_id}/plan"),
+    ("POST", "/api/platform/restaurants/{restaurant_id}/trial"),
+    ("POST", "/api/platform/restaurants/{restaurant_id}/suspend"),
+    ("POST", "/api/platform/restaurants/{restaurant_id}/reactivate"),
+    ("POST", "/api/platform/restaurants/{restaurant_id}/support"),
+    ("POST", "/api/platform/restaurants/{restaurant_id}/support/{session_id}/end"),
 }
 PUBLIC_TESTED = {  # no login; the code / token names the restaurant – tests below
     ("POST", "/api/devices/pair"),
     ("GET", "/api/invites/token/{token}"),
     ("POST", "/api/invites/token/{token}/accept"),
+    # sign-up creates a brand-new restaurant; the slug check reads only whether a slug is free
+    ("GET", "/api/onboarding/slug"),
+    ("POST", "/api/onboarding/signup"),
 }
 CREATES_OWN_ROWS = {  # only ever create rows in the caller's restaurant (auto-stamped)
     ("POST", "/api/menu/categories"),
@@ -471,6 +497,8 @@ OWN_RESTAURANT_ONLY = {  # act on the caller's own restaurant row – test_owner
     ("PUT", "/api/restaurant/branding"),
     ("POST", "/api/restaurant/deletion-request"),
     ("PUT", "/api/restaurant/settings"),
+    ("PUT", "/api/onboarding/step"),
+    ("POST", "/api/onboarding/go-live"),
 }
 
 

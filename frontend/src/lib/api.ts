@@ -12,6 +12,8 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     public detail: string,
+    /** Structured detail some endpoints send, e.g. {code: "slug_taken", suggestion: "…"} */
+    public data: Record<string, unknown> | null = null,
   ) {
     super(detail || `HTTP ${status}`);
   }
@@ -19,14 +21,19 @@ export class ApiError extends Error {
 
 async function parseError(res: Response): Promise<ApiError> {
   let detail = res.statusText;
+  let data: Record<string, unknown> | null = null;
   try {
     const body = await res.json();
     if (typeof body?.detail === "string") detail = body.detail;
     else if (Array.isArray(body?.detail)) detail = body.detail.map((d: { msg?: string }) => d.msg).join(", ");
+    else if (body?.detail && typeof body.detail === "object") {
+      data = body.detail;
+      detail = String(body.detail.code ?? res.statusText);
+    }
   } catch {
     /* not JSON */
   }
-  return new ApiError(res.status, detail);
+  return new ApiError(res.status, detail, data);
 }
 
 let refreshing: Promise<boolean> | null = null;
@@ -90,6 +97,16 @@ async function fetchOk(path: string, init?: RequestInit, retry = true): Promise<
     // The picked branch is no longer ours (or gone): fall back to all of ours
     setCurrentBranch(slug!, null);
     return fetchOk(path, init, false);
+  }
+  if (res.status === 401 && inSupport()) {
+    // Support access ended or expired: back to the platform console
+    window.location.assign(leaveSupport());
+    throw await parseError(res);
+  }
+  if (res.status === 403 && slug && token) {
+    const err = await parseError(res);
+    if (err.detail === "restaurant_suspended") window.location.assign(`/${slug}/suspended`);
+    throw err;
   }
   if (res.status === 401 && retry && token && (await refreshToken())) {
     return fetchOk(path, init, false);
@@ -172,6 +189,44 @@ export async function login(email: string, password: string, restaurant?: string
 export function logout() {
   localStorage.removeItem("token");
   localStorage.removeItem("refresh_token");
+  localStorage.removeItem(SUPPORT_KEY);
+}
+
+/* ---------------------------------------------------------------- Tablio support access */
+
+const SUPPORT_KEY = "tablio.support";
+
+interface SupportStash {
+  token: string;
+  refresh: string | null;
+  back: string;
+}
+
+/** A super-admin opens a restaurant on support access: keep their own sign-in to come back to. */
+export function enterSupport(accessToken: string, back: string) {
+  const stash: SupportStash = { token: localStorage.getItem("token") ?? "", refresh: localStorage.getItem("refresh_token"), back };
+  localStorage.setItem(SUPPORT_KEY, JSON.stringify(stash));
+  storeTokens(accessToken); // no refresh token: the access ends when it expires
+}
+
+export function inSupport(): boolean {
+  return !!localStorage.getItem(SUPPORT_KEY);
+}
+
+/** Back to the platform sign-in; returns where to go (the restaurant's page in the console). */
+export function leaveSupport(): string {
+  const raw = localStorage.getItem(SUPPORT_KEY);
+  localStorage.removeItem(SUPPORT_KEY);
+  if (!raw) return "/admin";
+  const stash = JSON.parse(raw) as SupportStash;
+  storeTokens(stash.token, stash.refresh ?? undefined);
+  return stash.back || "/admin";
+}
+
+/** Store the tokens of a new sign-up (the owner of the restaurant just created). */
+export function storeSignup(body: { access_token: string; refresh_token: string }) {
+  localStorage.removeItem(SUPPORT_KEY);
+  storeTokens(body.access_token, body.refresh_token);
 }
 
 export function isLoggedIn() {

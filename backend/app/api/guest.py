@@ -102,6 +102,9 @@ async def guest_table(table: Table = Depends(table_from_key), db: AsyncSession =
 async def _ordering_paused(db: AsyncSession, table: Table) -> bool:
     if table.ordering_paused:
         return True
+    restaurant = await db.get(Restaurant, table.restaurant_id)
+    if restaurant is None or restaurant.live_at is None:
+        return True  # still being set up (onboarding): guests can look, not order yet
     branch = await db.get(Branch, table.branch_id)
     return bool(branch and branch.ordering_paused)
 

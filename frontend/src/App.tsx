@@ -12,6 +12,11 @@ import AnalyticsPage from "./pages/AnalyticsPage";
 import PairPage from "./pages/PairPage";
 import InvitePage from "./pages/InvitePage";
 import AdminPage from "./pages/AdminPage";
+import { PlatformRestaurantPage } from "./features/platform/PlatformConsole";
+import SignupPage from "./features/onboarding/SignupPage";
+import OnboardingWizard from "./features/onboarding/OnboardingWizard";
+import SuspendedPage from "./features/onboarding/SuspendedPage";
+import { RequireStaff } from "./features/staff/StaffShell";
 import {
   AttractScreen,
   BillScreen,
@@ -46,6 +51,8 @@ export default function App() {
       <Route path="/" element={<HomePage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/admin" element={<AdminPage />} />
+      <Route path="/admin/r/:id" element={<PlatformRestaurantPage />} />
+      <Route path="/signup" element={<SignupPage />} />
       <Route path="/invite/:token" element={<InvitePage />} />
 
       {/* Pre-tenancy URLs */}
@@ -59,6 +66,16 @@ export default function App() {
         <Route path="waiter" element={<WaiterPage />} />
         {/* Owners and managers: the admin panel. The old screens' URLs land in it. */}
         {adminRoutes}
+        {/* New owners: set-up wizard (steps 3–7 – sign-up at /signup is 1–2) */}
+        <Route
+          path="onboarding"
+          element={
+            <RequireStaff roles={["owner"]}>
+              <OnboardingWizard />
+            </RequireStaff>
+          }
+        />
+        <Route path="suspended" element={<SuspendedPage />} />
         <Route path="manager" element={<Navigate to="../admin" replace />} />
         <Route path="menu-manager" element={<Navigate to="../admin/menu" replace />} />
         <Route path="inventory" element={<InventoryPage />} />

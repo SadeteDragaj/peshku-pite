@@ -2,7 +2,8 @@
  * payments are not part of this version (no payment provider is connected). */
 
 import { toDate } from "../../lib/time";
-import { Card, Loader, Pill, useLoad } from "../staff/kit";
+import { api } from "../../lib/api";
+import { Card, Loader, Pill, attempt, btn, hhmm, useLoad } from "../staff/kit";
 import type { Billing } from "../staff/types";
 import { Page } from "./AdminShell";
 
@@ -70,12 +71,15 @@ export default function BillingPage() {
                 </div>
               </Card>
 
+              <div className="flex flex-col gap-4">
               <Card title="Ndryshimi i planit">
                 <p className="text-[15px] text-guest-muted">
                   Ndryshimi i planit bëhet së shpejti – na shkruani. Në këtë version nuk mund të paguani apo të ndryshoni planin nga paneli; ekipi i Tablio-s e
                   bën për ju.
                 </p>
               </Card>
+              <SupportAccess />
+              </div>
             </div>
           );
         }}
@@ -90,5 +94,56 @@ function Stat({ label, value }: { label: string; value: string }) {
       <dt className="text-xs font-semibold text-guest-muted">{label}</dt>
       <dd className="mt-0.5 font-bold">{value}</dd>
     </div>
+  );
+}
+
+interface SupportSession {
+  id: string;
+  admin_email: string;
+  reason: string;
+  started_at: string;
+  expires_at: string;
+  ended_at: string | null;
+  active: boolean;
+}
+
+/** Tablio support's access to this restaurant: who, why, until when – and "Ndërprite". */
+function SupportAccess() {
+  const sessions = useLoad<SupportSession[]>("/restaurant/support-sessions");
+  return (
+    <Card title="Qasja e ekipit të Tablio-s">
+      <Loader state={sessions} rows={1}>
+        {(list) =>
+          list.length === 0 ? (
+            <p className="text-[15px] text-guest-muted">Ekipi i Tablio-s nuk ka hyrë në panelin tuaj. Nëse hyn për t'ju ndihmuar, ju njoftojmë me email.</p>
+          ) : (
+            <ul className="divide-y divide-guest-line" aria-label="Qasjet e ekipit">
+              {list.map((s) => (
+                <li key={s.id} className="flex flex-col gap-1 py-2.5 text-[15px]">
+                  <span className="flex items-center gap-2">
+                    <Pill className={s.active ? "bg-[#C8F135] text-guest-ink" : "bg-guest-chip text-guest-muted"}>{s.active ? "Aktive" : "Mbaroi"}</Pill>
+                    <span className="font-semibold">{s.admin_email}</span>
+                  </span>
+                  <span className="text-guest-muted">
+                    {longDate(toDate(s.started_at))}, {hhmm(s.started_at)}–{hhmm(s.ended_at ?? s.expires_at)} · “{s.reason}”
+                  </span>
+                  {s.active && (
+                    <button
+                      type="button"
+                      className={`${btn.danger} h-10 self-start`}
+                      onClick={async () => {
+                        if (await attempt(() => api.post(`/restaurant/support-sessions/${s.id}/end`, {}), "Qasja u ndërpre")) sessions.reload();
+                      }}
+                    >
+                      Ndërprite qasjen
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )
+        }
+      </Loader>
+    </Card>
   );
 }

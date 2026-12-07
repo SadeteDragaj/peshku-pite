@@ -1,4 +1,4 @@
-"""Owner-only restaurant settings: billing, branding, deletion request.
+"""Owner-only restaurant settings: billing, branding, deletion request, Tablio support access.
 
 Deleting a restaurant is never done by the API: the owner files a request (recorded in the
 audit log) and the platform team handles it.
@@ -15,9 +15,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.deps import Principal, get_db, require
 from app.core.permissions import Perm
 from app.models.menu import MenuItem
-from app.models.tenant import AuditLog
+from app.models.tenant import AuditLog, SupportSession
 from app.services import events, media, opsettings, theme
 from app.services.opsettings import OpsSettings, OpsSettingsUpdate
+from app.services.support import SupportRead, support_emails, support_read
 
 router = APIRouter()
 
@@ -154,3 +155,35 @@ async def request_deletion(
     db.add(AuditLog(user_id=actor.id, action="deletion_requested", entity="restaurant", entity_id=restaurant.id))
     await db.commit()
     return {"status": "requested", "requested_at": now}
+
+
+# --------------------------------------------------------------------------- support access
+@router.get(
+    "/support-sessions", response_model=list[SupportRead], summary="Tablio support access to this restaurant (owner)"
+)
+async def support_sessions(db: AsyncSession = Depends(get_db), actor: Principal = Depends(require(Perm.BILLING))):
+    rows = (
+        (await db.execute(select(SupportSession).order_by(SupportSession.started_at.desc()).limit(20))).scalars().all()
+    )
+    emails = await support_emails(db, {s.admin_id for s in rows})
+    return [support_read(s, emails) for s in rows]
+
+
+@router.post(
+    "/support-sessions/{session_id}/end",
+    response_model=SupportRead,
+    summary="End Tablio support access now (owner)",
+)
+async def end_support_session(
+    session_id: str, db: AsyncSession = Depends(get_db), actor: Principal = Depends(require(Perm.BILLING))
+):
+    session = await db.get(SupportSession, session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Support session not found")
+    if session.ended_at is None:
+        session.ended_at, session.ended_by = datetime.now(timezone.utc), actor.id
+        db.add(
+            AuditLog(user_id=actor.id, action="support_access_ended", entity="support_session", entity_id=session.id)
+        )
+        await db.commit()
+    return support_read(session, await support_emails(db, {session.admin_id}))

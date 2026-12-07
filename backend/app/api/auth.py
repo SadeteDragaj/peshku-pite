@@ -4,7 +4,7 @@ Users are global; a staff token is always for one restaurant (claims ``rid`` + `
 and the ``role`` of the user's membership there). A platform super-admin signing in without
 naming a restaurant gets a platform token instead (claim ``sa``, no restaurant), which only
 ``/api/platform`` accepts. There is no self-registration: people join through an invite or
-are added by an owner/manager (and, later, by onboarding).
+are added by an owner/manager – or sign up a new restaurant (``/api/onboarding/signup``).
 """
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -108,9 +108,12 @@ async def me(principal: Principal = Depends(authenticate)):
         email=who.email if who else "",
         full_name=who.full_name if who else (principal.device.name or "Kitchen display"),
         role=principal.role,
-        restaurant=RestaurantBrief(id=r.id, slug=r.slug, name=r.name),
+        restaurant=RestaurantBrief(
+            id=r.id, slug=r.slug, name=r.name, status=r.status, live=r.live_at is not None, is_demo=r.is_demo
+        ),
         created_at=who.created_at if who else principal.device.created_at,
         permissions=sorted(ROLE_PERMS.get(principal.role, ())),
         branch_ids=list(principal.branch_ids),
         is_device=who is None,
+        support_until=principal.support.expires_at if principal.support else None,
     )

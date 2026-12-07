@@ -8,11 +8,9 @@ Covers:
 """
 
 import pytest
-import pytest_asyncio
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import Role
 from app.tests.conftest import token_for
 
 # ---------------------------------------------------------------------------
@@ -30,8 +28,8 @@ def _auth(role: str = "owner", user_id: str = "u-test") -> dict:
 
 async def _seed_admin_user(db: AsyncSession):
     """Insert a minimal admin user row so get_current_user resolves."""
-    from app.models.user import User
     from app.core.security import hash_password
+    from app.models.user import User
 
     u = User(id="u-test", email=_ADMIN_EMAIL, hashed_password=hash_password("Test1234!"), role="owner")
     db.add(u)
@@ -39,8 +37,8 @@ async def _seed_admin_user(db: AsyncSession):
 
 
 async def _seed_customer_user(db: AsyncSession):
-    from app.models.user import User
     from app.core.security import hash_password
+    from app.models.user import User
 
     u = User(id="u-cust", email=_CUSTOMER_EMAIL, hashed_password=hash_password("Test1234!"), role="customer")
     db.add(u)

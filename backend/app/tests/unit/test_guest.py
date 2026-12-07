@@ -4,10 +4,10 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.tests.conftest import token_for
 from app.models.menu import MenuCategory, MenuItem
 from app.models.table import Table
 from app.models.user import User
+from app.tests.conftest import token_for
 
 KEY = "test-key-7"
 

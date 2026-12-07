@@ -1,4 +1,5 @@
-"""Tenancy models: Restaurant (the tenant), Branch, Zone, Membership, Invite, Device, AuditLog."""
+"""Tenancy models: Restaurant (the tenant), Branch, Zone, Membership, Invite, Device, AuditLog,
+SupportSession."""
 
 import uuid
 from datetime import datetime, timezone
@@ -62,6 +63,18 @@ RESERVED_SLUGS = frozenset(
         "settings",
         "www",
         "app",
+        "platform",
+        "media",
+        "pricing",
+        "terms",
+        "privacy",
+        "about",
+        "contact",
+        "blog",
+        "docs",
+        "status",
+        "tablio",
+        "new",
     }
 )
 
@@ -78,6 +91,9 @@ class Restaurant(Base):
     plan: Mapped[str] = mapped_column(String(40), default="starter", nullable=False)
     trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # When guests could start ordering. Self sign-ups stay NULL until the owner finishes
+    # onboarding ("Go live"); restaurants created any other way are live from the start.
+    live_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=_now, nullable=True)
     timezone: Mapped[str] = mapped_column(String(64), default="Europe/Tirane", nullable=False)
     currency: Mapped[str] = mapped_column(String(3), default="EUR", nullable=False)
     default_language: Mapped[str] = mapped_column(String(5), default="sq", nullable=False)
@@ -195,3 +211,22 @@ class AuditLog(TenantScoped, Base):
     entity_id: Mapped[str] = mapped_column(String(36), default="", nullable=False)
     data: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False, index=True)
+
+
+class SupportSession(TenantScoped, Base):
+    """A Tablio super-admin's time-limited access to one restaurant, granted for a stated reason.
+
+    The owners are emailed when it starts and can end it; every change made during it is in
+    the restaurant's audit log (``support_*`` actions).
+    """
+
+    __tablename__ = "support_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    admin_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    reason: Mapped[str] = mapped_column(String(300), nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_by: Mapped[str | None] = mapped_column(String(36), nullable=True)  # user id (admin or owner)
+    owners_notified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

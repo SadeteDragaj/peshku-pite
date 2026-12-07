@@ -82,6 +82,14 @@ python scripts/load_test.py --tables 80 --orders 25 --kitchens 5   # 2,000 order
 | `MEDIA_ROOT` | `media` | Folder for uploaded images (one subfolder per restaurant id) – mount a volume or shared disk in production |
 | `MEDIA_URL` | `/media` | Where those files are served (nginx proxies it to the backend) |
 | `MEDIA_MAX_BYTES` | `10485760` | Largest upload accepted (10 MB; nginx allows 12 MB) |
+| `TRIAL_DAYS` | `14` | Free trial of a restaurant that signs up at `/signup` |
+| `SUPPORT_MAX_MINUTES` | `240` | Longest support access a super-admin can open |
+| `BILLING_PROVIDER` | `none` | Billing hooks (`app/services/billing.py`); `none` charges nothing |
+| `EMAIL_BACKEND` | `log` | `log` writes emails to the log only; `smtp` sends them |
+| `EMAIL_FROM` | `Tablio <no-reply@tablio.app>` | Sender of every email |
+| `SMTP_HOST` / `SMTP_PORT` | `localhost` / `587` | With `EMAIL_BACKEND=smtp` |
+| `SMTP_USER` / `SMTP_PASSWORD` | – | Optional SMTP login |
+| `SMTP_STARTTLS` | `true` | |
 
 Frontend: `VITE_LEGACY_TENANT_SLUG` (default `peshku-i-pite`).
 
@@ -132,7 +140,11 @@ under `/api` has no policy.
 
 ### Adding a restaurant
 
-Until onboarding (Phase 7) exists, from a Python shell:
+Owners sign up themselves at **`/signup`** (see [Onboarding](#onboarding-and-super-admin-phase-7)).
+The restaurant starts on a free trial and can't take guest orders until the owner presses
+"Hap restorantin" (go live) at the end of the wizard.
+
+Scripts and seeds can still create one directly (it is live from the start):
 
 ```python
 from app.core.tenant import TenantContext, system_scope, tenant_scope
@@ -319,6 +331,74 @@ and the maximum, and stores each choice with its group on the order line.
 
 PDFs (reports, QR sheets) are generated on the server with **reportlab** (BSD licence, no external
 service).
+
+## Onboarding and super-admin (Phase 7)
+
+### Onboarding wizard (owners, Albanian)
+
+| Step | Where | What it calls |
+|---|---|---|
+| 1 Llogaria · 2 Restoranti | `/signup` | `GET /api/onboarding/slug` (live check, suggestion) · `POST /api/onboarding/signup` |
+| 3 Pamja | `/:slug/onboarding` | `PUT /api/restaurant/branding` (logo, accent with the AA check, font) |
+| 4 Menyja | 〃 | `POST /api/menu/categories`, `POST /api/menu/items` |
+| 5 Tavolinat | 〃 | `POST /api/tables/zones`, `POST /api/tables/bulk` (all or nothing) |
+| 6 Kodet QR | 〃 | `GET /api/tables/qr.pdf` (A6 cards or A4 sheets) |
+| 7 Live | 〃 | `POST /api/onboarding/go-live` (needs ≥ 1 dish and ≥ 1 table) |
+
+* Sign-up creates the person, the restaurant (`trial`, Starter, `TRIAL_DAYS`), its first branch
+  and the owner membership in one transaction, and signs the owner in. Someone who already works
+  at another restaurant adds a new one with their existing password.
+* Slugs: 3–50 lowercase letters, digits and dashes; app routes are reserved
+  (`RESERVED_SLUGS`); a taken slug gets a free suggestion. At most 10 sign-ups an hour per address.
+* The wizard remembers the step (`PUT /api/onboarding/step`); owners who leave land back in it
+  from `/admin` until the restaurant is live. Before go-live guests can open the menu but orders
+  are answered `ordering_paused` (the tablet keeps the cart).
+* `restaurants.live_at` (migration 0011) – existing restaurants were filled with their
+  `created_at`, so nothing changed for them.
+
+### Super-admin console (`/admin`, English)
+
+Create an account with `docker compose exec backend python scripts/create_superadmin.py ops@example.com`,
+then sign in at `/login` without naming a restaurant.
+
+* **Restaurants:** plan, status, orders this month, last activity (latest order, staff request
+  or audit entry), owner, MRR; search and status filters.
+* **Metrics:** active restaurants (trial + paying, not suspended, demo excluded), paying, on
+  trial, new this month, orders this month / all time, **MRR** = sum of the plan price of every
+  *paying* (`active`) restaurant. Plans and prices live in `app/services/plans.py`
+  (Starter €29, Pro €59, Business €119 – placeholders, change them there).
+* **Restaurant detail:** change plan (and mark as paying / back on trial), extend the trial
+  (1–90 days from its current end), suspend with a reason / reactivate (restores the previous
+  status). Suspended: guests get `restaurant_unavailable`, staff land on `/:slug/suspended`;
+  nothing is deleted.
+* Every change goes through `billing.apply_change`, which updates the row, writes the
+  restaurant's audit log and calls the billing provider hook.
+
+### Support access
+
+* A super-admin opens it from the restaurant's page with a **reason** (≥ 10 characters) and a
+  **duration** (15 min – `SUPPORT_MAX_MINUTES`). The owners are **emailed** (who, why, until when).
+* They get an owner's view of that restaurant only, with a token that has no refresh and dies
+  with the session. Every request is re-checked against `support_sessions` (ended or expired =
+  401). Deleting the restaurant is never allowed on support access.
+* **Audited:** start and end, plus every changing request (`support_request` with method and
+  path), in the restaurant's own audit log. A banner shows the access and "Exit support"
+  returns to the console with the admin's own sign-in.
+* Owners see every session under **Abonimi** and can end an active one at once.
+
+### Billing hooks (no provider yet)
+
+`app/services/billing.py`: implement `BillingProvider.on_change(restaurant, change)`, register it
+in `_PROVIDERS`, set `BILLING_PROVIDER`, and add a webhook route that verifies the provider's
+signature and calls `apply_change` – the same path the console uses. Demo restaurants never
+reach the provider.
+
+### Email
+
+`app/services/mailer.py` – `EMAIL_BACKEND=log` (default) writes messages to the log and keeps the
+last 100 in memory; `smtp` sends through any SMTP server. Sending never fails the action that
+triggered it, and demo restaurants never send. Emails: welcome after sign-up, "you're live",
+support access started.
 
 ## Peshku i Pitë (tenant #1)
 

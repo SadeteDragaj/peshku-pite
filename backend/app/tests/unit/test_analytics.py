@@ -1,14 +1,14 @@
 """Tests for the analytics endpoints."""
 
+from datetime import datetime, timezone
+
 import pytest
 import pytest_asyncio
-
-from app.tests.conftest import staff_header
-from datetime import datetime, timezone
 
 from app.models.menu import MenuCategory, MenuItem
 from app.models.order import Order, OrderItem, OrderStatus
 from app.models.table import Table
+from app.tests.conftest import staff_header
 
 
 @pytest_asyncio.fixture

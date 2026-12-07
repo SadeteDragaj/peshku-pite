@@ -36,7 +36,23 @@ class Settings(BaseSettings):
     MEDIA_URL: str = "/media"
     MEDIA_MAX_BYTES: int = 10 * 1024 * 1024
 
-    # Stripe
+    # New restaurants (self sign-up) start on this plan with a free trial of this many days
+    TRIAL_DAYS: int = 14
+    # Billing provider hooks (app.services.billing): "none" = nothing is charged
+    BILLING_PROVIDER: str = "none"
+    # Support access: how long a super-admin may act inside a restaurant, at most
+    SUPPORT_MAX_MINUTES: int = 240
+
+    # Email (app.services.mailer): "log" writes messages to the log only; "smtp" sends them
+    EMAIL_BACKEND: str = "log"
+    EMAIL_FROM: str = "Tablio <no-reply@tablio.app>"
+    SMTP_HOST: str = "localhost"
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_STARTTLS: bool = True
+
+    # Stripe (unused until a billing provider is added – see app/services/billing.py)
     STRIPE_SECRET_KEY: str = ""
     STRIPE_PUBLISHABLE_KEY: str = ""
     STRIPE_WEBHOOK_SECRET: str = ""

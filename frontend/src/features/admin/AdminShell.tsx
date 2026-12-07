@@ -3,9 +3,9 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { logout } from "../../lib/api";
+import { leaveSupport, logout } from "../../lib/api";
 import { tenantPath, useSlug } from "../../lib/tenant";
-import { Avatar, Skeleton, StaffToast, can, useMe, type Me } from "../staff/kit";
+import { Avatar, Skeleton, StaffToast, can, hhmm, useMe, type Me } from "../staff/kit";
 
 export interface Section {
   path: string;
@@ -118,6 +118,11 @@ export function AdminLayout() {
           <span className="block text-xs text-guest-muted">/{me.restaurant.slug}</span>
         </span>
       </div>
+      {me.role === "owner" && me.restaurant.live === false && (
+        <Link to={tenantPath(slug, "onboarding")} className="flex items-center justify-between rounded-2xl bg-[#C8F135] px-4 py-3 font-bold">
+          Vazhdo konfigurimin <span aria-hidden="true">→</span>
+        </Link>
+      )}
       {nav}
       <div className="flex items-center gap-3 border-t border-guest-line pt-3">
         <Avatar name={me.full_name || me.email} />
@@ -142,6 +147,7 @@ export function AdminLayout() {
     <div className="flex h-dvh overflow-hidden bg-[#F3F4F2] text-guest-ink">
       <aside className="hidden w-[260px] flex-none border-r border-guest-line bg-white lg:block">{sidebar}</aside>
       <div className="flex min-w-0 flex-1 flex-col">
+        {me.support_until && <SupportBanner until={me.support_until} name={me.restaurant.name} />}
         <header className="flex h-14 flex-none items-center gap-3 border-b border-guest-line bg-white px-3 lg:hidden">
           <button onClick={() => setOpen(true)} aria-label="Hap menunë" className="flex h-11 w-11 items-center justify-center rounded-xl hover:bg-guest-chip">
             {I("M4 7h16M4 12h16M4 17h16")}
@@ -164,11 +170,28 @@ export function AdminLayout() {
   );
 }
 
+/** Tablio support on time-limited access (English: the person reading it is Tablio staff). */
+function SupportBanner({ until, name }: { until: string; name: string }) {
+  const navigate = useNavigate();
+  return (
+    <div role="status" className="flex flex-none flex-wrap items-center gap-3 bg-guest-ink px-4 py-2 text-sm text-white">
+      <span className="rounded-full bg-[#C8F135] px-2.5 py-0.5 text-xs font-bold text-guest-ink">SUPPORT</span>
+      <span className="flex-1">
+        Tablio support access to <b>{name}</b> · ends {hhmm(until)} · every change is logged and the owners were emailed
+      </span>
+      <button type="button" className="h-8 rounded-lg bg-white px-3 font-bold text-guest-ink" onClick={() => navigate(leaveSupport())}>
+        Exit support
+      </button>
+    </div>
+  );
+}
+
 /** /:slug/admin → the first section this role may open. */
 export function AdminIndex() {
   const me = useMe();
   const slug = useSlug();
   if (!me) return null;
+  if (me.role === "owner" && me.restaurant.live === false && !me.support_until) return <Navigate to={tenantPath(slug, "onboarding")} replace />;
   const first = allowedSections(me)[0];
   return first ? <Navigate to={tenantPath(slug, `admin/${first.path}`)} replace /> : null;
 }

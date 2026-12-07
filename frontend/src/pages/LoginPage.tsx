@@ -1,7 +1,7 @@
 /* Login page for staff (owner / manager / waiter / kitchen) and platform admins. */
 
 import { useState, type FormEvent } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError, login } from "../lib/api";
 import { tenantPath } from "../lib/tenant";
 import { HOME_BY_ROLE } from "../features/staff/StaffShell";
@@ -83,6 +83,12 @@ export default function LoginPage() {
         >
           {busy ? "Po hyn…" : "Hyr"}
         </button>
+        <p className="text-center text-sm text-brand-ink/70">
+          Restorant i ri?{" "}
+          <Link to="/signup" className="font-semibold underline">
+            Hapeni në Tablio
+          </Link>
+        </p>
       </form>
     </div>
   );

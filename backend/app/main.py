@@ -23,6 +23,7 @@ from app.api import (
     manager,
     media,
     menu,
+    onboarding,
     orders,
     platform,
     reports,
@@ -51,7 +52,8 @@ OPENAPI_TAGS = [
     {"name": "devices", "description": "Pair kitchen displays and table tablets with a one-time code"},
     {"name": "invites", "description": "Invite people to join the restaurant"},
     {"name": "restaurant", "description": "Owner settings: billing, branding, deletion request"},
-    {"name": "platform", "description": "Tablio super-admin"},
+    {"name": "onboarding", "description": "Sign up a restaurant and the owner's set-up wizard"},
+    {"name": "platform", "description": "Tablio super-admin: restaurants, metrics, plans, support access"},
     {"name": "media", "description": "Image uploads (logo, cover, dish photos), per restaurant"},
     {"name": "websocket", "description": "Real-time order event stream"},
 ]
@@ -106,6 +108,7 @@ app.include_router(branches.router, prefix="/api/branches", tags=["branches"])
 app.include_router(devices.router, prefix="/api/devices", tags=["devices"])
 app.include_router(invites.router, prefix="/api/invites", tags=["invites"])
 app.include_router(restaurant.router, prefix="/api/restaurant", tags=["restaurant"])
+app.include_router(onboarding.router, prefix="/api/onboarding", tags=["onboarding"])
 app.include_router(platform.router, prefix="/api/platform", tags=["platform"])
 app.include_router(media.router, prefix="/api/media", tags=["media"])
 
