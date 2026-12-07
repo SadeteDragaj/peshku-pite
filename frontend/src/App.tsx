@@ -3,7 +3,7 @@
  * which tenant they belong to and redirect there, so printed QR codes and paired tablets keep
  * working. */
 
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router-dom";
 import HomePage from "./pages/HomePage";
 import KitchenPage from "./pages/KitchenPage";
@@ -26,6 +26,9 @@ import { api } from "./lib/api";
 import { legacySlug, rememberLegacySlug, setCurrentSlug } from "./lib/tenant";
 import { TenantProvider, useTenant, type FeatureName, type TenantConfig } from "./lib/tenantConfig";
 import { adminRoutes } from "./features/admin";
+
+/* Redesign preview – three directions for the guest menu (temporary, removed once one is chosen) */
+const StyleLab = lazy(() => import("./features/style-lab/StyleLab"));
 
 /** Records the restaurant of the current URL for the API client and loads its configuration. */
 function TenantRoute() {
@@ -153,6 +156,14 @@ export default function App() {
         />
         {/* Kitchen displays and table tablets: enter the code from the manager board */}
         <Route path="pair" element={<PairPage />} />
+        <Route
+          path="style-lab"
+          element={
+            <Suspense fallback={null}>
+              <StyleLab />
+            </Suspense>
+          }
+        />
 
         {/* Guest tablet on each table – open /:slug/t/7?key=… once to link the device */}
         <Route path="t/:number" element={<TabletLayout />}>
