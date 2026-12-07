@@ -18,7 +18,7 @@ export const SWATCHES = [DEFAULT_ACCENT, "#1F5C3F", "#C2552B", "#13294B", "#7A2E
 type Texts = { sq: string; en: string };
 type TextKey = "intro" | "about" | "hours";
 
-interface Draft {
+export interface Draft {
   display_name: string;
   tagline: string;
   address: string;
@@ -37,7 +37,7 @@ const TEXT_KEYS: TextKey[] = ["intro", "about", "hours"];
 
 const texts = (v: Branding["intro"]): Texts => ({ sq: v?.sq ?? "", en: v?.en ?? "" });
 
-function fromRestaurant(r: GuestRestaurant): Draft {
+export function fromRestaurant(r: GuestRestaurant): Draft {
   const b = r.branding as Branding & { display_name?: string };
   return {
     display_name: b.display_name || r.name,
@@ -400,7 +400,7 @@ const W = 1024;
 const H = 640;
 
 /** The tablet's welcome screen (AttractScreen) drawn from the draft, scaled down to fit. */
-function TabletPreview({ draft, lang, onLang }: { draft: Draft; lang: Lang; onLang: (l: Lang) => void }) {
+export function TabletPreview({ draft, lang, onLang }: { draft: Draft; lang: Lang; onLang: (l: Lang) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.55);
   useLayoutEffect(() => {

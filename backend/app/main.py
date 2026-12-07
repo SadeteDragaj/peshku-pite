@@ -1,8 +1,6 @@
-
-
-
 """FastAPI application entry-point with CORS, routers, and WebSocket mount."""
 
+import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -16,6 +14,7 @@ from app.api import (
     analytics,
     auth,
     branches,
+    demo,
     devices,
     guest,
     inventory,
@@ -37,6 +36,7 @@ from app.core.config import settings
 from app.core.logging import RequestLogMiddleware, configure_logging
 from app.core.tenant import TenantContextMiddleware
 from app.db.session import async_session, engine
+from app.services import demo as demo_service
 
 OPENAPI_TAGS = [
     {"name": "auth", "description": "Authentication: login, token refresh, whoami"},
@@ -53,6 +53,7 @@ OPENAPI_TAGS = [
     {"name": "invites", "description": "Invite people to join the restaurant"},
     {"name": "restaurant", "description": "Owner settings: billing, branding, deletion request"},
     {"name": "onboarding", "description": "Sign up a restaurant and the owner's set-up wizard"},
+    {"name": "demo", "description": "The public sales demo: roles and one-click sign-in"},
     {"name": "platform", "description": "Tablio super-admin: restaurants, metrics, plans, support access"},
     {"name": "media", "description": "Image uploads (logo, cover, dish photos), per restaurant"},
     {"name": "websocket", "description": "Real-time order event stream"},
@@ -66,7 +67,11 @@ configure_logging(settings.LOG_FORMAT, settings.LOG_LEVEL)
 async def lifespan(app: FastAPI):
     # Schema is managed by Alembic only: `alembic upgrade head`
     await realtime.start(realtime.session_factory or async_session)  # only events committed from now on
+    # The sales demo: created when missing, rebuilt every night
+    demo_task = asyncio.create_task(demo_service.scheduler(async_session)) if settings.DEMO_ENABLED else None
     yield
+    if demo_task:
+        demo_task.cancel()
     await realtime.stop()
     await engine.dispose()
 
@@ -108,6 +113,7 @@ app.include_router(branches.router, prefix="/api/branches", tags=["branches"])
 app.include_router(devices.router, prefix="/api/devices", tags=["devices"])
 app.include_router(invites.router, prefix="/api/invites", tags=["invites"])
 app.include_router(restaurant.router, prefix="/api/restaurant", tags=["restaurant"])
+app.include_router(demo.router, prefix="/api/demo", tags=["demo"])
 app.include_router(onboarding.router, prefix="/api/onboarding", tags=["onboarding"])
 app.include_router(platform.router, prefix="/api/platform", tags=["platform"])
 app.include_router(media.router, prefix="/api/media", tags=["media"])

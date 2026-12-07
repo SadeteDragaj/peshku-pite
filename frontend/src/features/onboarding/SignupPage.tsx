@@ -21,7 +21,7 @@ export default function SignupPage() {
   const navigate = useNavigate();
   const [step, setStep] = useState<1 | 2>(1);
   const [account, setAccount] = useState({ full_name: "", email: "", password: "" });
-  const [place, setPlace] = useState({ restaurant_name: "", slug: "", address: "", currency: "EUR", default_language: "sq" });
+  const [place, setPlace] = useState({ restaurant_name: new URLSearchParams(window.location.search).get("name")?.slice(0, 80) ?? "", slug: "", address: "", currency: "EUR", default_language: "sq" });
   const [slugEdited, setSlugEdited] = useState(false);
   const [check, setCheck] = useState<SlugCheck | null>(null);
   const [error, setError] = useState<string | null>(null);

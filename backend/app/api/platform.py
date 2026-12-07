@@ -10,32 +10,39 @@ Plan / status changes go through ``app.services.billing.apply_change`` – the s
 billing provider's webhook will use later.
 """
 
+import hashlib
+import logging
+import secrets
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api import onboarding
 from app.core.config import settings
 from app.core.deps import get_db, require_superadmin
 from app.core.security import Role, create_access_token
-from app.core.tenant import TenantContext, set_tenant, system_scope
+from app.core.tenant import TenantContext, set_tenant, system_scope, tenant_scope
 from app.models.order import Order
 from app.models.tenant import (
     AuditLog,
     Branch,
+    Invite,
     Membership,
     Restaurant,
     RestaurantStatus,
     SupportSession,
 )
 from app.models.user import User
-from app.services import billing, mailer, plans
+from app.services import billing, demo, mailer, plans
 from app.services.support import SupportRead, support_emails, support_read
 
 router = APIRouter(dependencies=[Depends(require_superadmin)])
+log = logging.getLogger("tablio.platform")
 
 
 def _now() -> datetime:
@@ -462,3 +469,119 @@ async def end_support(
         )
         await db.commit()
     return support_read(session, await support_emails(db, {session.admin_id}))
+
+
+# --------------------------------------------------------------------------- the sales demo
+class DemoReset(BaseModel):
+    reset_at: datetime
+    orders: int
+
+
+class FromDemo(BaseModel):
+    name: str = Field(min_length=2, max_length=160)
+    slug: str = Field(min_length=3, max_length=50)
+    owner_name: str = Field(default="", max_length=120)
+    owner_email: EmailStr
+    default_language: Literal["sq", "en"] = "sq"
+
+
+class FromDemoResult(BaseModel):
+    id: str
+    slug: str
+    dishes: int
+    invite_url: str  # the owner sets a password (or uses theirs) and lands in the set-up wizard
+    owner_emailed: bool
+
+
+@router.post("/demo/reset", response_model=DemoReset, summary="Rebuild the demo restaurant now")
+async def reset_demo_now(db: AsyncSession = Depends(get_db), admin: User = Depends(require_superadmin)):
+    restaurant = await demo.get_demo(db)
+    if restaurant is None:
+        restaurant = await demo.ensure_demo(db)
+        result = {"reset_at": _now(), "orders": 0}
+    else:
+        set_tenant(demo.ctx_for(restaurant))
+        result = await demo.reset_demo(db, restaurant)
+    log.info("demo reset by platform admin", extra={"admin": admin.email})
+    return DemoReset(reset_at=result["reset_at"], orders=result["orders"])
+
+
+@router.post(
+    "/restaurants/from-demo",
+    response_model=FromDemoResult,
+    status_code=201,
+    summary="Create a restaurant with the demo's menu as its starting point",
+)
+async def create_from_demo(
+    body: FromDemo, db: AsyncSession = Depends(get_db), admin: User = Depends(require_superadmin)
+):
+    source = await demo.get_demo(db)
+    if source is None:
+        raise HTTPException(status_code=409, detail="The demo restaurant doesn't exist yet")
+    slug = body.slug.strip().lower()
+    problem = onboarding.slug_problem(slug) or ("taken" if await onboarding._taken(db, slug) else None)
+    if problem:
+        raise HTTPException(
+            status_code=409, detail={"code": f"slug_{problem}", "suggestion": await onboarding._suggest(db, slug)}
+        )
+    now = _now()
+    restaurant = Restaurant(
+        id=str(uuid.uuid4()),
+        name=body.name.strip(),
+        slug=slug,
+        status=RestaurantStatus.TRIAL,
+        plan=plans.DEFAULT_PLAN,
+        trial_ends_at=now + timedelta(days=settings.TRIAL_DAYS),
+        default_language=body.default_language,
+        branding={},
+        settings={"onboarding": {"step": 3, "started_at": now.isoformat(), "from_demo": True}},
+    )
+    db.add(restaurant)
+    await db.flush()
+    restaurant.live_at = None  # the owner goes live at the end of the wizard
+    ctx = TenantContext(restaurant_id=restaurant.id, slug=slug, timezone=restaurant.timezone)
+    with tenant_scope(ctx):
+        db.add(Branch(id=str(uuid.uuid4()), name=restaurant.name, slug="main"))
+        await db.flush()
+    dishes = await demo.copy_menu(db, source, ctx)
+    token = secrets.token_urlsafe(32)
+    email = body.owner_email.lower()
+    with tenant_scope(ctx):
+        db.add(
+            Invite(
+                email=email,
+                role=Role.OWNER,
+                branch_ids=[],
+                token_hash=hashlib.sha256(token.encode()).hexdigest(),
+                invited_by=admin.id,
+                expires_at=now + timedelta(days=14),
+            )
+        )
+        await billing.apply_change(
+            db,
+            restaurant,
+            billing.Change(
+                "signup", plan=restaurant.plan, status=restaurant.status, trial_ends_at=restaurant.trial_ends_at
+            ),
+            by_user_id=admin.id,
+            source="from_demo",
+        )
+        db.add(
+            AuditLog(
+                user_id=admin.id, action="created_from_demo", entity="restaurant", entity_id=restaurant.id,
+                data={"dishes": dishes, "owner_email": email},
+            )
+        )  # fmt: skip
+        await db.commit()
+    url = f"{settings.PUBLIC_APP_URL}/invite/{token}"
+    sent = await mailer.send(
+        [email],
+        f"{restaurant.name} në Tablio – vendosni fjalëkalimin",
+        f"Përshëndetje {body.owner_name or ''},\n\n"
+        f"Ekipi i Tablio-s përgatiti restorantin „{restaurant.name}” me një meny fillestare "
+        f"që e ndryshoni si të doni.\n"
+        f"Hapeni këtu (lidhja vlen 14 ditë): {url}\n\n"
+        f"Tablio has set up “{restaurant.name}” with a starter menu. Open the link above to set your "
+        f"password and finish the set-up.\n",
+    )
+    return FromDemoResult(id=restaurant.id, slug=slug, dishes=dishes, invite_url=url, owner_emailed=sent)

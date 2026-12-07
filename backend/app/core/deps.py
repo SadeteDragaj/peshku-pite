@@ -191,6 +191,9 @@ async def authenticate(
 SUSPENDED_STILL_OPEN = frozenset({"/api/auth/me", "/api/restaurant/billing"})
 # Never done on someone else's behalf, even by Tablio support
 SUPPORT_DENIED = frozenset({Perm.DELETE_RESTAURANT})
+# In the public sales demo visitors can't change these (they could lock the next visitor out,
+# or reach real people through invites); everything else they may try – it's rebuilt nightly
+DEMO_READ_ONLY = frozenset({Perm.STAFF_MANAGE, Perm.BILLING, Perm.DELETE_RESTAURANT, Perm.MANAGE_BRANCHES})
 _READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
@@ -246,11 +249,13 @@ def require(*perms: Perm):
     ``actor: Principal = Depends(require(Perm.STAFF_MANAGE))``.
     """
 
-    async def _require(principal: Principal = Depends(authenticate)) -> Principal:
+    async def _require(request: Request, principal: Principal = Depends(authenticate)) -> Principal:
         for perm in perms:
             check(principal.role, perm)
             if principal.support is not None and perm in SUPPORT_DENIED:
                 raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not available on support access")
+            if principal.restaurant.is_demo and perm in DEMO_READ_ONLY and request.method not in _READ_METHODS:
+                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="demo_read_only")
         return principal
 
     _require.perms = perms  # type: ignore[attr-defined]  # read by the policy-coverage test

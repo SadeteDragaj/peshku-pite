@@ -43,6 +43,12 @@ class Settings(BaseSettings):
     # Support access: how long a super-admin may act inside a restaurant, at most
     SUPPORT_MAX_MINUTES: int = 240
 
+    # Sales demo (app.services.demo): "Tablio Demo Restaurant" at /demo – created on start-up
+    # when missing and rebuilt every night at DEMO_RESET_HOUR (demo's local time)
+    DEMO_ENABLED: bool = True
+    DEMO_RESET_HOUR: int = 4
+    DEMO_HISTORY_DAYS: int = 30
+
     # Email (app.services.mailer): "log" writes messages to the log only; "smtp" sends them
     EMAIL_BACKEND: str = "log"
     EMAIL_FROM: str = "Tablio <no-reply@tablio.app>"

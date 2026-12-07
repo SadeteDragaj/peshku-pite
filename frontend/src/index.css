@@ -36,3 +36,20 @@
     scrollbar-color: #d3c6a8 transparent;
   }
 }
+
+/* Phase 8 – the demo bar (56px) sits above every screen of the demo restaurant */
+html.demo-on body {
+  padding-top: 56px;
+}
+html.demo-on .h-dvh,
+html.demo-on .h-\[100dvh\],
+html.demo-on .h-screen {
+  height: calc(100dvh - 56px);
+}
+html.demo-on .min-h-dvh,
+html.demo-on .min-h-screen {
+  min-height: calc(100dvh - 56px);
+}
+html.demo-on .fixed.inset-0:not([role="dialog"]) {
+  top: 56px;
+}

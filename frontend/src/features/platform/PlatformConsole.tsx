@@ -262,7 +262,136 @@ export function PlatformHome() {
           </tbody>
         </table>
       </div>
+      <DemoPanel demo={list.data?.find((r) => r.is_demo) ?? null} onChange={list.reload} />
     </Shell>
+  );
+}
+
+/* ------------------------------------------------------------------ the sales demo */
+
+interface FromDemoResult {
+  id: string;
+  slug: string;
+  dishes: number;
+  invite_url: string;
+  owner_emailed: boolean;
+}
+
+const slugFrom = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/ë/g, "e")
+    .replace(/ç/g, "c")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+export function DemoPanel({ demo, onChange }: { demo: PlatformRestaurant | null; onChange: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  const [form, setForm] = useState({ name: "", slug: "", owner_name: "", owner_email: "" });
+  const [slugEdited, setSlugEdited] = useState(false);
+  const [created, setCreated] = useState<FromDemoResult | null>(null);
+
+  async function run<T>(fn: () => Promise<T>): Promise<T | null> {
+    setBusy(true);
+    setError("");
+    setNote("");
+    try {
+      return await fn();
+    } catch (e) {
+      const data = e instanceof ApiError ? (e.data as { suggestion?: string } | undefined) : undefined;
+      setError(data?.suggestion ? `That address is taken – try ${data.suggestion}.` : e instanceof Error ? e.message : "Something went wrong");
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reset() {
+    const r = await run(() => api.post<{ reset_at: string; orders: number }>("/platform/demo/reset", {}));
+    if (r) {
+      setNote(`Demo rebuilt – ${r.orders.toLocaleString("en-IE")} orders of history.`);
+      onChange();
+    }
+  }
+
+  async function create() {
+    const r = await run(() => api.post<FromDemoResult>("/platform/restaurants/from-demo", { ...form, default_language: "sq" }));
+    if (r) {
+      setCreated(r);
+      setForm({ name: "", slug: "", owner_name: "", owner_email: "" });
+      setSlugEdited(false);
+      onChange();
+    }
+  }
+
+  const ready = form.name.trim() && form.slug && /\S+@\S+\.\S+/.test(form.owner_email);
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Box title="Sales demo" aside={demo ? <a href="/demo" target="_blank" rel="noreferrer" className="text-sm font-semibold underline">Open the tour ↗</a> : null}>
+        <p className="text-sm text-guest-muted">
+          {demo
+            ? `/${demo.slug} rebuilds itself every night with 30 days of orders. Visitors' changes disappear then. Last activity ${ago(demo.last_activity_at)}.`
+            : "No demo yet – resetting creates it."}
+        </p>
+        <button type="button" className={`${BTN.dark} mt-3`} disabled={busy} onClick={() => void reset()}>
+          {busy ? "Working…" : "Reset demo now"}
+        </button>
+        {note && <p role="status" className="mt-2 text-sm font-semibold">{note}</p>}
+      </Box>
+
+      <Box title="Create restaurant from demo">
+        <p className="mb-3 text-sm text-guest-muted">Copies the demo menu (categories, dishes, prices, allergens) into a new restaurant on trial. No orders, tables or staff come along. The owner gets an invite and continues in the set-up wizard.</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label className="text-sm font-semibold">
+            Restaurant name
+            <input
+              className={INPUT}
+              value={form.name}
+              onChange={(e) => {
+                const name = e.target.value;
+                setForm((f) => ({ ...f, name, slug: slugEdited ? f.slug : slugFrom(name) }));
+              }}
+            />
+          </label>
+          <label className="text-sm font-semibold">
+            Address (slug)
+            <input
+              className={`${INPUT} font-mono`}
+              value={form.slug}
+              onChange={(e) => {
+                setSlugEdited(true);
+                setForm((f) => ({ ...f, slug: slugFrom(e.target.value) }));
+              }}
+            />
+          </label>
+          <label className="text-sm font-semibold">
+            Owner name
+            <input className={INPUT} value={form.owner_name} onChange={(e) => setForm((f) => ({ ...f, owner_name: e.target.value }))} />
+          </label>
+          <label className="text-sm font-semibold">
+            Owner email
+            <input type="email" className={INPUT} value={form.owner_email} onChange={(e) => setForm((f) => ({ ...f, owner_email: e.target.value }))} />
+          </label>
+        </div>
+        <button type="button" className={`${BTN.primary} mt-3`} disabled={busy || !ready} onClick={() => void create()}>
+          Create from demo
+        </button>
+        {error && <p role="alert" className="mt-2 text-sm text-status-alert">{error}</p>}
+        {created && (
+          <div role="status" className="mt-3 rounded-xl bg-guest-bg p-3 text-sm">
+            <p>
+              <Link to={`/admin/r/${created.id}`} className="font-bold underline">/{created.slug}</Link> created with {created.dishes} dishes.{" "}
+              {created.owner_emailed ? "The owner was emailed an invite." : "The invite email could not be sent – share this link:"}
+            </p>
+            <input readOnly aria-label="Owner invite link" className={`${INPUT} mt-2 font-mono text-xs`} value={created.invite_url} onFocus={(e) => e.target.select()} />
+          </div>
+        )}
+      </Box>
+    </div>
   );
 }
 

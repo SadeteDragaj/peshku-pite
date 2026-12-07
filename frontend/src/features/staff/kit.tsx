@@ -51,6 +51,7 @@ const SQ: Record<string, string> = {
   "Category name already exists": "Ekziston tashmë një kategori me këtë emër.",
   "This table has orders in its history – keep it": "Kjo tavolinë ka porosi në histori – nuk fshihet.",
   "Unpair this table's tablet first": "Shkëputni fillimisht tabletin e kësaj tavoline.",
+  demo_read_only: "Në demo kjo nuk ndryshohet – krijoni restorantin tuaj për ta provuar.",
   "Not found": "Nuk u gjet – ndoshta u ndryshua nga dikush tjetër.",
 };
 

@@ -1,7 +1,7 @@
 /* Routes. Every restaurant screen lives under /:slug/…; pre-tenancy URLs redirect into the
  * legacy restaurant so printed QR codes, paired tablets and bookmarks keep working. */
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router-dom";
 import HomePage from "./pages/HomePage";
 import KitchenPage from "./pages/KitchenPage";
@@ -28,6 +28,7 @@ import {
 } from "./features/tablet";
 import { LEGACY_SLUG, setCurrentSlug } from "./lib/tenant";
 import { adminRoutes } from "./features/admin";
+import DemoBar, { DemoStart } from "./features/demo/DemoBar";
 
 /** Records the restaurant of the current URL for the API client. */
 function TenantRoute() {
@@ -46,9 +47,21 @@ export function LegacyRedirect() {
 const STAFF_SCREENS = ["kitchen", "waiter", "manager", "menu-manager", "inventory", "analytics"];
 
 export default function App() {
+  // The demo's role switcher signs in as someone else: remount the screens so they notice
+  const [signIn, setSignIn] = useState(0);
+  return (
+    <>
+      <DemoBar onSwitch={() => setSignIn((n) => n + 1)} />
+      <AppRoutes key={signIn} />
+    </>
+  );
+}
+
+function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<HomePage />} />
+      <Route path="/demo" element={<DemoStart />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/admin" element={<AdminPage />} />
       <Route path="/admin/r/:id" element={<PlatformRestaurantPage />} />

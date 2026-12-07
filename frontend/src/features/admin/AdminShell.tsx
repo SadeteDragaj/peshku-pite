@@ -14,6 +14,8 @@ export interface Section {
   /** Owners only (branding, subscription) – a hint in the nav, the permission decides */
   icon: ReactNode;
   live?: boolean;
+  /** Only in the sales demo */
+  demoOnly?: boolean;
 }
 
 const I = (d: string) => (
@@ -31,9 +33,11 @@ export const SECTIONS: Section[] = [
   { path: "reports", label: "Raportet", perm: "reports", icon: I("M4 20V10M10 20V4M16 20v-7M22 20H2") },
   { path: "branding", label: "Pamja e markës", perm: "branding", icon: I("M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-1-.8-1.4-.8-2.4 0-1 .8-1.6 1.8-1.6H17a4 4 0 0 0 4-4c0-4.6-4-8.4-9-8.4zM7.5 11.5h.01M10.5 7.5h.01M15.5 7.5h.01") },
   { path: "billing", label: "Abonimi", perm: "billing", icon: I("M3 7h18v10H3zM3 11h18M7 15h3") },
+  { path: "make-it-yours", label: "Bëje tëndin", perm: "branding", demoOnly: true, icon: I("M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z") },
 ];
 
-export const allowedSections = (me: Me | null) => SECTIONS.filter((s) => can(me, s.perm));
+export const allowedSections = (me: Me | null) =>
+  SECTIONS.filter((s) => can(me, s.perm) && (!s.demoOnly || !!me?.restaurant.is_demo));
 
 const ROLE_LABEL: Record<string, string> = { owner: "Pronar", manager: "Menaxher", waiter: "Kamarier", kitchen: "Kuzhinë" };
 
@@ -89,6 +93,7 @@ export function AdminLayout() {
               {s.icon}
               <span className="flex-1">{s.label}</span>
               {s.live && <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${isActive ? "bg-[#C8F135] text-guest-ink" : "bg-guest-chip"}`}>live</span>}
+              {s.demoOnly && <span className="rounded-full bg-[#C8F135] px-2 py-0.5 text-[11px] font-bold text-guest-ink">demo</span>}
             </>
           )}
         </NavLink>

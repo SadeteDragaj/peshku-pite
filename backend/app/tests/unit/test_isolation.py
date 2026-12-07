@@ -467,6 +467,8 @@ NOT_TENANT_DATA = {
     # Super-admin only; each one binds the request to the restaurant it names – test_platform.py
     ("GET", "/api/platform/plans"),
     ("GET", "/api/platform/metrics"),
+    ("POST", "/api/platform/demo/reset"),  # only ever the is_demo restaurant (test_demo)
+    ("POST", "/api/platform/restaurants/from-demo"),  # copies into a brand-new tenant (test_demo)
     ("GET", "/api/platform/restaurants/{restaurant_id}"),
     ("PUT", "/api/platform/restaurants/{restaurant_id}/plan"),
     ("POST", "/api/platform/restaurants/{restaurant_id}/trial"),
@@ -482,6 +484,8 @@ PUBLIC_TESTED = {  # no login; the code / token names the restaurant – tests b
     # sign-up creates a brand-new restaurant; the slug check reads only whether a slug is free
     ("GET", "/api/onboarding/slug"),
     ("POST", "/api/onboarding/signup"),
+    ("GET", "/api/demo"),  # test_demo
+    ("POST", "/api/demo/login"),  # test_demo: signs in to the demo only
 }
 CREATES_OWN_ROWS = {  # only ever create rows in the caller's restaurant (auto-stamped)
     ("POST", "/api/menu/categories"),

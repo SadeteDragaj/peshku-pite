@@ -11,6 +11,7 @@ import OrdersPage from "./OrdersPage";
 import ReportsPage from "./ReportsPage";
 import StaffPage from "./StaffPage";
 import TablesPage from "./TablesPage";
+import MakeItYoursPage from "./MakeItYoursPage";
 
 const PAGES: [string, string, () => JSX.Element][] = [
   ["live", "reports", LivePage],
@@ -21,6 +22,7 @@ const PAGES: [string, string, () => JSX.Element][] = [
   ["reports", "reports", ReportsPage],
   ["branding", "branding", BrandingPage],
   ["billing", "billing", BillingPage],
+  ["make-it-yours", "branding", MakeItYoursPage], // the demo only
 ];
 
 export const adminRoutes = (

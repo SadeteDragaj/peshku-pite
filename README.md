@@ -15,6 +15,8 @@ docker compose exec backend python -m app.seed   # tenant #1 – Peshku i Pitë 
 
 - **API / Swagger:** http://localhost:8000/docs
 - **Frontend:** http://localhost:5173
+- **Sales demo:** http://localhost:5173/demo – the backend creates "Tablio Demo Restaurant" on
+  its first start (about 30 s for 30 days of history); see [Sales demo](#sales-demo-phase-8)
 
 ## Development (local)
 
@@ -90,6 +92,9 @@ python scripts/load_test.py --tables 80 --orders 25 --kitchens 5   # 2,000 order
 | `SMTP_HOST` / `SMTP_PORT` | `localhost` / `587` | With `EMAIL_BACKEND=smtp` |
 | `SMTP_USER` / `SMTP_PASSWORD` | – | Optional SMTP login |
 | `SMTP_STARTTLS` | `true` | |
+| `DEMO_ENABLED` | `true` | Keep the sales demo (`/tablio-demo`): create it when missing, rebuild it nightly. `false` leaves it alone |
+| `DEMO_RESET_HOUR` | `4` | Hour (demo's local time, Europe/Tirane) after which the nightly rebuild runs |
+| `DEMO_HISTORY_DAYS` | `30` | Days of order history the demo is rebuilt with |
 
 Frontend: `VITE_LEGACY_TENANT_SLUG` (default `peshku-i-pite`).
 
@@ -152,6 +157,12 @@ from app.core.tenant import TenantContext, system_scope, tenant_scope
 # 2. with tenant_scope(TenantContext(restaurant_id=r.id, slug=r.slug)): add Branch, tables,
 #    menu, then User + Membership(user_id=…, role="owner")
 ```
+
+A super-admin can also start one from the demo's menu: **`/admin` → Create restaurant from demo**
+(name, address, owner email). It copies the demo's 7 categories and ~40 dishes (prices,
+descriptions, allergens, options) into a new restaurant on trial – no orders, tables or staff.
+The owner gets an invite link (emailed, and shown in the console to share by hand), sets a
+password and lands in the set-up wizard at step 3 to rename dishes, set prices and add tables.
 
 ## Real-time and reliability
 
@@ -400,6 +411,43 @@ last 100 in memory; `smtp` sends through any SMTP server. Sending never fails th
 triggered it, and demo restaurants never send. Emails: welcome after sign-up, "you're live",
 support access started.
 
+## Sales demo (Phase 8)
+
+**"Tablio Demo Restaurant"** at `/tablio-demo` (`Restaurant.is_demo = true`): a modern
+Mediterranean grill in Prishtina with an Albanian menu (Mëngjes, Sallata, Pica, Zgara, Peshk,
+Ëmbëlsira, Pije), € prices, descriptions in sq/en and allergens; 14 tables in two zones;
+30 days of orders (lunch and dinner peaks, busier weekends, a few voided orders, bills, ratings)
+so reports and charts look alive; and right now a few busy tables, one asking for the bill,
+and table 7 free for the tour. Everything is generated from `app/services/demo.py`.
+
+| | |
+|---|---|
+| Start the tour | **`/demo`** – step 1 is table 7's guest tablet |
+| Demo bar | On every screen of the demo restaurant only: step n/19, a tab per role, back / next |
+| Roles | Mysafiri (guest tablet), Kuzhina, Kamarieri, Menaxheri, Pronari – one click, no password (`POST /api/demo/login`) |
+| "Bëje tëndin" | Owner admin, demo only: try a name, colour and font on the tablet preview, then `/signup` |
+
+The demo accounts (`owner@`, `manager@`, `waiter@`, `kitchen@demo.tablio.app`) have unusable
+passwords: the only way in is the role switcher, and only into the demo restaurant. Visitors can
+take orders, change the menu, tables and branding – all rebuilt tonight – but in the demo the
+API refuses (403 `demo_read_only`) inviting or editing staff, billing, branches and deleting the
+restaurant. A demo restaurant is never billed (`app/services/billing.py`) and never sends email
+(`app/services/mailer.py`); the platform sends no SMS at all.
+
+### Resetting the demo
+
+A reset deletes **only the demo restaurant's** data (it refuses any restaurant that isn't
+`is_demo`) and rebuilds it with the same ids, so open screens and sign-ins keep working.
+
+- **Nightly:** the backend checks every 10 minutes and rebuilds once a night after
+  `DEMO_RESET_HOUR` (04:00 Europe/Tirane). With several workers the restaurant row is locked, so
+  it still runs once.
+- **Now:** super-admin console `/admin` → **Reset demo now** (`POST /api/platform/demo/reset`).
+- **From a shell:**
+  ```bash
+  docker compose exec backend python -m app.services.demo reset   # or: seed (create if missing)
+  ```
+
 ## Peshku i Pitë (tenant #1)
 
 | Who | URL | Login |
@@ -444,6 +492,26 @@ hours, address, highlights) into its `branding`, adding only keys that are missi
 - the `tab_closures` table
 
 Its downgrade removes exactly these.
+
+## Deployment notes
+
+Nothing is deployed yet; this is what a production install needs.
+
+- **Images:** `backend/Dockerfile` (uvicorn) and `frontend/Dockerfile` (static build behind nginx,
+  which proxies `/api`, `/ws` and `/media` to the backend). Keep WebSocket upgrades enabled on any
+  load balancer in front, with an idle timeout above 60 s.
+- **Database:** Postgres 16. Run `alembic upgrade head` before starting the new version (the
+  backend container does it on start). Back up with `pg_dump` before every migration.
+- **Must set:** `SECRET_KEY` (long random), `DATABASE_URL`, `CORS_ORIGINS`, `PUBLIC_APP_URL`,
+  `EMAIL_BACKEND=smtp` with `SMTP_*`. Leave `DEMO_MODE=false`.
+- **Uploads:** `MEDIA_ROOT` must be a persistent volume (or shared disk when running several
+  backend instances).
+- **Demo:** on by default (`DEMO_ENABLED`); set it to `false` on installs that shouldn't have one.
+- **Super-admin:** `python scripts/create_superadmin.py ops@yourcompany.com` once.
+- **Billing:** `BILLING_PROVIDER=none` until a provider is chosen; plan prices in
+  `app/services/plans.py` are placeholders.
+- **Logs:** JSON lines on stdout (`LOG_FORMAT`). There is no dedicated health endpoint yet;
+  `GET /docs` answers when the API is up.
 
 ## Pre-commit hooks
 ```bash

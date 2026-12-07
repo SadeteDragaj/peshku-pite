@@ -67,8 +67,8 @@ async def guest_restaurant_info(restaurant: Restaurant = Depends(guest_restauran
 
 
 @router.get("/demo/tables", response_model=list[TabletSetup], summary="Demo only: every table's tablet link")
-async def demo_tables(db: AsyncSession = Depends(get_db)):
-    if not settings.DEMO_MODE:
+async def demo_tables(restaurant: Restaurant = Depends(guest_restaurant), db: AsyncSession = Depends(get_db)):
+    if not (settings.DEMO_MODE or restaurant.is_demo):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
     tables = (await db.execute(select(Table).order_by(Table.number))).scalars().all()
     return [_setup(t) for t in tables]
