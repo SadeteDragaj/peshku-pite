@@ -5,6 +5,7 @@ import { eur, round2 } from "./pricing";
 import { hhmm } from "./StatusScreen";
 import { useTablet } from "./store";
 import { Link } from "react-router-dom";
+import { useTenant } from "../../lib/tenantConfig";
 import { BackButton, Icon, PoweredBy, RestaurantMark, TableChip, outlineBtn, primaryBtn, useRestaurant, usePath, useSentName, useT } from "./ui";
 
 type Mode = "whole" | "even" | "items";
@@ -26,6 +27,8 @@ export default function BillScreen() {
   const billRequested = useTablet((s) => s.requests.some((r) => r.kind === "bill"));
   const setPanel = useTablet((s) => s.setPanel);
   const restaurant = useRestaurant();
+  const { features } = useTenant();
+  const ratings = features.ratings;
   const path = usePath();
   const sentName = useSentName();
 
@@ -106,11 +109,11 @@ export default function BillScreen() {
               <span className="font-display text-2xl font-bold leading-tight">{t.billComing}</span>
               <span className="text-[15px] leading-snug text-white/70">{t.billPayInfo}</span>
             </div>
-          ) : (
+          ) : features.request_bill ? (
             <button onClick={() => setPanel("service")} disabled={total <= 0} className={`${primaryBtn} h-16 text-xl md:h-[72px]`}>
               <Icon.Receipt size={24} /> {t.bill}
             </button>
-          )}
+          ) : null}
 
           <div className="flex flex-col gap-3.5 rounded-3xl border border-guest-line bg-guest-card p-4 md:p-5">
             <span className="font-bold">{t.splitTitle}</span>
@@ -170,6 +173,7 @@ export default function BillScreen() {
             )}
           </div>
 
+          {ratings && (
           <Link to={path("rating")} className="flex flex-col gap-2 rounded-3xl border border-guest-line bg-guest-card p-4 md:p-5">
             <span className="font-bold">{t.howWasIt}</span>
             <span className="flex gap-1.5" aria-hidden="true">
@@ -179,6 +183,7 @@ export default function BillScreen() {
             </span>
             <span className="text-sm text-guest-muted">{t.ratingPrivate}</span>
           </Link>
+          )}
 
           <div className="hidden flex-1 lg:block" />
           <Link to={path()} className={`${outlineBtn} h-14 text-[17px]`}>

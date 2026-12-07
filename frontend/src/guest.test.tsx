@@ -11,16 +11,13 @@ import { trackerSteps } from "./features/tablet/StatusScreen";
 import TabletLayout from "./features/tablet/TabletLayout";
 import { useTablet } from "./features/tablet/store";
 import { contrast, textOn, themeVars } from "./features/tablet/theme";
-import type { CartLine, Category, GuestRestaurant, MenuItem } from "./features/tablet/types";
+import type { CartLine, Category, MenuItem } from "./features/tablet/types";
+import { tenantConfig } from "./test-tenant";
 
-const restaurant: GuestRestaurant = {
-  name: "Te Ura",
-  slug: "te-ura",
-  status: "active",
-  default_language: "sq",
-  currency: "EUR",
-  branding: { intro: { sq: "Peshk i freskët çdo ditë.", en: "Fresh fish every day." }, accent: "#1F3A8A" },
-} as GuestRestaurant;
+const restaurant = tenantConfig({
+  accent_color: "#1F3A8A",
+  guest: { intro: { sq: "Peshk i freskët çdo ditë.", en: "Fresh fish every day." } },
+});
 
 const item = (over: Partial<MenuItem>): MenuItem =>
   ({
@@ -148,8 +145,8 @@ describe("menu", () => {
 });
 
 describe("restaurant unavailable", () => {
-  it("a suspended restaurant shows 'currently unavailable' instead of the menu", async () => {
-    fetchMock.mockImplementation(async () => json({ detail: "restaurant_unavailable" }, 403));
+  it("a switched-off restaurant shows 'currently unavailable' instead of the menu", async () => {
+    fetchMock.mockImplementation(async () => json({ detail: "tenant_inactive" }, 403));
     useTablet.setState({ restaurant: null, table: null });
     render(
       <MemoryRouter initialEntries={["/te-ura/t/7?key=k"]}>
@@ -229,8 +226,8 @@ describe("theme", () => {
     }
   });
   it("falls back to lime for a missing or broken accent", () => {
-    expect(themeVars({})).toMatchObject({ "--g-accent": "#C8F135" });
-    expect(themeVars({ accent: "orange" })).toMatchObject({ "--g-accent": "#C8F135" });
-    expect(themeVars({ accent: "#e9963f" })).toMatchObject({ "--g-accent": "#e9963f" });
+    expect(themeVars()).toMatchObject({ "--g-accent": "#C8F135" });
+    expect(themeVars("orange")).toMatchObject({ "--g-accent": "#C8F135" });
+    expect(themeVars("#e9963f")).toMatchObject({ "--g-accent": "#E9963F" });
   });
 });

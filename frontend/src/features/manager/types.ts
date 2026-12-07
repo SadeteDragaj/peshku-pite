@@ -10,7 +10,6 @@ export interface StaffMember {
   active: boolean;
   created_at: string;
   table_numbers: number[];
-  branch_ids: string[]; // empty = every branch
 }
 
 export interface ManagerTable {
@@ -61,21 +60,10 @@ export interface ReviewsOverview {
   reviews: Review[];
 }
 
-export interface Invite {
-  id: string;
-  email: string;
-  role: StaffRole;
-  branch_ids: string[];
-  expires_at: string;
-  created_at: string;
-  url?: string; // only right after creating it
-}
-
 export interface Device {
   id: string;
   kind: "kitchen" | "table";
   name: string;
-  branch_id: string;
   table_id: string | null;
   paired_at: string | null;
   revoked_at: string | null;

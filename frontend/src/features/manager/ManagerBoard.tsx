@@ -1,11 +1,10 @@
-/* Staff management pieces used by the admin panel (Phase 5): Stafi (add / invite / edit / remove),
+/* Staff management pieces used by the admin panel (Phase 5): Stafi (add / edit / remove),
  * Tavolinat (table → waiter, pause) and Vlerësimet (reviews). The day's numbers moved to Salla live. */
 
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api } from "../../lib/api";
 import { toDate } from "../../lib/time";
 import { currentRole, currentUserId } from "../staff/StaffShell";
-import { Invites } from "./DevicesAndInvites";
 import type { ManagerTable, ReviewsOverview, StaffMember, StaffRole } from "./types";
 
 export const ROLE_LABEL: Record<StaffRole, string> = {
@@ -102,7 +101,6 @@ export function Staff({ tick }: { tick: number }) {
     <div className="flex flex-col gap-4">
       <ErrorNote text={error} />
       <AddStaff onAdd={(body) => act(() => api.post("/manager/staff", body))} />
-      <Invites />
       <Card
         title={`Ekipi (${list.length})`}
         aside={

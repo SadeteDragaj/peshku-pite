@@ -10,8 +10,7 @@ import { connectRealtime } from "../../lib/realtime";
 import { tableSocketUrl } from "../../lib/ws";
 import { useTablet } from "./store";
 import { cartCount } from "./pricing";
-import { loadFont } from "./fonts";
-import { themeVars } from "./theme";
+import { useTenant } from "../../lib/tenantConfig";
 import { Icon, PoweredBy, RestaurantMark, Toast, outlineBtn, useT } from "./ui";
 
 const IDLE_MS = 2 * 60 * 1000;
@@ -34,9 +33,11 @@ export default function TabletLayout() {
   const conn = useTablet((s) => s.conn);
   const queuedCount = useTablet((s) => s.outbox.length);
   const restaurant = useTablet((s) => s.restaurant);
-  const theme = themeVars(restaurant?.branding, restaurant?.theme);
-  const fontKey = restaurant?.theme?.font ?? restaurant?.branding?.font;
-  useEffect(() => loadFont(fontKey), [fontKey]);
+  // The configuration is loaded once for the page (TenantProvider); colours and font are on :root
+  const tenant = useTenant();
+  useEffect(() => useTablet.getState().setRestaurant(tenant.config), [tenant.config]);
+  const reloadTenant = useRef(tenant.reload);
+  reloadTenant.current = tenant.reload;
 
   const tableNumber = Number(number);
   const home = `/${slug}/t/${tableNumber}`;
@@ -68,7 +69,7 @@ export default function TabletLayout() {
       onState: (conn) => s().setConn(conn),
       onEvent: (evt: Record<string, any>) => {
         if (evt.event === "menu_changed") void s().loadMenu();
-        if (evt.event === "branding_changed") void s().reloadRestaurant();
+        if (evt.event === "branding_changed") void reloadTenant.current();
         const tableId = evt.table_id ?? evt.order?.table_id ?? evt.request?.table_id;
         if (tableId !== table.id) return;
         if (evt.event === "table_cleared") {
@@ -129,9 +130,9 @@ export default function TabletLayout() {
     };
   }, [location.pathname, home, navigate]);
 
-  if (phase === "unavailable") {
+  if (phase === "unavailable" || tenant.status === "inactive" || tenant.status === "missing") {
     return (
-      <Fullscreen style={theme}>
+      <Fullscreen>
         {restaurant && <RestaurantMark size={72} />}
         <h1 className="font-display text-[32px] font-bold tracking-tight md:text-[40px]">{t.unavailableTitle}</h1>
         <p className="max-w-md text-lg text-guest-muted">{t.unavailableBody}</p>
@@ -144,7 +145,7 @@ export default function TabletLayout() {
   }
   if (phase === "badKey") {
     return (
-      <Fullscreen style={theme}>
+      <Fullscreen>
         <RestaurantMark size={72} />
         <h1 className="font-display text-[32px] font-bold">{t.keyInvalid}</h1>
         <p className="max-w-md text-lg text-guest-muted">{t.keyInvalidBody}</p>
@@ -153,7 +154,7 @@ export default function TabletLayout() {
   }
   if (phase === "loading" || !table) {
     return (
-      <Fullscreen style={theme}>
+      <Fullscreen>
         {restaurant ? <RestaurantMark size={72} /> : <span className="h-[72px] w-[72px] animate-pulse rounded-[20px] bg-guest-chip" />}
         <p role="status" className="text-lg text-guest-muted">
           {phase === "offline" ? t.offline : t.loadingMenu}
@@ -163,7 +164,7 @@ export default function TabletLayout() {
   }
 
   return (
-    <div className="kiosk h-dvh w-full overflow-hidden bg-guest-bg font-sans text-guest-ink" style={theme}>
+    <div className="kiosk h-dvh w-full overflow-hidden bg-guest-bg font-sans text-guest-ink">
       <Outlet />
       {panel === "service" && <ServiceSheet />}
       {panel === "about" && <AboutSheet />}

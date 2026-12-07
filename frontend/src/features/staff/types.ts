@@ -31,7 +31,6 @@ export interface FloorTable {
   id: string;
   number: number;
   seats: number;
-  branch_id: string;
   zone_id: string | null;
   zone_name: string;
   waiter_id: string | null;
@@ -120,7 +119,6 @@ export interface Zone {
   id: string;
   name: string;
   sort_order: number;
-  branch_id: string;
 }
 
 /** GET /tables/ (backend app/api/tables.py TableRead) */
@@ -139,12 +137,4 @@ export interface TabletSetup {
   number: number;
   device_key: string;
   tablet_path: string;
-}
-
-/** GET /restaurant/billing */
-export interface Billing {
-  plan: string;
-  status: string;
-  trial_ends_at: string | null;
-  currency: string;
 }

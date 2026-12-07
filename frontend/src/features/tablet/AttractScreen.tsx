@@ -6,7 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { useTablet } from "./store";
 import { localized } from "./theme";
 import type { MenuItem } from "./types";
-import { CallWaiterButton, DishPhoto, Icon, LangToggle, PoweredBy, RestaurantMark, primaryBtn, useRestaurant, useT } from "./ui";
+import { CallWaiterButton, DishPhoto, Icon, LangToggle, PoweredBy, RestaurantMark, primaryBtn, useGuestTexts, useRestaurant, useT } from "./ui";
 
 const ROTATE_MS = 5000;
 
@@ -17,8 +17,8 @@ export default function AttractScreen() {
   const tableNumber = useTablet((s) => s.tableNumber);
   const menu = useTablet((s) => s.menu);
   const restaurant = useRestaurant();
-  const branding = restaurant?.branding;
-  const intro = localized(branding?.intro, lang) || branding?.tagline || "";
+  const texts = useGuestTexts();
+  const intro = localized(texts.intro, lang) || texts.tagline;
 
   // The cover photo first; then signature and popular dishes that have a real photo
   const dishes = useMemo<MenuItem[]>(
@@ -29,7 +29,7 @@ export default function AttractScreen() {
         .slice(0, 4),
     [menu],
   );
-  const cover = branding?.cover_url;
+  const cover = restaurant?.cover_image_url;
   const slides = (cover ? 1 : 0) + dishes.length;
   const [slide, setSlide] = useState(0);
   useEffect(() => {

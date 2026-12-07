@@ -1,11 +1,12 @@
-/* Invites (people join with a link) and devices (kitchen displays and table tablets paired with a
- * one-time code, so they never log out mid-shift). */
+/* Devices: kitchen displays and table tablets paired with a one-time code, so they never log out
+ * mid-shift. Hidden when the tenant has tablet pairing switched off. */
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useFeature } from "../../lib/tenantConfig";
 import { api } from "../../lib/api";
 import { toDate } from "../../lib/time";
-import { Card, ErrorNote, ROLE_LABEL, assignableRoles, errMsg, inputCls } from "./ManagerBoard";
-import type { Device, Invite, ManagerTable, PairingCode, StaffRole } from "./types";
+import { Card, ErrorNote, errMsg, inputCls } from "./ManagerBoard";
+import type { Device, ManagerTable, PairingCode } from "./types";
 
 const shortDate = (iso: string) =>
   toDate(iso).toLocaleString("sq-AL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
@@ -18,81 +19,14 @@ function useList<T>(path: string) {
   return { items, error, setError, reload };
 }
 
-/* ------------------------------------------------------------------ invites */
-
-export function Invites() {
-  const { items, error, setError, reload } = useList<Invite>("/invites/");
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState<StaffRole>("waiter");
-  const [link, setLink] = useState<Invite | null>(null);
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    try {
-      setLink(await api.post<Invite>("/invites/", { email: email.trim(), role }));
-      setEmail("");
-      await reload();
-    } catch (err) {
-      setError(errMsg(err));
-    }
-  };
-
-  return (
-    <Card title="Fto me lidhje">
-      <p className="text-sm text-guest-muted">
-        Për dikë që ka tashmë llogari (p.sh. punon edhe në një restorant tjetër), ose që do ta zgjedhë vetë fjalëkalimin.
-        Lidhja vlen 7 ditë dhe përdoret një herë.
-      </p>
-      <ErrorNote text={error} />
-      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-[1fr_160px_auto]">
-        <input required type="email" placeholder="Email" aria-label="Email i ftesës" value={email} onChange={(e) => setEmail(e.target.value)} className={inputCls} />
-        <select aria-label="Roli i ftesës" value={role} onChange={(e) => setRole(e.target.value as StaffRole)} className={inputCls}>
-          {assignableRoles().map((r) => (
-            <option key={r} value={r}>
-              {ROLE_LABEL[r]}
-            </option>
-          ))}
-        </select>
-        <button type="submit" className="h-12 rounded-xl bg-guest-ink px-6 font-extrabold text-white">
-          Krijo lidhjen
-        </button>
-      </form>
-      {link?.url && (
-        <div className="flex flex-col gap-2 rounded-xl bg-[#DDF3E4] p-3 text-sm">
-          <span className="font-semibold">Dërgojani këtë lidhje {link.email}:</span>
-          <code className="break-all rounded-lg bg-white px-3 py-2">{link.url}</code>
-          <button onClick={() => void navigator.clipboard?.writeText(link.url!)} className="h-10 self-start rounded-lg bg-white px-4 font-semibold">
-            Kopjo
-          </button>
-        </div>
-      )}
-      {(items ?? []).length > 0 && (
-        <ul className="flex flex-col">
-          {(items ?? []).map((i) => (
-            <li key={i.id} className="flex flex-wrap items-center gap-3 border-t border-guest-line py-2 first:border-t-0">
-              <span className="flex-1 font-semibold">{i.email}</span>
-              <span className="rounded-full bg-guest-chip px-3 py-1 text-sm font-bold">{ROLE_LABEL[i.role] ?? i.role}</span>
-              <span className="text-sm text-guest-muted">skadon {shortDate(i.expires_at)}</span>
-              {assignableRoles().includes(i.role) && (
-                <button
-                  onClick={() => api.del(`/invites/${i.id}`).then(reload, (e) => setError(errMsg(e)))}
-                  className="h-10 rounded-lg bg-[#FDECEA] px-3 text-sm font-semibold text-status-alert"
-                >
-                  Tërhiq
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
-  );
-}
-
 /* ------------------------------------------------------------------ devices */
 
 export function Devices() {
+  if (!useFeature("tablet_pairing")) return null;
+  return <DeviceList />;
+}
+
+function DeviceList() {
   const { items: devices, error, setError, reload } = useList<Device>("/devices/");
   const { items: tables } = useList<ManagerTable>("/manager/tables");
   const [kind, setKind] = useState<"kitchen" | "table">("kitchen");

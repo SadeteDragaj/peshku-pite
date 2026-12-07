@@ -7,7 +7,7 @@ import { LineExtras } from "./LineExtras";
 import { cartCount, cartTotal, eur, fromPrice, hasPrice, itemDesc, itemName, lineTotal } from "./pricing";
 import { useTablet } from "./store";
 import type { MenuItem } from "./types";
-import { AllergenTags, DishPhoto, GuestHeader, Icon, PoweredBy, darkBtn, usePath, useRestaurant, useT } from "./ui";
+import { AllergenTags, DishPhoto, GuestHeader, Icon, PoweredBy, darkBtn, usePath, useGuestTexts, useT } from "./ui";
 import { useAddFlow } from "./useAddFlow";
 
 export default function MenuScreen() {
@@ -15,13 +15,13 @@ export default function MenuScreen() {
   const lang = useTablet((s) => s.lang);
   const menu = useTablet((s) => s.menu);
   const setPanel = useTablet((s) => s.setPanel);
-  const branding = useRestaurant()?.branding;
+  const texts = useGuestTexts();
   const { openItem, quickAdd, overlays } = useAddFlow();
 
   const categories = menu ?? [];
   const [catId, setCatId] = useState<string | null>(null);
   const current = categories.find((c) => c.id === catId) ?? categories[0];
-  const hasAbout = !!(branding?.about || branding?.hours || branding?.address);
+  const hasAbout = !!(texts.about.sq || texts.about.en || texts.hours.sq || texts.hours.en || texts.address);
 
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {

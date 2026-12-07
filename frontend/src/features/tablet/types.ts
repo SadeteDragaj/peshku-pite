@@ -134,41 +134,5 @@ export interface CartLine {
 
 export type Localized = Partial<Record<Lang, string>>;
 
-/** The restaurant's own look and texts (Restaurant.branding). Every key is optional. */
-export interface Branding {
-  logo_url?: string;
-  cover_url?: string;
-  accent?: string;
-  tagline?: string;
-  intro?: Localized;
-  about?: Localized;
-  hours?: Localized;
-  address?: string;
-  highlights?: Localized;
-  instagram?: string;
-  /** Heading font key (fonts.ts) */
-  font?: string;
-  display_name?: string;
-}
-
-/** Ready-to-apply theme computed by the server (backend app/services/theme.py). */
-export interface GuestTheme {
-  accent: string;
-  accent_ink: string;
-  accent_tint: string;
-  contrast: number;
-  font: string;
-  font_family: string;
-  logo_url: string;
-  cover_url: string;
-}
-
-export interface GuestRestaurant {
-  name: string;
-  slug: string;
-  status: string;
-  default_language: string;
-  currency: string;
-  branding: Branding;
-  theme?: GuestTheme;
-}
+/** The tenant's configuration (GET /api/tenant/config). */
+export type { TenantConfig as GuestRestaurant } from "../../lib/tenantConfig";

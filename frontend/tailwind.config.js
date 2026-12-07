@@ -3,8 +3,6 @@ export default {
   content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
   theme: {
     extend: {
-      // Peshku i Pitë palette – taken from the logo (teal fish, orange fins,
-      // deep-teal lettering on a cream disc) and the blue mosaic wall.
       colors: {
         // Tablio platform (screens that aren't a restaurant's own): white, charcoal, lime as a fill only
         tablio: {
@@ -46,35 +44,18 @@ export default {
           bill: "#7A55D6",
           alert: "#D93D3D",
         },
-        brand: {
-          cream: "#F3EAD8",
-          paper: "#FFFDF8",
-          sand: "#E9DFC8",
-          chip: "#E6DCC5",
-          inset: "#F8F1E3",
-          line: "#DCD0B5",
-          line2: "#D3C6A8",
-          hair: "#ECE3CF",
-          ink: "#183A3D",
-          ink2: "#24504F",
-          muted: "#4A6260",
-          muted2: "#55696A",
-          faint: "#7E8A84",
-          orange: "#E9963F",
-          "orange-deep": "#A8521A",
-          "orange-tint": "#FBE5C8",
-          teal: "#2F8C83",
-          "teal-deep": "#237A72",
-          "teal-tint": "#D8EBE6",
-          tile: "#2C5491",
-          chart: "#14907F", // teal for data marks – chroma/contrast validated on paper
-          amber: "#F2B63C",
-          red: "#E0503A",
+        // The tenant's own colours (GET /api/tenant/config → CSS variables, lib/tenantConfig.tsx).
+        // Nothing restaurant-specific is written here; the fallbacks are the Tablio platform look.
+        tenant: {
+          primary: "var(--color-primary, #1D1F21)",
+          secondary: "var(--color-secondary, #62676C)",
+          accent: "var(--color-accent, #C8F135)",
+          "accent-ink": "var(--color-accent-ink, #16181A)",
         },
       },
       fontFamily: {
-        // Guest screens set --g-font-display to the restaurant's heading font (tablet/fonts.ts)
-        display: ["var(--g-font-display, 'Outfit Variable')", "system-ui", "sans-serif"],
+        // TenantProvider sets --font-family / --g-font-display to the restaurant's heading font
+        display: ["var(--font-family, var(--g-font-display, 'Outfit Variable'))", "system-ui", "sans-serif"],
         sans: ["'DM Sans Variable'", "system-ui", "sans-serif"],
       },
       keyframes: {

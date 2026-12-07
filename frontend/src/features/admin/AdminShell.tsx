@@ -3,19 +3,17 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { leaveSupport, logout } from "../../lib/api";
+import { logout } from "../../lib/api";
 import { tenantPath, useSlug } from "../../lib/tenant";
-import { Avatar, Skeleton, StaffToast, can, hhmm, useMe, type Me } from "../staff/kit";
+import { Avatar, Skeleton, StaffToast, can, useMe, type Me } from "../staff/kit";
+import { useTenant } from "../../lib/tenantConfig";
 
 export interface Section {
   path: string;
   label: string;
   perm: string;
-  /** Owners only (branding, subscription) – a hint in the nav, the permission decides */
   icon: ReactNode;
   live?: boolean;
-  /** Only in the sales demo */
-  demoOnly?: boolean;
 }
 
 const I = (d: string) => (
@@ -32,12 +30,9 @@ export const SECTIONS: Section[] = [
   { path: "staff", label: "Stafi", perm: "staff_manage", icon: I("M16 19v-1a4 4 0 0 0-8 0v1M12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM20 19v-1a3 3 0 0 0-2-2.8M17 5.2a3 3 0 0 1 0 5.6") },
   { path: "reports", label: "Raportet", perm: "reports", icon: I("M4 20V10M10 20V4M16 20v-7M22 20H2") },
   { path: "branding", label: "Pamja e markës", perm: "branding", icon: I("M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-1-.8-1.4-.8-2.4 0-1 .8-1.6 1.8-1.6H17a4 4 0 0 0 4-4c0-4.6-4-8.4-9-8.4zM7.5 11.5h.01M10.5 7.5h.01M15.5 7.5h.01") },
-  { path: "billing", label: "Abonimi", perm: "billing", icon: I("M3 7h18v10H3zM3 11h18M7 15h3") },
-  { path: "make-it-yours", label: "Bëje tëndin", perm: "branding", demoOnly: true, icon: I("M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z") },
 ];
 
-export const allowedSections = (me: Me | null) =>
-  SECTIONS.filter((s) => can(me, s.perm) && (!s.demoOnly || !!me?.restaurant.is_demo));
+export const allowedSections = (me: Me | null) => SECTIONS.filter((s) => can(me, s.perm));
 
 const ROLE_LABEL: Record<string, string> = { owner: "Pronar", manager: "Menaxher", waiter: "Kamarier", kitchen: "Kuzhinë" };
 
@@ -68,6 +63,7 @@ export function AdminLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [open, setOpen] = useState(false);
+  const logo = useTenant().config?.logo_url;
   useEffect(() => setOpen(false), [location.pathname]);
 
   if (!me) {
@@ -93,7 +89,6 @@ export function AdminLayout() {
               {s.icon}
               <span className="flex-1">{s.label}</span>
               {s.live && <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${isActive ? "bg-[#C8F135] text-guest-ink" : "bg-guest-chip"}`}>live</span>}
-              {s.demoOnly && <span className="rounded-full bg-[#C8F135] px-2 py-0.5 text-[11px] font-bold text-guest-ink">demo</span>}
             </>
           )}
         </NavLink>
@@ -117,17 +112,16 @@ export function AdminLayout() {
         <span className="font-display text-2xl font-bold">tablio</span>
       </div>
       <div className="flex items-center gap-3 rounded-2xl border border-guest-line bg-guest-bg p-3">
-        <Avatar name={me.restaurant.name} size={40} dark />
+        {logo ? (
+          <img src={logo} alt="" className="h-10 w-10 flex-none rounded-xl bg-white object-contain" />
+        ) : (
+          <Avatar name={me.restaurant.name} size={40} dark />
+        )}
         <span className="min-w-0">
           <span className="block truncate font-bold leading-tight">{me.restaurant.name}</span>
           <span className="block text-xs text-guest-muted">/{me.restaurant.slug}</span>
         </span>
       </div>
-      {me.role === "owner" && me.restaurant.live === false && (
-        <Link to={tenantPath(slug, "onboarding")} className="flex items-center justify-between rounded-2xl bg-[#C8F135] px-4 py-3 font-bold">
-          Vazhdo konfigurimin <span aria-hidden="true">→</span>
-        </Link>
-      )}
       {nav}
       <div className="flex items-center gap-3 border-t border-guest-line pt-3">
         <Avatar name={me.full_name || me.email} />
@@ -152,7 +146,6 @@ export function AdminLayout() {
     <div className="flex h-dvh overflow-hidden bg-[#F3F4F2] text-guest-ink">
       <aside className="hidden w-[260px] flex-none border-r border-guest-line bg-white lg:block">{sidebar}</aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        {me.support_until && <SupportBanner until={me.support_until} name={me.restaurant.name} />}
         <header className="flex h-14 flex-none items-center gap-3 border-b border-guest-line bg-white px-3 lg:hidden">
           <button onClick={() => setOpen(true)} aria-label="Hap menunë" className="flex h-11 w-11 items-center justify-center rounded-xl hover:bg-guest-chip">
             {I("M4 7h16M4 12h16M4 17h16")}
@@ -175,28 +168,11 @@ export function AdminLayout() {
   );
 }
 
-/** Tablio support on time-limited access (English: the person reading it is Tablio staff). */
-function SupportBanner({ until, name }: { until: string; name: string }) {
-  const navigate = useNavigate();
-  return (
-    <div role="status" className="flex flex-none flex-wrap items-center gap-3 bg-guest-ink px-4 py-2 text-sm text-white">
-      <span className="rounded-full bg-[#C8F135] px-2.5 py-0.5 text-xs font-bold text-guest-ink">SUPPORT</span>
-      <span className="flex-1">
-        Tablio support access to <b>{name}</b> · ends {hhmm(until)} · every change is logged and the owners were emailed
-      </span>
-      <button type="button" className="h-8 rounded-lg bg-white px-3 font-bold text-guest-ink" onClick={() => navigate(leaveSupport())}>
-        Exit support
-      </button>
-    </div>
-  );
-}
-
 /** /:slug/admin → the first section this role may open. */
 export function AdminIndex() {
   const me = useMe();
   const slug = useSlug();
   if (!me) return null;
-  if (me.role === "owner" && me.restaurant.live === false && !me.support_until) return <Navigate to={tenantPath(slug, "onboarding")} replace />;
   const first = allowedSections(me)[0];
   return first ? <Navigate to={tenantPath(slug, `admin/${first.path}`)} replace /> : null;
 }
@@ -210,7 +186,7 @@ export function Guard({ perm, children }: { perm: string; children: ReactNode })
       <div className="p-8">
         <div role="alert" className="mx-auto max-w-md rounded-2xl border border-guest-line bg-white p-8 text-center">
           <p className="font-display text-lg font-bold">Nuk keni qasje</p>
-          <p className="mt-1 text-guest-muted">Kjo pjesë është për {perm === "branding" || perm === "billing" ? "pronarin" : "menaxherët"} e restorantit.</p>
+          <p className="mt-1 text-guest-muted">Kjo pjesë është për {perm === "branding" ? "pronarin" : "menaxherët"} e restorantit.</p>
         </div>
       </div>
     );

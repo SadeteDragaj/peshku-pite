@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../lib/api";
 import { useSlug } from "../../lib/tenant";
-import { Devices } from "../manager/DevicesAndInvites";
+import { Devices } from "../manager/Devices";
 import { Tables as WaiterTables } from "../manager/ManagerBoard";
 import {
   Card,

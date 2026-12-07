@@ -1,4 +1,4 @@
-/* Admin setup pages: tables & QR, branding with live preview, subscription. */
+/* Admin setup pages: tables & QR, branding with live preview (the tenant's configuration). */
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setCurrentSlug } from "./lib/tenant";
 import TablesPage from "./features/admin/TablesPage";
 import BrandingPage from "./features/admin/BrandingPage";
-import BillingPage from "./features/admin/BillingPage";
+import { TenantProvider } from "./lib/tenantConfig";
+import { tenantConfig } from "./test-tenant";
 
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
@@ -17,7 +18,7 @@ const ME = {
   full_name: "Owner",
   role: "owner",
   restaurant: { id: "r1", slug: "place", name: "Place" },
-  permissions: ["manage_tables", "branding", "billing", "orders_view", "reports"],
+  permissions: ["manage_tables", "branding", "orders_view", "reports"],
   is_device: false,
 };
 
@@ -45,7 +46,7 @@ function renderAt(sub: string, page: JSX.Element) {
   return render(
     <MemoryRouter initialEntries={[`/place/admin/${sub}`]}>
       <Routes>
-        <Route path={`/:slug/admin/${sub}`} element={page} />
+        <Route path={`/:slug/admin/${sub}`} element={<TenantProvider slug="place">{page}</TenantProvider>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -73,7 +74,7 @@ describe("Tavolinat & QR", () => {
   ];
   const routes = {
     "GET /tables/": () => json(tables),
-    "GET /tables/zones": () => json([{ id: "z1", name: "Salla", sort_order: 0, branch_id: "br" }]),
+    "GET /tables/zones": () => json([{ id: "z1", name: "Salla", sort_order: 0 }]),
     "GET /tables/tablets": () =>
       json([
         { number: 7, device_key: "k7", tablet_path: "/place/t/7?key=k7" },
@@ -140,43 +141,43 @@ describe("Tavolinat & QR", () => {
 });
 
 describe("Pamja e markës", () => {
-  const restaurant = {
-    name: "Place",
+  const config = tenantConfig({
     slug: "place",
-    status: "active",
-    default_language: "sq",
-    currency: "EUR",
-    branding: { tagline: "Peshk i freskët", intro: { sq: "Mirë se erdhët", en: "Welcome" } },
+    name: "Place",
+    guest: { tagline: "Peshk i freskët", intro: { sq: "Mirë se erdhët", en: "Welcome" } },
+  });
+  const routes = {
+    "GET /tenant/config": () => json(config),
+    "PUT /restaurant/branding": (c: Call) => {
+      const b = c.body as Record<string, string>;
+      return json({ ...config, ...b, name: b.name ?? config.name });
+    },
   };
 
   it("previews the new name as you type and publishes only what changed", async () => {
-    stubApi({
-      "GET /guest/place/restaurant": () => json(restaurant),
-      "PUT /restaurant/branding": (c) => json({ ...restaurant.branding, ...(c.body as object) }),
-    });
+    stubApi(routes);
     renderAt("branding", <BrandingPage />);
     const name = (await screen.findByLabelText("Emri që shohin mysafirët")) as HTMLInputElement;
-    expect(name.value).toBe("Place");
+    await waitFor(() => expect(name.value).toBe("Place"));
     const publish = screen.getByRole("button", { name: "Publiko ndryshimet" }) as HTMLButtonElement;
     expect(publish.disabled).toBe(true);
     const preview = screen.getByTestId("branding-preview");
     expect(within(preview).getByText("Mirë se erdhët")).toBeTruthy();
 
-    fireEvent.change(name, { target: { value: "Peshku i Pitë" } });
-    expect(screen.getByTestId("preview-name").textContent).toBe("Peshku i Pitë");
+    fireEvent.change(name, { target: { value: "Kafe Terra" } });
+    expect(screen.getByTestId("preview-name").textContent).toBe("Kafe Terra");
     expect(publish.disabled).toBe(false);
 
     fireEvent.click(publish);
     await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
-    expect(calls.find((c) => c.method === "PUT")!.body).toEqual({ display_name: "Peshku i Pitë" });
+    expect(calls.find((c) => c.method === "PUT")!.body).toEqual({ name: "Kafe Terra" });
     await waitFor(() => expect(publish.disabled).toBe(true));
+    // The reply is the new configuration: the page title follows at once, no reload
+    await waitFor(() => expect(document.title).toBe("Kafe Terra"));
   });
 
   it("won't publish an accent that fails WCAG AA, offers passing shades, and sends the font", async () => {
-    stubApi({
-      "GET /guest/place/restaurant": () => json(restaurant),
-      "PUT /restaurant/branding": (c) => json({ ...restaurant.branding, ...(c.body as object) }),
-    });
+    stubApi(routes);
     renderAt("branding", <BrandingPage />);
     const hex = (await screen.findByLabelText("Ngjyra (hex)")) as HTMLInputElement;
     const publish = screen.getByRole("button", { name: "Publiko ndryshimet" }) as HTMLButtonElement;
@@ -190,14 +191,29 @@ describe("Pamja e markës", () => {
     fireEvent.click(publish);
     await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
     const sent = calls.find((c) => c.method === "PUT")!.body as Record<string, string>;
-    expect(sent.font).toBe("fraunces");
-    expect(sent.accent).toBe(suggestion.textContent);
+    expect(sent.font_family).toBe("fraunces");
+    expect(sent.accent_color).toBe(suggestion.textContent);
+  });
+
+  it("sends the primary and secondary colours, and refuses one that isn't #RRGGBB", async () => {
+    stubApi(routes);
+    renderAt("branding", <BrandingPage />);
+    const primary = (await screen.findAllByRole("textbox")).find((i) => (i as HTMLInputElement).value === "#1F3A8A") as HTMLInputElement;
+    const publish = screen.getByRole("button", { name: "Publiko ndryshimet" }) as HTMLButtonElement;
+    fireEvent.change(primary, { target: { value: "navy" } });
+    expect(publish.disabled).toBe(true);
+    fireEvent.change(primary, { target: { value: "#183a3d" } });
+    fireEvent.click(publish);
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(calls.find((c) => c.method === "PUT")!.body).toEqual({ primary_color: "#183A3D" });
+    await waitFor(() => expect(document.documentElement.style.getPropertyValue("--color-primary")).toBe("#183A3D"));
   });
 
   it("switches the preview language and resets unpublished edits", async () => {
-    stubApi({ "GET /guest/place/restaurant": () => json(restaurant) });
+    stubApi(routes);
     renderAt("branding", <BrandingPage />);
     const name = (await screen.findByLabelText("Emri që shohin mysafirët")) as HTMLInputElement;
+    await waitFor(() => expect(name.value).toBe("Place"));
     const langs = screen.getByRole("group", { name: "Gjuha e parapamjes" });
     fireEvent.click(within(langs).getByRole("button", { name: "EN" }));
     expect(within(screen.getByTestId("branding-preview")).getByText("Welcome")).toBeTruthy();
@@ -205,24 +221,5 @@ describe("Pamja e markës", () => {
     fireEvent.change(name, { target: { value: "X" } });
     fireEvent.click(screen.getByRole("button", { name: "Anulo ndryshimet" }));
     expect(name.value).toBe("Place");
-  });
-});
-
-describe("Abonimi", () => {
-  it("shows the plan, status and trial days left", async () => {
-    const end = new Date(Date.now() + 5 * 86_400_000 - 60_000).toISOString();
-    stubApi({ "GET /restaurant/billing": () => json({ plan: "pro", status: "trial", trial_ends_at: end, currency: "EUR" }) });
-    renderAt("billing", <BillingPage />);
-    expect((await screen.findByTestId("plan-name")).textContent).toBe("Pro");
-    expect(screen.getAllByText("Provë falas").length).toBeGreaterThan(0);
-    expect(screen.getByText("Edhe 5 ditë provë falas.")).toBeTruthy();
-    expect(screen.getByText("EUR")).toBeTruthy();
-    expect(screen.getByText(/Ndryshimi i planit bëhet së shpejti/)).toBeTruthy();
-  });
-
-  it("says when this role may not see it", async () => {
-    stubApi({ "GET /restaurant/billing": () => json({ detail: "Insufficient permissions" }, 403) });
-    renderAt("billing", <BillingPage />);
-    expect(await screen.findByText("Nuk keni qasje")).toBeTruthy();
   });
 });

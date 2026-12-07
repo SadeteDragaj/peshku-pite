@@ -6,6 +6,7 @@ import { useTablet } from "./store";
 import type { PaymentMethod, RequestKind } from "./types";
 import { CloseButton, Icon, primaryBtn, usePath, useT } from "./ui";
 import { Link } from "react-router-dom";
+import { useTenant } from "../../lib/tenantConfig";
 
 export default function ServiceSheet() {
   const t = useT();
@@ -16,6 +17,7 @@ export default function ServiceSheet() {
   const createRequest = useTablet((s) => s.createRequest);
   const cancelRequest = useTablet((s) => s.cancelRequest);
   const path = usePath();
+  const { features } = useTenant();
 
   const open = (k: RequestKind) => requests.find((r) => r.kind === k);
   const billReq = open("bill");
@@ -73,6 +75,7 @@ export default function ServiceSheet() {
           <CloseButton onClick={close} />
         </div>
 
+        {features.call_waiter && (
         <div className="grid grid-cols-2 gap-3">
           <button onClick={() => toggle("waiter")} disabled={busy === "waiter"} aria-pressed={!!waiter} className={tile(!!waiter)}>
             <Icon.Concierge size={32} />
@@ -89,6 +92,7 @@ export default function ServiceSheet() {
             </span>
           </button>
         </div>
+        )}
 
         <div className="flex flex-col gap-4 rounded-[22px] border border-guest-line bg-guest-bg p-4 md:p-6">
           <div className="flex items-center gap-3">
@@ -96,7 +100,7 @@ export default function ServiceSheet() {
             <span className="flex-1 text-[22px] font-extrabold">{t.bill}</span>
             <span className="font-display text-2xl font-extrabold">{eur(tab?.total ?? 0)}</span>
           </div>
-          {billReq ? (
+          {!features.request_bill ? null : billReq ? (
             <div className="flex items-center gap-2.5 rounded-2xl bg-guest-accent-tint p-4 text-[17px] font-bold">
               <Icon.Check size={20} />
               {t.billRequested} · {billReq.payment_method === "cash" ? t.cash : t.card}
@@ -128,7 +132,7 @@ export default function ServiceSheet() {
           >
             {t.viewSplit}
           </Link>
-          {!billReq && (
+          {features.request_bill && !billReq && (
             <button
               onClick={() => run("bill", () => createRequest("bill", method))}
               disabled={busy === "bill" || (tab?.total ?? 0) <= 0}
@@ -139,7 +143,7 @@ export default function ServiceSheet() {
           )}
         </div>
 
-        {billReq && (
+        {billReq && features.ratings && (
           <Link
             to={path("rating")}
             onClick={close}

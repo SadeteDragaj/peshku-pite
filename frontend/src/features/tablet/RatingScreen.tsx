@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { RATING_TAGS } from "./i18n";
 import { useTablet } from "./store";
-import { Icon, PoweredBy, RestaurantMark, primaryBtn, secondaryBtn, useRestaurant, usePath, useT } from "./ui";
+import { Icon, PoweredBy, RestaurantMark, primaryBtn, secondaryBtn, useGuestTexts, useRestaurant, usePath, useT } from "./ui";
 
 export default function RatingScreen() {
   const t = useT();
@@ -13,7 +13,7 @@ export default function RatingScreen() {
   const navigate = useNavigate();
   const path = usePath();
   const restaurant = useRestaurant();
-  const instagram = restaurant?.branding.instagram?.replace(/^@/, "");
+  const instagram = useGuestTexts().instagram.replace(/^@/, "");
 
   const [rating, setRating] = useState(0);
   const [tags, setTags] = useState<string[]>([]);

@@ -1,12 +1,12 @@
-/* Roles on the client: where each role lands, what it is offered, branch switcher header,
+/* Roles on the client: where each role lands, what it is offered, the tenant of staff screens,
  * kitchen-display pairing. The API enforces all of it regardless; these keep the UI honest. */
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, currentBranch, setCurrentBranch } from "./lib/api";
+import { api } from "./lib/api";
 import { setCurrentSlug } from "./lib/tenant";
-import { HOME_BY_ROLE, currentRole, isDevice } from "./features/staff/StaffShell";
+import { HOME_BY_ROLE, RequireStaff, currentRole, isDevice } from "./features/staff/StaffShell";
 import OrderCard from "./features/kds/OrderCard";
 import PairPage from "./pages/PairPage";
 
@@ -56,29 +56,50 @@ describe("kitchen tickets", () => {
   });
 });
 
-describe("branch switcher", () => {
-  it("sends the picked branch, and forgets it when it is no longer ours", async () => {
-    localStorage.setItem("token", "t");
-    setCurrentSlug("place");
-    setCurrentBranch("place", "b2");
-    const fetchMock = vi
-      .fn()
-      .mockImplementationOnce(() => json({ detail: "Not your branch" }, 403))
-      .mockImplementationOnce(() => json([]));
-    vi.stubGlobal("fetch", fetchMock);
-    await api.get("/orders/");
-    expect((fetchMock.mock.calls[0][1].headers as Record<string, string>)["X-Branch"]).toBe("b2");
-    expect((fetchMock.mock.calls[1][1].headers as Record<string, string>)["X-Branch"]).toBeUndefined();
-    expect(currentBranch("place")).toBeNull();
+describe("staff screens belong to the token's tenant", () => {
+  function Guarded() {
+    return (
+      <MemoryRouter initialEntries={["/place/waiter"]}>
+        <Routes>
+          <Route
+            path="/:slug/waiter"
+            element={
+              <RequireStaff roles={["waiter"]}>
+                <p>waiter screen</p>
+              </RequireStaff>
+            }
+          />
+          <Route path="/login" element={<p>sign in</p>} />
+        </Routes>
+      </MemoryRouter>
+    );
+  }
+
+  it("lets in a token for this tenant (ts), and one issued before the change (rs)", () => {
+    localStorage.setItem("token", fakeToken({ role: "waiter", tid: "t1", ts: "place", type: "access" }));
+    render(<Guarded />);
+    expect(screen.getByText("waiter screen")).toBeTruthy();
+    cleanup();
+    localStorage.setItem("token", fakeToken({ role: "waiter", rid: "t1", rs: "place", type: "access" }));
+    render(<Guarded />);
+    expect(screen.getByText("waiter screen")).toBeTruthy();
   });
 
-  it("does not drop the branch on an ordinary permission refusal", async () => {
+  it("sends a token for another tenant to sign in", () => {
+    localStorage.setItem("token", fakeToken({ role: "waiter", tid: "t2", ts: "elsewhere", type: "access" }));
+    render(<Guarded />);
+    expect(screen.getByText("sign in")).toBeTruthy();
+  });
+
+  it("names the tenant on every staff call, and nothing about branches", async () => {
     localStorage.setItem("token", "t");
     setCurrentSlug("place");
-    setCurrentBranch("place", "b2");
-    vi.stubGlobal("fetch", vi.fn(() => json({ detail: "Insufficient permissions" }, 403)));
-    await expect(api.get("/manager/staff")).rejects.toThrow("Insufficient permissions");
-    expect(currentBranch("place")).toBe("b2");
+    const fetchMock = vi.fn(() => json([]));
+    vi.stubGlobal("fetch", fetchMock);
+    await api.get("/orders/");
+    const headers = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].headers as Record<string, string>;
+    expect(headers["X-Tenant"]).toBe("place");
+    expect(headers["X-Branch"]).toBeUndefined();
   });
 });
 

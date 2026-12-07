@@ -1,19 +1,21 @@
-/* Pamja e markës: name, texts, logo / cover uploads, heading font and accent colour (WCAG AA checked)
- * with a live preview of the tablet's welcome screen. Publishing sends only what changed. */
+/* Pamja e markës: name, texts, logo / favicon / cover uploads, heading font, primary and secondary
+ * colours and the accent (WCAG AA checked) with a live preview of the tablet's welcome screen.
+ * Everything is the tenant's configuration (tenants row); publishing sends only what changed and
+ * the reply is applied to the page at once (TenantProvider). */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../../lib/api";
-import { useSlug } from "../../lib/tenant";
+import { useTenant, type TenantConfig } from "../../lib/tenantConfig";
 import { STRINGS } from "../tablet/i18n";
 import { FONTS, fontOf, loadFont } from "../tablet/fonts";
 import { AA, DEFAULT_ACCENT, buttonContrast, contrast, initials, localized, passingShades, textOn, themeVars } from "../tablet/theme";
-import type { Branding, GuestRestaurant, Lang } from "../tablet/types";
-import { Card, ErrorState, Field, ImageField, NoAccess, Skeleton, attempt, btn, input, useLoad } from "../staff/kit";
+import type { Lang, Localized } from "../tablet/types";
+import { Card, Field, ImageField, Skeleton, attempt, btn, input } from "../staff/kit";
 import { Page } from "./AdminShell";
 
 const MAX_TEXT = 600;
 const HEX = /^#[0-9a-fA-F]{6}$/;
-export const SWATCHES = [DEFAULT_ACCENT, "#1F5C3F", "#C2552B", "#13294B", "#7A2E5C", "#E9963F"];
+export const SWATCHES = [DEFAULT_ACCENT, "#1F5C3F", "#C2552B", "#13294B", "#7A2E5C", "#F4B400"];
 
 type Texts = { sq: string; en: string };
 type TextKey = "intro" | "about" | "hours";
@@ -23,7 +25,10 @@ export interface Draft {
   tagline: string;
   address: string;
   logo_url: string;
+  favicon_url: string;
   cover_url: string;
+  primary: string;
+  secondary: string;
   accent: string;
   font: string;
   instagram: string;
@@ -32,39 +37,55 @@ export interface Draft {
   hours: Texts;
 }
 
-const STRING_KEYS = ["display_name", "tagline", "address", "logo_url", "cover_url", "accent", "font", "instagram"] as const;
+const STRING_KEYS = [
+  "display_name", "tagline", "address", "logo_url", "favicon_url", "cover_url", "primary", "secondary", "accent", "font",
+  "instagram",
+] as const;
+/** Draft field → the tenant column / setting the API takes (PUT /restaurant/branding). */
+const API_NAME: Record<string, string> = {
+  display_name: "name",
+  cover_url: "cover_image_url",
+  primary: "primary_color",
+  secondary: "secondary_color",
+  accent: "accent_color",
+  font: "font_family",
+};
 const TEXT_KEYS: TextKey[] = ["intro", "about", "hours"];
 
-const texts = (v: Branding["intro"]): Texts => ({ sq: v?.sq ?? "", en: v?.en ?? "" });
+const texts = (v: Localized | undefined): Texts => ({ sq: v?.sq ?? "", en: v?.en ?? "" });
+const hex = (v: string, fallback: string) => (HEX.test(v ?? "") ? v : fallback).toUpperCase();
 
-export function fromRestaurant(r: GuestRestaurant): Draft {
-  const b = r.branding as Branding & { display_name?: string };
+export function fromRestaurant(r: TenantConfig): Draft {
+  const g = r.settings.guest;
   return {
-    display_name: b.display_name || r.name,
-    tagline: b.tagline ?? "",
-    address: b.address ?? "",
-    logo_url: b.logo_url ?? "",
-    cover_url: b.cover_url ?? "",
-    accent: (b.accent && HEX.test(b.accent) ? b.accent : DEFAULT_ACCENT).toUpperCase(),
-    font: fontOf(b.font).key,
-    instagram: b.instagram ?? "",
-    intro: texts(b.intro),
-    about: texts(b.about),
-    hours: texts(b.hours),
+    display_name: r.name,
+    tagline: g.tagline ?? "",
+    address: g.address ?? "",
+    logo_url: r.logo_url ?? "",
+    // The favicon falls back to the logo: only a different one counts as set
+    favicon_url: r.favicon_url && r.favicon_url !== r.logo_url ? r.favicon_url : "",
+    cover_url: r.cover_image_url ?? "",
+    primary: hex(r.primary_color, "#16181A"),
+    secondary: hex(r.secondary_color, "#5F6368"),
+    accent: hex(r.accent_color, DEFAULT_ACCENT),
+    font: fontOf(r.font_family).key,
+    instagram: g.instagram ?? "",
+    intro: texts(g.intro),
+    about: texts(g.about),
+    hours: texts(g.hours),
   };
 }
 
 /** Only the fields that differ from what is published (texts go as a {sq, en} pair). */
 function changedFields(saved: Draft, draft: Draft): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const k of STRING_KEYS) if (draft[k] !== saved[k]) out[k] = draft[k];
+  for (const k of STRING_KEYS) if (draft[k] !== saved[k]) out[API_NAME[k] ?? k] = draft[k];
   for (const k of TEXT_KEYS) if (draft[k].sq !== saved[k].sq || draft[k].en !== saved[k].en) out[k] = { ...draft[k] };
   return out;
 }
 
 export default function BrandingPage() {
-  const slug = useSlug();
-  const restaurant = useLoad<GuestRestaurant>(`/guest/${slug}/restaurant`);
+  const tenant = useTenant();
   const [saved, setSaved] = useState<Draft | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [lang, setLang] = useState<Lang>("sq");
@@ -76,12 +97,12 @@ export default function BrandingPage() {
 
   // Published values arrive (first load, after publishing, live reload): keep unsaved edits
   useEffect(() => {
-    if (!restaurant.data) return;
-    const next = fromRestaurant(restaurant.data);
+    if (!tenant.config) return;
+    const next = fromRestaurant(tenant.config);
     setSaved(next);
     setDraft((d) => (d && saved && Object.keys(changedFields(saved, d)).length ? d : next));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [restaurant.data]);
+  }, [tenant.config]);
 
   // Leaving the page (closing the tab, reloading) with unpublished changes
   useEffect(() => {
@@ -96,17 +117,21 @@ export default function BrandingPage() {
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => (d ? { ...d, [k]: v } : d));
   // Same rule as the server: button text (ink or white) must reach WCAG AA 4.5:1
-  const accentValid = !!draft && HEX.test(draft.accent) && buttonContrast(draft.accent) >= AA;
+  const accentValid =
+    !!draft && HEX.test(draft.accent) && buttonContrast(draft.accent) >= AA && HEX.test(draft.primary) && HEX.test(draft.secondary);
 
   const publish = async () => {
     if (!draft || !dirty || !accentValid) return;
     setBusy(true);
     const body = changes;
-    const ok = await attempt(() => api.put("/restaurant/branding", body), "U publikua – tabletët përditësohen menjëherë");
+    let published: TenantConfig | null = null;
+    const ok = await attempt(async () => {
+      published = await api.put<TenantConfig>("/restaurant/branding", body);
+    }, "U publikua – tabletët përditësohen menjëherë");
     setBusy(false);
     if (ok) {
       setSaved(draft);
-      void restaurant.reload();
+      if (published) tenant.apply(published);
     }
   };
 
@@ -122,8 +147,7 @@ export default function BrandingPage() {
   );
 
   let body: ReactNode;
-  if (restaurant.forbidden) body = <NoAccess what="ndryshimin e pamjes së markës" />;
-  else if (!draft) body = restaurant.error ? <ErrorState text={restaurant.error} onRetry={() => void restaurant.reload()} /> : <Skeleton rows={5} />;
+  if (!draft) body = <Skeleton rows={5} />;
   else {
     body = (
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,440px)_minmax(0,1fr)]">
@@ -156,6 +180,14 @@ export default function BrandingPage() {
                 hint="Katror, mirë me sfond transparent (PNG). E zvogëlojmë në 512 px."
               />
               <ImageField
+                label="Ikona e skedës (favicon)"
+                kind="logo"
+                value={draft.favicon_url}
+                onChange={(v) => set("favicon_url", v)}
+                previewClass="h-10 w-10"
+                hint="Katrore. Pa të, përdoret logoja."
+              />
+              <ImageField
                 label="Foto e kopertinës"
                 kind="cover"
                 value={draft.cover_url}
@@ -170,7 +202,14 @@ export default function BrandingPage() {
             <FontPicker value={draft.font} sample={draft.display_name} onChange={(v) => set("font", v)} />
           </Card>
 
-          <Card title="Ngjyra kryesore">
+          <Card title="Ngjyrat">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <ColorField label="Primare (tituj, butona të errët)" value={draft.primary} onChange={(v) => set("primary", v)} />
+              <ColorField label="Dytësore" value={draft.secondary} onChange={(v) => set("secondary", v)} />
+            </div>
+          </Card>
+
+          <Card title="Ngjyra e theksit">
             <AccentPicker value={draft.accent} onChange={(v) => set("accent", v)} />
           </Card>
 
@@ -229,7 +268,7 @@ export default function BrandingPage() {
           </div>
           <TabletPreview draft={draft} lang={lang} onLang={setLang} />
           <span className="text-sm text-guest-muted">
-            {window.location.host}/<b className="text-guest-ink">{slug}</b>/t/7
+            {window.location.host}/<b className="text-guest-ink">{tenant.slug}</b>/t/7
           </span>
           {dirty && <span className="text-sm font-semibold text-[#9A5B00]">Ndryshime të papublikuara – mysafirët shohin ende pamjen e vjetër.</span>}
         </div>
@@ -423,7 +462,7 @@ export function TabletPreview({ draft, lang, onLang }: { draft: Draft; lang: Lan
       <div ref={box} className="relative w-full overflow-hidden rounded-[18px]" style={{ aspectRatio: `${W} / ${H}` }}>
         <div
           className="absolute left-0 top-0 flex origin-top-left bg-guest-bg text-guest-ink"
-          style={{ width: W, height: H, transform: `scale(${scale})`, ...themeVars({ accent, font: draft.font }) }}
+          style={{ width: W, height: H, transform: `scale(${scale})`, ...themeVars(accent, draft.font) }}
           aria-label="Parapamja e tabletit"
         >
           {/* Photo side */}
@@ -474,5 +513,29 @@ export function TabletPreview({ draft, lang, onLang }: { draft: Draft; lang: Lan
         </div>
       </div>
     </div>
+  );
+}
+
+function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  const ok = HEX.test(value);
+  return (
+    <Field label={label}>
+      <span className="flex items-center gap-2">
+        <input
+          type="color"
+          aria-label={`${label} – zgjidh`}
+          value={ok ? value : "#000000"}
+          onChange={(e) => onChange(e.target.value.toUpperCase())}
+          className="h-12 w-14 flex-none cursor-pointer rounded-xl border border-guest-line bg-white p-1"
+        />
+        <input
+          value={value}
+          maxLength={7}
+          onChange={(e) => onChange(e.target.value.toUpperCase())}
+          aria-invalid={!ok}
+          className={`${input} font-mono uppercase ${ok ? "" : "!border-status-alert"}`}
+        />
+      </span>
+    </Field>
   );
 }

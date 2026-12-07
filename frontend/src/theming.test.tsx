@@ -1,4 +1,4 @@
-/* Phase 6 – tenant theming: contrast rule and suggestions, server theme → CSS variables,
+/* Tenant theming: contrast rule and suggestions, preview CSS variables,
  * heading fonts, image uploads. */
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -29,18 +29,9 @@ describe("accent contrast", () => {
   });
 });
 
-describe("theme variables", () => {
-  it("use the server's theme as sent, including the heading font", () => {
-    const vars = themeVars({ accent: "#000000" }, {
-      accent: "#1B4D8C",
-      accent_ink: WHITE,
-      accent_tint: "#D1DBE8",
-      contrast: 8.6,
-      font: "lora",
-      font_family: "'Lora Variable', 'Lora', Georgia, serif",
-      logo_url: "",
-      cover_url: "",
-    }) as Record<string, string>;
+describe("theme variables (branding preview)", () => {
+  it("give the accent, the text that reads on it, and the heading font", () => {
+    const vars = themeVars("#1B4D8C", "lora") as Record<string, string>;
     expect(vars["--g-accent"]).toBe("#1B4D8C");
     expect(vars["--g-accent-ink"]).toBe(WHITE);
     expect(vars["--g-font-display"]).toContain("Lora");
@@ -48,7 +39,7 @@ describe("theme variables", () => {
 
   it("fall back to the platform font for unknown keys", () => {
     expect(fontOf("comic-sans").key).toBe("outfit");
-    expect((themeVars({ font: "fraunces" }) as Record<string, string>)["--g-font-display"]).toContain("Fraunces");
+    expect((themeVars(null, "fraunces") as Record<string, string>)["--g-font-display"]).toContain("Fraunces");
     expect(FONTS.map((f) => f.name)).toEqual(["Outfit", "Sora", "Inter", "Fraunces", "Lora", "DM Serif Display"]);
   });
 });

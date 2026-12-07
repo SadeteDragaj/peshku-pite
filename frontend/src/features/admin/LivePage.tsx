@@ -4,6 +4,7 @@
 import { useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import { useSlug } from "../../lib/tenant";
+import { useTenant } from "../../lib/tenantConfig";
 import type { Category } from "../tablet/types";
 import {
   Avatar,
@@ -398,33 +399,29 @@ function ReassignModal({ tables, staff, onClose, onDone }: { tables: FloorTable[
   );
 }
 
-interface Branch {
-  id: string;
-  name: string;
-  ordering_paused: boolean;
-}
-
 function PauseModal({ tables, onClose, onDone }: { tables: FloorTable[]; onClose: () => void; onDone: () => void }) {
-  const branches = useLoad<Branch[]>("/branches/");
+  const tenant = useTenant();
+  const paused = tenant.settings.ordering_paused;
   return (
     <Modal title="Ndalo porositë" sub="Mysafirët shohin menunë, por nuk mund të porosisin derisa t'i rihapni." onClose={onClose}>
-      <h3 className="mb-2 text-sm font-bold uppercase tracking-wider text-guest-muted">Dega</h3>
-      {(branches.data ?? []).map((br) => (
-        <div key={br.id} className="mb-2 flex items-center gap-3 rounded-xl bg-guest-bg p-3">
-          <span className="flex-1 font-bold">{br.name}</span>
-          <span className={`text-sm font-bold ${br.ordering_paused ? "text-status-alert" : "text-guest-muted"}`}>{br.ordering_paused ? "Të ndaluara" : "Hapur"}</span>
-          <Toggle
-            on={!br.ordering_paused}
-            label={`Porositë në ${br.name}`}
-            onChange={(open) =>
-              void attempt(() => api.put(`/branches/${br.id}/pause`, { paused: !open }), open ? "Porositë u rihapën" : "Porositë u ndaluan në gjithë degën").then(() => {
-                void branches.reload();
-                onDone();
-              })
-            }
-          />
-        </div>
-      ))}
+      <h3 className="mb-2 text-sm font-bold uppercase tracking-wider text-guest-muted">Gjithë restoranti</h3>
+      <div className="mb-2 flex items-center gap-3 rounded-xl bg-guest-bg p-3">
+        <span className="flex-1 font-bold">Të gjitha tavolinat</span>
+        <span className={`text-sm font-bold ${paused ? "text-status-alert" : "text-guest-muted"}`}>{paused ? "Të ndaluara" : "Hapur"}</span>
+        <Toggle
+          on={!paused}
+          label="Porositë në gjithë restorantin"
+          onChange={(open) =>
+            void attempt(
+              () => api.put("/restaurant/ordering-paused", { paused: !open }),
+              open ? "Porositë u rihapën" : "Porositë u ndaluan në gjithë restorantin",
+            ).then(() => {
+              void tenant.reload();
+              onDone();
+            })
+          }
+        />
+      </div>
       <h3 className="mb-2 mt-4 text-sm font-bold uppercase tracking-wider text-guest-muted">Tavolina</h3>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {[...tables].sort((a, b) => a.number - b.number).map((t) => (

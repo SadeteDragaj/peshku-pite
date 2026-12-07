@@ -1,4 +1,4 @@
-/* Shell for Tablio's own (non-restaurant) screens: pairing, invites, platform admin. */
+/* Shell for Tablio's own (non-restaurant) screens: device pairing. */
 
 import type { ReactNode } from "react";
 

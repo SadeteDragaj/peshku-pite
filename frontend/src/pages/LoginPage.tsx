@@ -1,17 +1,32 @@
 /* Login page for staff (owner / manager / waiter / kitchen) and platform admins. */
 
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError, login } from "../lib/api";
 import { tenantPath } from "../lib/tenant";
+import { TenantProvider, useTenant } from "../lib/tenantConfig";
 import { HOME_BY_ROLE } from "../features/staff/StaffShell";
 
-/** "/peshku-i-pite/kitchen" → "peshku-i-pite": sign into the restaurant the user was heading to. */
+/** "/kafe-terra/kitchen" → "kafe-terra": sign into the restaurant the user was heading to. */
 const slugOf = (path: string | null) => (path && /^\/[^/]+\/[^/]/.test(path) ? path.split("/")[1] : undefined);
 
+/** The sign-in page wears the look of the restaurant the person was heading to (if any). */
 export default function LoginPage() {
+  const [search] = useSearchParams();
+  const slug = slugOf(search.get("next"));
+  return slug ? (
+    <TenantProvider slug={slug}>
+      <LoginForm />
+    </TenantProvider>
+  ) : (
+    <LoginForm />
+  );
+}
+
+function LoginForm() {
   const navigate = useNavigate();
   const [search] = useSearchParams();
+  const { config } = useTenant();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -39,15 +54,32 @@ export default function LoginPage() {
       const sameRestaurant = next && slugOf(next) === result.restaurant_slug;
       navigate(sameRestaurant ? next : home, { replace: true });
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 401 ? "Email ose fjalëkalim i gabuar." : "Nuk u lidh me serverin.");
+      setError(
+        err instanceof ApiError && err.status === 401
+          ? "Email ose fjalëkalim i gabuar."
+          : err instanceof ApiError && err.detail === "tenant_inactive"
+            ? "Ky restorant nuk është aktiv për momentin."
+            : "Nuk u lidh me serverin.",
+      );
       setBusy(false);
     }
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-brand-cream p-6">
-      <form onSubmit={submit} className="flex w-full max-w-[420px] flex-col gap-5 rounded-[28px] bg-brand-paper p-10 shadow-sm">
-        <img src="/brand/logo-disc.png" alt="Peshku i Pitë" className="mx-auto h-32 w-32 object-contain" />
+    <div className="flex min-h-screen items-center justify-center bg-tablio-bg p-6 text-tablio-ink">
+      <form onSubmit={submit} className="flex w-full max-w-[420px] flex-col gap-5 rounded-[28px] bg-white p-10 shadow-sm">
+        {config?.logo_url ? (
+          <img src={config.logo_url} alt={config.name} className="mx-auto h-32 w-32 object-contain" />
+        ) : config ? (
+          <p className="text-center font-display text-2xl font-bold">{config.name}</p>
+        ) : (
+          <span className="mx-auto flex items-center gap-2.5">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-tablio-ink" aria-hidden="true">
+              <span className="h-3.5 w-3.5 rounded-full bg-tablio-lime" />
+            </span>
+            <span className="font-display text-2xl font-bold">tablio</span>
+          </span>
+        )}
         <h1 className="text-center font-display text-3xl font-extrabold">Hyrja e stafit</h1>
         <label className="flex flex-col gap-1.5 text-sm font-semibold">
           Email
@@ -57,7 +89,7 @@ export default function LoginPage() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="h-12 rounded-xl border border-brand-line2 bg-brand-inset px-4 text-base font-normal outline-none focus:border-brand-teal"
+            className="h-12 rounded-xl border border-tablio-line bg-tablio-bg px-4 text-base font-normal outline-none focus:border-tablio-ink"
           />
         </label>
         <label className="flex flex-col gap-1.5 text-sm font-semibold">
@@ -68,27 +100,21 @@ export default function LoginPage() {
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="h-12 rounded-xl border border-brand-line2 bg-brand-inset px-4 text-base font-normal outline-none focus:border-brand-teal"
+            className="h-12 rounded-xl border border-tablio-line bg-tablio-bg px-4 text-base font-normal outline-none focus:border-tablio-ink"
           />
         </label>
         {error && (
-          <p role="alert" className="rounded-xl bg-brand-orange-tint px-4 py-3 text-sm font-semibold text-brand-orange-deep">
+          <p role="alert" className="rounded-xl bg-tablio-error-tint px-4 py-3 text-sm font-semibold text-tablio-error">
             {error}
           </p>
         )}
         <button
           type="submit"
           disabled={busy}
-          className="h-14 rounded-2xl bg-brand-orange text-lg font-extrabold text-brand-ink disabled:opacity-60"
+          className="h-14 rounded-2xl bg-tablio-lime text-lg font-extrabold text-tablio-ink disabled:opacity-60"
         >
           {busy ? "Po hyn…" : "Hyr"}
         </button>
-        <p className="text-center text-sm text-brand-ink/70">
-          Restorant i ri?{" "}
-          <Link to="/signup" className="font-semibold underline">
-            Hapeni në Tablio
-          </Link>
-        </p>
       </form>
     </div>
   );

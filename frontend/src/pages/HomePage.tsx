@@ -1,47 +1,70 @@
-/* Landing page for tenant #1 (pre-tenancy root URL) – entry points for staff; guests use the tablet
-   on their table (/:slug/t/:number). In demo mode the server also hands out the table links.
-   Replaced by the Tablio landing / onboarding in Phase 7. */
+/* "/" – on a tenant's own subdomain: its logo and the staff entry points (and, in DEMO_MODE, the
+ * table links). Anywhere else: Tablio, with the way to sign in. Guests use the tablet on their
+ * table (/:slug/t/:number). */
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
-import { LEGACY_SLUG, tenantPath } from "../lib/tenant";
+import { tenantPath } from "../lib/tenant";
+import { useTenant } from "../lib/tenantConfig";
 
 interface DemoTable {
   number: number;
   device_key: string;
 }
 
-const menuPath = (t: DemoTable) => tenantPath(LEGACY_SLUG, `t/${t.number}/menu?key=${encodeURIComponent(t.device_key)}`);
-
 export default function HomePage() {
   const navigate = useNavigate();
+  const { config, status } = useTenant();
   const [tables, setTables] = useState<DemoTable[]>([]);
+  const slug = config?.slug;
 
   useEffect(() => {
-    api.get<DemoTable[]>(`/guest/${LEGACY_SLUG}/demo/tables`).then(setTables, () => setTables([])); // 404 outside demo mode
-  }, []);
+    if (!slug) return;
+    api.get<DemoTable[]>(`/guest/${slug}/demo/tables`).then(setTables, () => setTables([])); // 404 outside DEMO_MODE
+  }, [slug]);
 
+  if (!config) {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-tablio-bg p-8 text-center text-tablio-ink">
+        <span className="flex items-center gap-3">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-tablio-ink" aria-hidden="true">
+            <span className="h-5 w-5 rounded-full bg-tablio-lime" />
+          </span>
+          <span className="font-display text-4xl font-bold">tablio</span>
+        </span>
+        {status !== "loading" && (
+          <Link to="/login" className="flex h-14 items-center rounded-2xl bg-tablio-lime px-8 text-lg font-extrabold">
+            Hyrja e stafit
+          </Link>
+        )}
+      </div>
+    );
+  }
+
+  const menuPath = (t: DemoTable) => tenantPath(config.slug, `t/${t.number}/menu?key=${encodeURIComponent(t.device_key)}`);
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-brand-cream p-8 text-center text-brand-ink">
-      <img src="/brand/logo-disc.png" alt="Peshku i Pitë" className="h-48 w-48 object-contain" />
-      <p className="font-display text-2xl font-semibold text-brand-orange-deep">Fish and dish!</p>
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-tablio-bg p-8 text-center text-tablio-ink">
+      {config.logo_url ? (
+        <img src={config.logo_url} alt={config.name} className="h-48 w-48 object-contain" />
+      ) : (
+        <h1 className="font-display text-4xl font-bold">{config.name}</h1>
+      )}
+      {config.settings.guest.tagline && (
+        <p className="font-display text-2xl font-semibold text-[color:var(--color-primary)]">{config.settings.guest.tagline}</p>
+      )}
 
       {tables.length > 0 && (
         <div className="flex flex-col items-center gap-4">
           <button
             onClick={() => navigate(menuPath(tables[0]))}
-            className="flex h-16 items-center rounded-2xl bg-brand-orange px-10 text-xl font-extrabold text-brand-ink"
+            className="flex h-16 items-center rounded-2xl bg-[color:var(--color-accent)] px-10 text-xl font-extrabold text-[color:var(--color-accent-ink)]"
           >
             Menyja · Tavolina {tables[0].number}
           </button>
-          <p className="text-brand-muted">ose zgjidh tavolinën:</p>
+          <p className="text-tablio-muted">ose zgjidh tavolinën:</p>
           <div className="flex max-w-md flex-wrap justify-center gap-2">
             {tables.map((t) => (
-              <button
-                key={t.number}
-                onClick={() => navigate(menuPath(t))}
-                className="h-12 w-12 rounded-xl bg-brand-paper text-lg font-bold text-brand-ink shadow-sm"
-              >
+              <button key={t.number} onClick={() => navigate(menuPath(t))} className="h-12 w-12 rounded-xl bg-white text-lg font-bold shadow-sm">
                 {t.number}
               </button>
             ))}
@@ -51,21 +74,19 @@ export default function HomePage() {
 
       <div className="flex flex-wrap justify-center gap-3">
         {[
-          ["manager", "Menaxheri"],
+          ["admin", "Paneli"],
           ["waiter", "Kamarieri"],
           ["kitchen", "Kuzhina"],
-          ["menu-manager", "Menaxho menynë"],
-        ].map(([sub, label]) => [tenantPath(LEGACY_SLUG, sub), label]).map(([to, label]) => (
-          <Link key={to} to={to} className="flex h-14 items-center rounded-2xl bg-brand-ink px-6 text-lg font-bold text-brand-paper">
+        ].map(([sub, label]) => (
+          <Link
+            key={sub}
+            to={tenantPath(config.slug, sub)}
+            className="flex h-14 items-center rounded-2xl bg-[color:var(--color-primary)] px-6 text-lg font-bold text-white"
+          >
             {label}
           </Link>
         ))}
       </div>
-      {tables.length === 0 && (
-        <p className="max-w-md text-brand-muted">
-          Tabletët e tavolinave hapin <code>/{LEGACY_SLUG}/t/&lt;numri&gt;?key=…</code> një herë – lidhjet i printon <code>python -m app.seed</code>.
-        </p>
-      )}
     </div>
   );
 }

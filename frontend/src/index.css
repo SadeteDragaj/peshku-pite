@@ -4,7 +4,7 @@
 
 @layer base {
   body {
-    @apply bg-brand-cream font-sans text-brand-ink antialiased;
+    @apply bg-tablio-bg font-sans text-tablio-ink antialiased;
     /* iPhone landscape: keep content clear of the notch (viewport-fit=cover) */
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
@@ -33,23 +33,6 @@
 
   .scroll-thin {
     scrollbar-width: thin;
-    scrollbar-color: #d3c6a8 transparent;
+    scrollbar-color: #c9cccf transparent;
   }
-}
-
-/* Phase 8 – the demo bar (56px) sits above every screen of the demo restaurant */
-html.demo-on body {
-  padding-top: 56px;
-}
-html.demo-on .h-dvh,
-html.demo-on .h-\[100dvh\],
-html.demo-on .h-screen {
-  height: calc(100dvh - 56px);
-}
-html.demo-on .min-h-dvh,
-html.demo-on .min-h-screen {
-  min-height: calc(100dvh - 56px);
-}
-html.demo-on .fixed.inset-0:not([role="dialog"]) {
-  top: 56px;
 }

@@ -3,13 +3,13 @@
 import { create } from "zustand";
 import { ApiError, api, request } from "../../lib/api";
 import type { ConnState } from "../../lib/realtime";
-import { LEGACY_SLUG } from "../../lib/tenant";
+import { legacySlug } from "../../lib/tenant";
+import type { TenantConfig } from "../../lib/tenantConfig";
 import { NOTE_CHIPS } from "./i18n";
 import { createOutbox, newIdempotencyKey, type Outbox, type OutboxEntry } from "./outbox";
 import type {
   CartLine,
   Category,
-  GuestRestaurant,
   GuestTable,
   Lang,
   Order,
@@ -42,7 +42,7 @@ function writeStorage(key: string, value: string) {
 let uidCounter = 0;
 const nextUid = () => `l${Date.now().toString(36)}${(uidCounter++).toString(36)}`;
 
-/** unavailable: the restaurant is suspended or unknown – the guest app shows "currently unavailable". */
+/** unavailable: the restaurant is switched off or unknown – the guest app shows "currently unavailable". */
 export type Phase = "loading" | "ready" | "badKey" | "offline" | "unavailable";
 export type Panel = null | "service" | "about";
 export type SendResult = { queued: false; order: Order } | { queued: true };
@@ -57,7 +57,8 @@ interface TabletState {
   tableNumber: number | null;
   key: string | null;
   table: GuestTable | null;
-  restaurant: GuestRestaurant | null;
+  /** The tenant configuration (TenantProvider puts it here, via TabletLayout). */
+  restaurant: TenantConfig | null;
   phase: Phase;
   lang: Lang;
   menu: Category[] | null;
@@ -97,8 +98,7 @@ interface TabletState {
   setOrderNote: (note: string) => void;
   /** Tell the waiters the guest is choosing (basket count; 0 = emptied). Best effort. */
   reportActivity: (basket: number) => void;
-  /** The owner changed name, colours or texts: fetch them again. */
-  reloadRestaurant: () => Promise<void>;
+  setRestaurant: (restaurant: TenantConfig | null) => void;
   /** Queue the cart as an order and try to send it now. Throws if the server refuses it. */
   sendOrder: () => Promise<SendResult>;
   /** Send queued orders now (back online / live again). */
@@ -114,10 +114,11 @@ interface TabletState {
 }
 
 const isUnavailable = (e: unknown) =>
-  e instanceof ApiError && ((e.status === 403 && e.detail === "restaurant_unavailable") || e.status === 404);
+  e instanceof ApiError && ((e.status === 403 && e.detail === "tenant_inactive") || e.detail === "tenant_not_found");
 
-const defaultLang = (s: { restaurant: GuestRestaurant | null }): Lang =>
-  s.restaurant?.default_language === "en" ? "en" : "sq";
+/** The restaurant's language; Albanian when it has no English menu. */
+const defaultLang = (s: { restaurant: TenantConfig | null }): Lang =>
+  s.restaurant?.default_language === "en" && s.restaurant.features.english_menu !== false ? "en" : "sq";
 
 export const useTablet = create<TabletState>((set, get) => {
   const headers = () => ({ "X-Table-Key": get().key ?? "" });
@@ -172,7 +173,7 @@ export const useTablet = create<TabletState>((set, get) => {
   }
 
   return {
-    slug: LEGACY_SLUG,
+    slug: "",
     tableNumber: null,
     key: null,
     table: null,
@@ -193,22 +194,17 @@ export const useTablet = create<TabletState>((set, get) => {
 
     init: async (slug, tableNumber, keyFromUrl) => {
       // A tablet paired before multi-tenancy keeps its key under the old name: adopt it
-      const legacy = slug === LEGACY_SLUG ? readStorage(legacyKeyStorage(tableNumber)) : null;
+      const legacy = slug === legacySlug() ? readStorage(legacyKeyStorage(tableNumber)) : null;
       const stored = readStorage(keyStorage(slug, tableNumber)) ?? legacy;
       const key = keyFromUrl ?? stored;
       if (key && key !== readStorage(keyStorage(slug, tableNumber))) writeStorage(keyStorage(slug, tableNumber), key);
       set({ slug, tableNumber, key, phase: key ? "loading" : "badKey" });
-      // Without a key the welcome screen still shows who the restaurant is
-      if (!key) void api.get<GuestRestaurant>(`${guest()}/restaurant`).then((restaurant) => set({ restaurant }), () => {});
       setUpOutbox(slug, tableNumber);
       if (!key) return;
 
       try {
-        const [restaurant, table] = await Promise.all([
-          api.get<GuestRestaurant>(`${guest()}/restaurant`),
-          api.get<GuestTable>(base(), headers()),
-        ]);
-        set({ restaurant, table, phase: "ready" });
+        const table = await api.get<GuestTable>(base(), headers());
+        set({ table, phase: "ready" });
       } catch (e) {
         if (isUnavailable(e)) return set({ phase: "unavailable" });
         const badKey = e instanceof ApiError && e.status === 401;
@@ -314,9 +310,11 @@ export const useTablet = create<TabletState>((set, get) => {
       if (!get().key || !get().tableNumber) return;
       void api.post(`${base()}/activity`, { basket: Math.min(basket, 500) }, headers()).catch(() => {});
     },
-    reloadRestaurant: async () => {
-      const restaurant = await guarded(() => api.get<GuestRestaurant>(`${guest()}/restaurant`));
-      if (restaurant) set({ restaurant });
+    setRestaurant: (restaurant) => {
+      const first = !get().restaurant && restaurant;
+      const englishOff = restaurant?.features.english_menu === false;
+      const lang = englishOff || (first && get().cart.length === 0) ? defaultLang({ restaurant }) : get().lang;
+      set({ restaurant, lang });
     },
     retryQueued: () => {
       if (outbox?.list().length) void outbox.retryNow();

@@ -3,6 +3,7 @@
 import { useState, type ReactNode, type SVGProps } from "react";
 import { Link } from "react-router-dom";
 import { STRINGS } from "./i18n";
+import { DEFAULT_SETTINGS, useFeature, type GuestTexts } from "../../lib/tenantConfig";
 import { useTablet } from "./store";
 import { initials } from "./theme";
 import type { MenuItem } from "./types";
@@ -164,26 +165,6 @@ export const Icon = {
   ),
 };
 
-/** Small fish mark drawn in the logo's colours (the full logo is /brand/logo-disc.png). */
-export function FishMark({ size = 34 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <path d="M7 16 2 10.5v11z" fill="#E9963F" stroke="#183A3D" strokeWidth="1.6" strokeLinejoin="round" />
-      <path d="M14 9.5c1-3 4-4 7-3l-1 3z" fill="#E9963F" stroke="#183A3D" strokeWidth="1.4" strokeLinejoin="round" />
-      <path
-        d="M7 16c3-5 8-8 13-8 5 0 8 4 9 8-1 4-4 8-9 8-5 0-10-3-13-8z"
-        fill="#3E9A8E"
-        stroke="#183A3D"
-        strokeWidth="1.6"
-        strokeLinejoin="round"
-      />
-      <circle cx="23.5" cy="13.5" r="2.2" fill="#FFFDF8" stroke="#183A3D" strokeWidth="1" />
-      <circle cx="24" cy="13.6" r="1" fill="#183A3D" />
-      <path d="M14 17c1 2 3 3 5 3" fill="none" stroke="#183A3D" strokeWidth="1.2" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 /* ------------------------------------------------------------------ photos */
 
 /** Uploaded dish photos (…/item/<name>.webp) also exist as a 480 px copy for small cards. */
@@ -220,10 +201,15 @@ export function useRestaurant() {
   return useTablet((s) => s.restaurant);
 }
 
+/** The restaurant's texts for guests (tagline, intro, hours…), empty until the config loads. */
+export function useGuestTexts(): GuestTexts {
+  return useTablet((s) => s.restaurant?.settings.guest) ?? DEFAULT_SETTINGS.guest;
+}
+
 /** The restaurant's logo in a rounded tile, or its initials until it has one. */
 export function RestaurantMark({ size = 56, className = "" }: { size?: number; className?: string }) {
   const restaurant = useRestaurant();
-  const logo = restaurant?.branding.logo_url;
+  const logo = restaurant?.logo_url;
   const radius = Math.round(size * 0.28);
   if (logo) {
     return (
@@ -265,7 +251,8 @@ const FREE_FROM = new Set(["gluten_free", "lactose_free", "vegetarian", "vegan"]
 /** Allergen and diet labels: "contains" in amber, "free from" / diet in green. Nothing when not recorded. */
 export function AllergenTags({ codes, large = false }: { codes?: string[]; large?: boolean }) {
   const t = useT();
-  if (!codes?.length) return null;
+  const shown = useFeature("allergens");
+  if (!shown || !codes?.length) return null;
   return (
     <ul className="flex flex-wrap gap-1.5" aria-label={t.allergens}>
       {codes.map((code) => (
@@ -290,6 +277,7 @@ export const outlineBtn =
 export function LangToggle({ className = "" }: { className?: string }) {
   const lang = useTablet((s) => s.lang);
   const setLang = useTablet((s) => s.setLang);
+  if (!useFeature("english_menu")) return null;
   return (
     <div className={`flex flex-none gap-1 rounded-2xl bg-guest-chip p-1 ${className}`} role="group" aria-label="Gjuha / Language">
       {(["sq", "en"] as const).map((l) => (
@@ -315,6 +303,8 @@ export function CallWaiterButton({ className = "", compact = false }: { classNam
   const toggleWaiter = useTablet((s) => s.toggleWaiter);
   const showToast = useTablet((s) => s.showToast);
   const [busy, setBusy] = useState(false);
+  const on = useFeature("call_waiter");
+  if (!on) return null;
   const tap = async () => {
     setBusy(true);
     try {
@@ -507,7 +497,7 @@ export const darkBtn =
   "flex items-center justify-center gap-2.5 rounded-2xl bg-guest-ink font-bold text-white active:scale-[0.99] disabled:opacity-50";
 export const secondaryBtn = outlineBtn;
 
-/** Absolute paths inside the tablet app: usePath()("menu") → "/peshku-i-pite/t/7/menu". */
+/** Absolute paths inside the tablet app: usePath()("menu") → "/<slug>/t/7/menu". */
 export function usePath() {
   const slug = useTablet((s) => s.slug);
   const n = useTablet((s) => s.tableNumber);

@@ -14,9 +14,9 @@ interface Props {
 }
 
 const STATUS: Record<string, { label: string; dot: string }> = {
-  pending: { label: "Dërguar", dot: "bg-brand-faint" },
-  preparing: { label: "Në përgatitje", dot: "bg-brand-amber" },
-  ready: { label: "Gati", dot: "bg-brand-teal" },
+  pending: { label: "Dërguar", dot: "bg-guest-faint" },
+  preparing: { label: "Në përgatitje", dot: "bg-status-preparing" },
+  ready: { label: "Gati", dot: "bg-status-ready" },
 };
 
 export default function TableCard({ table, onTransfer, onCloseOrder, onSplitBill, canManage = true }: Props) {
@@ -38,17 +38,17 @@ export default function TableCard({ table, onTransfer, onCloseOrder, onSplitBill
   };
 
   return (
-    <div className="flex flex-col gap-3 rounded-[20px] border border-brand-line bg-brand-paper p-4">
+    <div className="flex flex-col gap-3 rounded-[20px] border border-guest-line bg-white p-4">
       <div className="flex items-center justify-between">
         <div className="flex items-baseline gap-2">
           <span className="font-display text-2xl font-extrabold">Tavolina {table.number}</span>
-          <span className="text-sm text-brand-muted2">
+          <span className="text-sm text-guest-muted">
             {table.seats} vende{table.assigned_waiter_name && ` · ${table.assigned_waiter_name}`}
           </span>
         </div>
         <span
           className={`rounded-full px-2.5 py-1 text-xs font-bold ${
-            table.occupied ? "bg-brand-orange-tint text-brand-orange-deep" : "bg-brand-chip text-brand-muted"
+            table.occupied ? "bg-guest-warn-tint text-guest-warn" : "bg-guest-chip text-guest-muted"
           }`}
         >
           {table.occupied ? "E zënë" : "E lirë"}
@@ -58,20 +58,20 @@ export default function TableCard({ table, onTransfer, onCloseOrder, onSplitBill
       {table.active_orders.length > 0 ? (
         <div className="flex flex-col gap-2">
           {table.active_orders.map((order) => (
-            <div key={order.id} className="rounded-xl border border-brand-hair bg-brand-inset p-3 text-sm">
+            <div key={order.id} className="rounded-xl border border-guest-line bg-guest-bg p-3 text-sm">
               <div className="mb-1.5 flex items-center justify-between">
                 <span className="flex items-center gap-1.5 font-semibold">
-                  <span className={`h-2.5 w-2.5 rounded-full ${STATUS[order.status]?.dot ?? "bg-brand-line"}`} />
+                  <span className={`h-2.5 w-2.5 rounded-full ${STATUS[order.status]?.dot ?? "bg-guest-line"}`} />
                   {STATUS[order.status]?.label ?? order.status}
                 </span>
-                <span className="text-xs text-brand-faint">#{order.id.slice(0, 6)}</span>
+                <span className="text-xs text-guest-faint">#{order.id.slice(0, 6)}</span>
               </div>
-              <ul className="mb-2.5 text-brand-ink2">
+              <ul className="mb-2.5 text-guest-ink">
                 {order.items.map((item) => (
                   <li key={item.id}>
                     {item.quantity}× {item.name || item.menu_item_id}
                     {item.size && ` · ${item.size}`}
-                    {item.special_instructions && <span className="text-brand-orange-deep"> – {item.special_instructions}</span>}
+                    {item.special_instructions && <span className="text-guest-warn"> – {item.special_instructions}</span>}
                   </li>
                 ))}
               </ul>
@@ -79,7 +79,7 @@ export default function TableCard({ table, onTransfer, onCloseOrder, onSplitBill
                 {order.status === "ready" && (
                   <button
                     onClick={() => onCloseOrder(order.id, false)}
-                    className="h-10 rounded-lg bg-brand-teal-deep px-3 text-sm font-bold text-brand-paper"
+                    className="h-10 rounded-lg bg-guest-ink px-3 text-sm font-bold text-white"
                   >
                     Shërbeje
                   </button>
@@ -87,13 +87,13 @@ export default function TableCard({ table, onTransfer, onCloseOrder, onSplitBill
                 {canManage && (
                   <button
                     onClick={() => onCloseOrder(order.id, true)}
-                    className="h-10 rounded-lg bg-brand-orange-tint px-3 text-sm font-bold text-brand-orange-deep"
+                    className="h-10 rounded-lg bg-guest-warn-tint px-3 text-sm font-bold text-guest-warn"
                   >
                     Anulo
                   </button>
                 )}
                 {order.items.length > 1 && (
-                  <button onClick={() => onSplitBill(order.id)} className="h-10 rounded-lg bg-brand-chip px-3 text-sm font-bold">
+                  <button onClick={() => onSplitBill(order.id)} className="h-10 rounded-lg bg-guest-chip px-3 text-sm font-bold">
                     Ndaj
                   </button>
                 )}
@@ -102,19 +102,19 @@ export default function TableCard({ table, onTransfer, onCloseOrder, onSplitBill
           ))}
         </div>
       ) : (
-        <p className="text-sm italic text-brand-faint">S'ka porosi aktive</p>
+        <p className="text-sm italic text-guest-faint">S'ka porosi aktive</p>
       )}
 
-      <div className="flex items-center justify-between border-t border-brand-hair pt-2 text-sm">
+      <div className="flex items-center justify-between border-t border-guest-line pt-2 text-sm">
         <span className="font-semibold">Në pritje: €{table.total_pending.toFixed(2)}</span>
         {!canManage ? null : !showTransfer ? (
-          <button onClick={openTransfer} className="text-sm font-semibold text-brand-tile">
+          <button onClick={openTransfer} className="text-sm font-semibold text-status-new">
             Transfero
           </button>
         ) : (
           <div className="flex items-center gap-1">
             <select
-              className="h-9 w-40 rounded-lg border border-brand-line2 bg-brand-paper px-2 text-sm"
+              className="h-9 w-40 rounded-lg border border-guest-line bg-white px-2 text-sm"
               aria-label="Kujt t'ia kalojë tavolinën"
               value={targetWaiter}
               onChange={(e) => setTargetWaiter(e.target.value)}
@@ -128,10 +128,10 @@ export default function TableCard({ table, onTransfer, onCloseOrder, onSplitBill
                   </option>
                 ))}
             </select>
-            <button onClick={handleTransfer} className="px-2 text-xs font-bold text-brand-teal-deep">
+            <button onClick={handleTransfer} className="px-2 text-xs font-bold text-guest-ink">
               OK
             </button>
-            <button onClick={() => setShowTransfer(false)} className="px-1 text-xs text-brand-faint" aria-label="Mbyll">
+            <button onClick={() => setShowTransfer(false)} className="px-1 text-xs text-guest-faint" aria-label="Mbyll">
               ✕
             </button>
           </div>

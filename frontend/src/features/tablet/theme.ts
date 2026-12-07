@@ -1,12 +1,11 @@
-/* The restaurant's theme for the guest app, as CSS variables: accent (buttons, selected options,
- * progress), the text on it (ink or white, whichever contrasts more – the server refuses accents
- * where neither reaches WCAG AA 4.5:1), a light tint, and the heading font.
- * Status colours stay platform-fixed. The server sends the theme ready-made (GuestRestaurant.theme);
- * the same rules run here for the owner's live preview. */
+/* Colour rules for the restaurant's accent: the text on it (ink or white, whichever contrasts
+ * more – the server refuses accents where neither reaches WCAG AA 4.5:1) and a light tint.
+ * Status colours stay platform-fixed. The page gets the tenant's colours as CSS variables from
+ * TenantProvider (lib/tenantConfig); themeVars here is for the owner's live preview. */
 
 import type { CSSProperties } from "react";
 import { fontOf } from "./fonts";
-import type { Branding, GuestTheme, Lang, Localized } from "./types";
+import type { Lang, Localized } from "./types";
 
 export const DEFAULT_ACCENT = "#C8F135"; // Tablio lime
 export const INK = "#16181A";
@@ -47,9 +46,10 @@ function tint(hex: string, amount = 0.2): string {
   return `#${mix.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 }
 
-export function accentOf(branding?: Branding | null): string {
-  const accent = branding?.accent;
-  return accent && rgb(accent) ? `#${rgb(accent)!.map((v) => v.toString(16).padStart(2, "0")).join("")}` : DEFAULT_ACCENT;
+/** "#1b4d8c" → "#1B4D8C"; anything that isn't #RRGGBB → the default accent. */
+export function accentOf(accent?: string | null): string {
+  const c = accent ? rgb(accent) : null;
+  return c ? `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`.toUpperCase() : DEFAULT_ACCENT;
 }
 
 /** Contrast of the button text the accent gets (ink or white). */
@@ -76,21 +76,14 @@ export function passingShades(accent: string): string[] {
   return out;
 }
 
-export function themeVars(branding?: Branding | null, server?: GuestTheme | null): CSSProperties {
-  if (server?.accent) {
-    return {
-      "--g-accent": server.accent,
-      "--g-accent-ink": server.accent_ink,
-      "--g-accent-tint": server.accent_tint,
-      "--g-font-display": server.font_family || fontOf(server.font).family,
-    } as CSSProperties;
-  }
-  const accent = accentOf(branding);
+/** The guest app's CSS variables for an accent and a font (the branding page's preview). */
+export function themeVars(accent?: string | null, font?: string | null): CSSProperties {
+  const a = accentOf(accent);
   return {
-    "--g-accent": accent,
-    "--g-accent-ink": textOn(accent),
-    "--g-accent-tint": tint(accent),
-    "--g-font-display": fontOf(branding?.font).family,
+    "--g-accent": a,
+    "--g-accent-ink": textOn(a),
+    "--g-accent-tint": tint(a),
+    "--g-font-display": fontOf(font).family,
   } as CSSProperties;
 }
 

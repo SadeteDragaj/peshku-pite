@@ -51,7 +51,7 @@ const SQ: Record<string, string> = {
   "Category name already exists": "Ekziston tashmë një kategori me këtë emër.",
   "This table has orders in its history – keep it": "Kjo tavolinë ka porosi në histori – nuk fshihet.",
   "Unpair this table's tablet first": "Shkëputni fillimisht tabletin e kësaj tavoline.",
-  demo_read_only: "Në demo kjo nuk ndryshohet – krijoni restorantin tuaj për ta provuar.",
+  feature_off: "Kjo veçori është e çaktivizuar për restorantin tuaj.",
   "Not found": "Nuk u gjet – ndoshta u ndryshua nga dikush tjetër.",
 };
 
@@ -69,11 +69,9 @@ export interface Me {
   email: string;
   full_name: string;
   role: "owner" | "manager" | "waiter" | "kitchen";
-  restaurant: { id: string; slug: string; name: string; status?: string; live?: boolean; is_demo?: boolean };
+  restaurant: { id: string; slug: string; name: string };
   permissions: string[];
   is_device: boolean;
-  /** Tablio support on time-limited access: when it ends */
-  support_until?: string | null;
 }
 
 let meCache: Promise<Me> | null = null;

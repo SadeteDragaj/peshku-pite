@@ -12,7 +12,7 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     public detail: string,
-    /** Structured detail some endpoints send, e.g. {code: "slug_taken", suggestion: "…"} */
+    /** Structured detail some endpoints send, e.g. {code: "…", …} */
     public data: Record<string, unknown> | null = null,
   ) {
     super(detail || `HTTP ${status}`);
@@ -60,54 +60,21 @@ async function refreshToken(): Promise<boolean> {
   return refreshing;
 }
 
-/* ---------------------------------------------------------------- branch switcher */
-
-const branchKey = (slug: string) => `tablio.branch.${slug}`;
-
-/** Branch the owner/manager picked for this restaurant's screens; null = all branches. */
-export function currentBranch(slug: string | null): string | null {
-  return slug ? localStorage.getItem(branchKey(slug)) : null;
-}
-
-export function setCurrentBranch(slug: string, branchId: string | null) {
-  if (branchId) localStorage.setItem(branchKey(slug), branchId);
-  else localStorage.removeItem(branchKey(slug));
-}
-
-/** The response of a successful call (auth, restaurant and branch headers added; one refresh on 401). */
+/** The response of a successful call (auth and tenant headers added; one refresh on 401). */
 async function fetchOk(path: string, init?: RequestInit, retry = true): Promise<Response> {
   const token = localStorage.getItem("token");
   const slug = currentSlug();
-  const branch = token ? currentBranch(slug) : null;
   const res = await fetch(`${BASE}${path}`, {
     ...init,
     headers: {
       // File uploads (FormData) set their own multipart boundary
       ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      // The server refuses a token from another restaurant than the screen's
-      ...(token && slug ? { "X-Restaurant": slug } : {}),
-      ...(branch ? { "X-Branch": branch } : {}),
+      // The server refuses a token from another tenant than the screen's
+      ...(token && slug ? { "X-Tenant": slug } : {}),
       ...init?.headers,
     },
   });
-  if (res.status === 403 && branch && retry) {
-    const err = await parseError(res);
-    if (err.detail !== "Not your branch") throw err;
-    // The picked branch is no longer ours (or gone): fall back to all of ours
-    setCurrentBranch(slug!, null);
-    return fetchOk(path, init, false);
-  }
-  if (res.status === 401 && inSupport()) {
-    // Support access ended or expired: back to the platform console
-    window.location.assign(leaveSupport());
-    throw await parseError(res);
-  }
-  if (res.status === 403 && slug && token) {
-    const err = await parseError(res);
-    if (err.detail === "restaurant_suspended") window.location.assign(`/${slug}/suspended`);
-    throw err;
-  }
   if (res.status === 401 && retry && token && (await refreshToken())) {
     return fetchOk(path, init, false);
   }
@@ -163,7 +130,7 @@ export interface StaffUser {
   is_device: boolean;
 }
 
-/** Store a token pair (sign-in, invite accepted) or a paired kitchen display's device token. */
+/** Store a token pair (sign-in) or a paired kitchen display's device token. */
 export function storeTokens(access: string, refresh?: string) {
   localStorage.setItem("token", access);
   if (refresh) localStorage.setItem("refresh_token", refresh);
@@ -175,7 +142,7 @@ export interface LoginResult {
   restaurant_slug: string;
 }
 
-/** Sign in; `restaurant` picks which restaurant when the person works at several. */
+/** Sign in; `restaurant` is the tenant of the page the person came from (checked by the server). */
 export async function login(email: string, password: string, restaurant?: string): Promise<LoginResult> {
   const body = await request<{ access_token: string; refresh_token: string } & LoginResult>(
     "/auth/login",
@@ -189,44 +156,6 @@ export async function login(email: string, password: string, restaurant?: string
 export function logout() {
   localStorage.removeItem("token");
   localStorage.removeItem("refresh_token");
-  localStorage.removeItem(SUPPORT_KEY);
-}
-
-/* ---------------------------------------------------------------- Tablio support access */
-
-const SUPPORT_KEY = "tablio.support";
-
-interface SupportStash {
-  token: string;
-  refresh: string | null;
-  back: string;
-}
-
-/** A super-admin opens a restaurant on support access: keep their own sign-in to come back to. */
-export function enterSupport(accessToken: string, back: string) {
-  const stash: SupportStash = { token: localStorage.getItem("token") ?? "", refresh: localStorage.getItem("refresh_token"), back };
-  localStorage.setItem(SUPPORT_KEY, JSON.stringify(stash));
-  storeTokens(accessToken); // no refresh token: the access ends when it expires
-}
-
-export function inSupport(): boolean {
-  return !!localStorage.getItem(SUPPORT_KEY);
-}
-
-/** Back to the platform sign-in; returns where to go (the restaurant's page in the console). */
-export function leaveSupport(): string {
-  const raw = localStorage.getItem(SUPPORT_KEY);
-  localStorage.removeItem(SUPPORT_KEY);
-  if (!raw) return "/admin";
-  const stash = JSON.parse(raw) as SupportStash;
-  storeTokens(stash.token, stash.refresh ?? undefined);
-  return stash.back || "/admin";
-}
-
-/** Store the tokens of a new sign-up (the owner of the restaurant just created). */
-export function storeSignup(body: { access_token: string; refresh_token: string }) {
-  localStorage.removeItem(SUPPORT_KEY);
-  storeTokens(body.access_token, body.refresh_token);
 }
 
 export function isLoggedIn() {

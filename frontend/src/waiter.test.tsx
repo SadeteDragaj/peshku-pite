@@ -17,7 +17,6 @@ const T = (over: Partial<FloorTable>): FloorTable => ({
   id: "t",
   number: 1,
   seats: 4,
-  branch_id: "b",
   zone_id: null,
   zone_name: "",
   waiter_id: null,
