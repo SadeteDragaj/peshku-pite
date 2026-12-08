@@ -269,7 +269,8 @@ async def tables_qr_pdf(
     db: AsyncSession = Depends(get_db),
     actor: Principal = Depends(require(Perm.MANAGE_TABLES)),
 ):
-    from app.services.pdf import qr_pdf
+    from app.services.media import local_file
+    from app.services.pdf import QrCard, qr_pdf
 
     base = _base(base)
     query = select(Table).order_by(Table.number)
@@ -279,7 +280,10 @@ async def tables_qr_pdf(
     tables = (await db.execute(query)).scalars().all()
     if not tables or (wanted and len(tables) != len(set(wanted))):
         raise HTTPException(status_code=404, detail="Table not found")
-    pdf = qr_pdf(actor.tenant.name, [(f"Tavolina {t.number}", _guest_url(base, t)) for t in tables], layout)
+    zones = {z.id: z.name for z in (await db.execute(select(Zone))).scalars()}
+    cards = [QrCard(t.number, _guest_url(base, t), zones.get(t.zone_id or "", "")) for t in tables]
+    logo = local_file(actor.tenant.logo_url, actor.tenant.id)
+    pdf = qr_pdf(actor.tenant.name, cards, layout, logo)
     name = f"{actor.tenant.slug}-qr-{tables[0].number if len(tables) == 1 else 'all'}.pdf"
     disposition = f'attachment; filename="{name}"'
     return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": disposition})

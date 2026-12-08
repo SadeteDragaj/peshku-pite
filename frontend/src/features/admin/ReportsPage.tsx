@@ -22,7 +22,7 @@ export const MONTHS = ["janar", "shkurt", "mars", "prill", "maj", "qershor", "ko
 const MONTHS_SHORT = ["jan", "shk", "mar", "pri", "maj", "qer", "kor", "gus", "sht", "tet", "nën", "dhj"];
 /** Monday first – the backend's weekday() order */
 const DAYS_SHORT = ["Hë", "Ma", "Më", "En", "Pr", "Sh", "Di"];
-const DAYS_LONG = ["e hënë", "e martë", "e mërkurë", "e enjte", "e premte", "e shtunë", "e diel"];
+export const DAYS_LONG = ["e hënë", "e martë", "e mërkurë", "e enjte", "e premte", "e shtunë", "e diel"];
 
 /* ------------------------------------------------------------------ dates (local, "YYYY-MM-DD") */
 
@@ -198,7 +198,7 @@ export default function ReportsPage() {
 
 /* ------------------------------------------------------------------ KPIs */
 
-function Kpis({ totals, previous }: { totals: Totals; previous: Totals }) {
+export function Kpis({ totals, previous }: { totals: Totals; previous: Totals }) {
   const cards = [
     { label: "Të ardhurat", value: money(totals.revenue), delta: change(totals.revenue, previous.revenue), lowerIsBetter: false },
     { label: "Porosi", value: num(totals.orders), delta: change(totals.orders, previous.orders), lowerIsBetter: false },
@@ -251,7 +251,7 @@ function pointName(p: SeriesPoint, period: Period) {
   return `${DAYS_LONG[weekday(d)]}, ${d.getDate()} ${MONTHS[d.getMonth()]}`;
 }
 
-function RevenueArea({ report }: { report: Report }) {
+export function RevenueArea({ report }: { report: Report }) {
   const { series } = report;
   const byHour = report.start === report.end;
   const kind: Period = byHour ? "day" : report.period === "range" ? (series.length <= 14 ? "week" : "month") : report.period;
@@ -341,10 +341,10 @@ function RevenueArea({ report }: { report: Report }) {
 
 /* ------------------------------------------------------------------ top dishes */
 
-function TopDishes({ items, total }: { items: ItemRank[]; total: number }) {
+export function TopDishes({ items, total, cols = "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5" }: { items: ItemRank[]; total: number; cols?: string }) {
   if (!items.length) return <Empty title="S'ka artikuj" />;
   return (
-    <ol className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" data-testid="top-dishes">
+    <ol className={`grid gap-3 ${cols}`} data-testid="top-dishes">
       {items.slice(0, 10).map((it, i) => (
         <li key={it.menu_item_id} className="group flex animate-enter flex-col overflow-hidden rounded-[16px] border border-tablio-line/70 bg-tablio-bg/50" style={{ animationDelay: `${i * 40}ms` }}>
           <div className="relative aspect-[4/3] overflow-hidden bg-tablio-chip">

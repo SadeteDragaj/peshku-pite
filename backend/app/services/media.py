@@ -117,3 +117,15 @@ def check_image_url(url: str, tenant_id: str) -> str:
     if url.startswith(settings.MEDIA_URL + "/") and (not m or m.group(1) != tenant_id):
         raise ValueError("this image belongs to another restaurant")
     return url
+
+
+def local_file(url: str, tenant_id: str) -> Path | None:
+    """The file on disk behind one of this restaurant's uploads (e.g. its logo), or None."""
+    prefix = f"{settings.MEDIA_URL}/{tenant_id}/"
+    if not url or not url.startswith(prefix) or ".." in url or "\\" in url:
+        return None
+    base = (root() / tenant_id).resolve()
+    path = (base / url[len(prefix):]).resolve()
+    if not path.is_relative_to(base) or not path.is_file():
+        return None
+    return path

@@ -62,6 +62,9 @@ describe("admin sections", () => {
     expect(manager.map((s) => s.path)).toContain("settings");
     expect(manager.map((s) => s.path)).not.toContain("billing");
     expect(manager[0].path).toBe("live");
+    // The owner lands on the month overview; managers don't get it in their menu
+    expect(owner[0].path).toBe("overview");
+    expect(manager.map((s) => s.path)).not.toContain("overview");
   });
 
   it("opens the first section the role may see", async () => {

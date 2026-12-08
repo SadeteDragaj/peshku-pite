@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import io
+from dataclasses import dataclass
+from pathlib import Path
 
 from reportlab.graphics import renderPDF
 from reportlab.graphics.barcode.qr import QrCodeWidget
@@ -11,6 +13,7 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, A6
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import mm
+from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
@@ -19,6 +22,7 @@ from app.schemas.reports import Report
 INK = colors.HexColor("#16181A")
 MUTED = colors.HexColor("#5E6368")
 LINE = colors.HexColor("#E3E4E1")
+FAINT = colors.HexColor("#9A9C98")
 PERIOD = {"day": "Ditore", "week": "Javore", "month": "Mujore"}
 
 
@@ -102,44 +106,83 @@ def _qr(c: canvas.Canvas, url: str, x: float, y: float, size: float) -> None:
     renderPDF.draw(d, c, x, y)
 
 
-def _card(
-    c: canvas.Canvas, restaurant: str, table_label: str, url: str, x: float, y: float, w: float, h: float
-) -> None:
+@dataclass
+class QrCard:
+    number: int
+    url: str
+    zone: str = ""
+
+
+def _logo(path: Path | None) -> ImageReader | None:
+    if not path:
+        return None
+    try:
+        return ImageReader(str(path))
+    except Exception:  # an unreadable logo must never stop the cards from printing
+        return None
+
+
+def _card(c: canvas.Canvas, restaurant: str, card: QrCard, logo: ImageReader | None, x, y, w, h) -> None:
+    """One table card: logo, restaurant, QR, "TAVOLINA 7", how to use it – scaled to the slot."""
+    k = h / A6[1]  # 1.0 on an A6 page, smaller on the 6-per-sheet layout
+    inset = 5 * mm * k
     c.setStrokeColor(LINE)
-    c.roundRect(x + 3 * mm, y + 3 * mm, w - 6 * mm, h - 6 * mm, 4 * mm)
+    c.setLineWidth(0.6)
+    c.roundRect(x + inset, y + inset, w - 2 * inset, h - 2 * inset, 5 * mm * k)
     cx = x + w / 2
+    top = y + h - inset - 9 * mm * k
+    if logo:
+        size = 16 * mm * k
+        iw, ih = logo.getSize()
+        lw, lh = (size, size * ih / iw) if iw >= ih else (size * iw / ih, size)
+        c.drawImage(logo, cx - lw / 2, top - lh, lw, lh, mask="auto", preserveAspectRatio=True)
+        top -= size + 5 * mm * k
     c.setFillColor(INK)
-    c.setFont("Helvetica-Bold", 12)
-    c.drawCentredString(cx, y + h - 16 * mm, restaurant)
-    size = min(w, h) * 0.55
-    _qr(c, url, cx - size / 2, y + h - 20 * mm - size, size)
-    c.setFont("Helvetica-Bold", 20)
-    c.drawCentredString(cx, y + h - 30 * mm - size, table_label)
+    c.setFont("Times-Roman", 13 * k)
+    c.drawCentredString(cx, top - 3 * mm * k, restaurant)
+    top -= 9 * mm * k
+    qr = min(w * 0.5, h * 0.36)
+    pad = 3 * mm * k
+    c.setStrokeColor(LINE)
+    c.roundRect(cx - qr / 2 - pad, top - qr - pad, qr + 2 * pad, qr + 2 * pad, 3 * mm * k)
+    _qr(c, card.url, cx - qr / 2, top - qr, qr)
+    top -= qr + pad + 9 * mm * k
     c.setFillColor(MUTED)
-    c.setFont("Helvetica", 8.5)
-    c.drawCentredString(cx, y + h - 37 * mm - size, "Skanoni për menynë dhe porositni nga telefoni")
-    c.drawCentredString(cx, y + 8 * mm, "Powered by tablio")
+    c.setFont("Helvetica", 6.5 * k)
+    c.drawCentredString(cx, top, "TAVOLINA  ·  TABLE", charSpace=1.6 * k)
+    c.setFillColor(INK)
+    c.setFont("Times-Roman", 30 * k)
+    c.drawCentredString(cx, top - 11 * mm * k, str(card.number))
+    c.setFillColor(MUTED)
+    c.setFont("Helvetica", 7.5 * k)
+    if card.zone:
+        c.drawCentredString(cx, top - 15.5 * mm * k, card.zone)
+    c.drawCentredString(cx, y + inset + 9 * mm * k, "Skanoni për menynë dhe porositni · Scan to order")
+    c.setFillColor(FAINT)
+    c.setFont("Helvetica", 6 * k)
+    c.drawCentredString(cx, y + inset + 4.5 * mm * k, "tablio")
 
 
-def qr_pdf(restaurant: str, cards: list[tuple[str, str]], layout: str) -> bytes:
-    """*cards* = [(label, url)]. ``a6``: one card per A6 page; ``sheet``: 6 cards on an A4 sheet."""
+def qr_pdf(restaurant: str, cards: list[QrCard], layout: str, logo: Path | None = None) -> bytes:
+    """``a6``: one card per A6 page; ``sheet``: 6 cards on an A4 sheet (cut along the frames)."""
     buf = io.BytesIO()
+    image = _logo(logo)
     if layout == "a6":
         c = canvas.Canvas(buf, pagesize=A6)
         w, h = A6
-        for label, url in cards:
-            _card(c, restaurant, label, url, 0, 0, w, h)
+        for card in cards:
+            _card(c, restaurant, card, image, 0, 0, w, h)
             c.showPage()
     else:
         c = canvas.Canvas(buf, pagesize=A4)
         w, h = A4
         cw, ch = w / 2, h / 3
-        for n, (label, url) in enumerate(cards):
+        for n, card in enumerate(cards):
             slot = n % 6
             if n and slot == 0:
                 c.showPage()
             col, row = slot % 2, slot // 2
-            _card(c, restaurant, label, url, col * cw, h - (row + 1) * ch, cw, ch)
+            _card(c, restaurant, card, image, col * cw, h - (row + 1) * ch, cw, ch)
         c.showPage()
     c.save()
     return buf.getvalue()

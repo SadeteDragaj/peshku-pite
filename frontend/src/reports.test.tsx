@@ -1,7 +1,7 @@
 /* Admin reports and order history: KPIs with change vs the previous period, period switching,
  * exports, and the order list's filter query. */
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +9,7 @@ import { setCurrentSlug } from "./lib/tenant";
 import ReportsPage, { change, minutes, rangeText } from "./features/admin/ReportsPage";
 import OrdersPage, { ordersQuery } from "./features/admin/OrdersPage";
 import type { Report } from "./features/staff/types";
+import { money } from "./features/staff/kit";
 
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
@@ -158,14 +159,15 @@ describe("OrdersPage", () => {
 
     expect(await screen.findByText("S'ka porosi")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Tavolina"), { target: { value: "7" } });
-    fireEvent.change(screen.getByLabelText("Statusi"), { target: { value: "served" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Shërbyer" }));
+    expect(screen.getByRole("radio", { name: "Shërbyer" }).getAttribute("aria-checked")).toBe("true");
     await waitFor(() =>
       expect(urls(fetch).some((u) => u.includes("/orders/?") && u.includes("status=served") && u.includes("table_number=7"))).toBe(true),
     );
     expect(screen.getByText("S'ka porosi")).toBeTruthy();
   });
 
-  it("lists orders with waiter names, totals and expandable details", async () => {
+  it("lists orders with waiter names and totals, and opens the details in a drawer", async () => {
     const order = {
       id: "aaaa-bbbb-cccc-1234",
       table_id: "t",
@@ -194,8 +196,12 @@ describe("OrdersPage", () => {
     expect(await screen.findByText("2× Qebapa, 1× Limonadë")).toBeTruthy();
     await waitFor(() => expect(screen.getAllByText("Ana").length).toBeGreaterThan(0));
     expect(screen.getByText(/faqja 1 nga 1/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { expanded: false }));
-    expect(await screen.findByText("“pa qepë”")).toBeTruthy();
-    expect(screen.getByText("12 min")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Porosia #1234, tavolina 7/ }));
+    const drawer = await screen.findByRole("dialog", { name: "Porosia #1234" });
+    expect(within(drawer).getByText("“pa qepë”")).toBeTruthy();
+    expect(within(drawer).getByText("12 min")).toBeTruthy();
+    expect(within(drawer).getByTestId("order-total").textContent).toBe(money(14.5));
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 });

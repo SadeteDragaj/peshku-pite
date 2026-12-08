@@ -11,6 +11,7 @@ import { Avatar, CONN_TEXT, useNow } from "./kit";
 /* ------------------------------------------------------------------ icons */
 
 export const ICON = {
+  overview: "M4 20V10l8-6 8 6v10h-5v-6H9v6z",
   live: "M3 12h4l3-8 4 16 3-8h4",
   menu: "M4 6h16M4 12h16M4 18h10",
   tables: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2z",

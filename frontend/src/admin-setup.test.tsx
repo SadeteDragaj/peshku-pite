@@ -114,7 +114,7 @@ describe("Tavolinat & QR", () => {
     stubApi(routes);
     renderAt("tables", <TablesPage />);
     await screen.findByRole("button", { name: "Tavolina 7" });
-    fireEvent.click(screen.getByRole("button", { name: "Shkarko të gjitha QR (PDF)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Printo të gjitha QR" }));
     await waitFor(() => expect(calls.some((c) => c.url.startsWith("/api/tables/qr.pdf"))).toBe(true));
     const url = new URL(calls.find((c) => c.url.startsWith("/api/tables/qr.pdf"))!.url, "http://x");
     expect(url.searchParams.get("base")).toBe(window.location.origin);

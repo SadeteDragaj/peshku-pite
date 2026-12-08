@@ -460,11 +460,12 @@ Sections are shown by permission:
 
 | Section | What | API |
 |---|---|---|
+| Përmbledhje (owner only) | the month at a glance: revenue, orders, average and kitchen time against last month; revenue per day; best sellers with photos; busiest weekdays and the three best dates. Owners land here | `GET /api/manager/reports?period=month` |
 | Salla live | KPI strip (open tables, active orders, average ticket time vs target, today's revenue with a sparkline against the same weekday last week); mini floor map coloured by state (late tables glow); kitchen load per station against the target; staff on shift; hourly bars; **Kërkon vëmendje** – unanswered calls ("E mora"), late tickets ("Fillo"/"Gati") and sold-out dishes ("Rikthe"), each fixed in one click; quick actions: pause ordering, sold out, reassign tables | `GET /api/manager/live` |
-| Menyja | categories, items (photo URL, SQ/EN, sizes, station, allergens, option groups, availability), kitchen timers and stations | `/api/menu/…`, `/api/restaurant/settings` |
-| Tavolinat & QR | zones, tables, QR preview, printable QR (A6 or 6 per A4 PDF), link copy, key rotation, waiter assignment, devices | `/api/tables/…` |
-| Porositë | order history with date / status / table / waiter filters | `GET /api/orders/` |
-| Stafi | accounts, roles, guest reviews; **Fto** adds a person at once (name, email, role) and shows a one-time password to copy – no email is sent | `/api/manager/staff` |
+| Menyja | dishes as photo cards; **drag and drop** to reorder categories and dishes (or the grip's arrow keys) – saved in one request, all or nothing; price and availability change on the card; a side panel edits photo, SQ/EN name and description, sizes, category, station, allergens and option groups; kitchen timers and stations | `/api/menu/…`, `PUT /api/menu/order`, `/api/restaurant/settings` |
+| Tavolinat & QR | three views: **Lista** (zones, tables, QR, link copy, key rotation), **Plani i zonave** (zones as columns – drag a table into another zone, or pick it under the number; add zones there), **Kartat QR** (each printed card previewed); **Printo të gjitha QR** = PDF of cards with the restaurant's logo, name, table number and zone (A6 or 6 per A4); waiter assignment, devices | `/api/tables/…` |
+| Porositë | order history: status chips, date / table / waiter filters; a row opens a side drawer with the items, total, timeline (created → preparing → ready → served) and kitchen time | `GET /api/orders/` |
+| Stafi | people cards (role chip, tables, online now / last seen), filter by role; guest reviews; **Fto** adds a person at once (name, email, role) and shows a one-time password to copy – no email is sent | `/api/manager/staff` |
 | Raportet | day / week / month or a chosen date range ("Datat", up to 366 days); revenue area chart with the previous period dashed; top dishes as photo cards; worst sellers; peak-hours heatmap; by waiter and station; CSV and PDF export of the same period | `GET /api/manager/reports`, `/reports/export` |
 | Cilësimet | logo and name read-only (“Për ndryshime të pamjes, kontaktoni Tablio.”), languages, opening hours SQ/EN, ticket timers | `/api/restaurant/settings` |
 

@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../lib/api";
 import { useSlug } from "../../lib/tenant";
+import { useTenant } from "../../lib/tenantConfig";
 import { Devices } from "../manager/Devices";
 import { Tables as WaiterTables } from "../manager/ManagerBoard";
 import {
@@ -28,6 +29,12 @@ import type { AdminTable, FloorTable, TabletSetup, Zone } from "../staff/types";
 import { Page } from "./AdminShell";
 
 type Layout = "a6" | "sheet";
+type View = "list" | "plan" | "cards";
+const VIEWS: [View, string][] = [
+  ["list", "Lista"],
+  ["plan", "Plani i zonave"],
+  ["cards", "Kartat QR"],
+];
 /** "all", a zone id, or "none" (tables without a zone) */
 type ZoneTab = string;
 
@@ -56,6 +63,33 @@ async function act(fn: () => Promise<unknown>, ok?: string): Promise<boolean> {
   }
 }
 
+/** A table's QR code as an object URL: the SVG needs the staff login, so it is fetched. */
+function useQrSvg(tableId: string, number: number, key: string | undefined) {
+  const [qr, setQr] = useState<string | null>(null);
+  const [qrError, setQrError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    let made: string | null = null;
+    setQr(null);
+    setQrError(null);
+    api
+      .blob(`/tables/${tableId}/qr.svg?${qs({ base: origin() })}`)
+      .then((b) => {
+        if (!alive) return;
+        made = URL.createObjectURL(b);
+        setQr(made);
+      })
+      .catch((e) => alive && setQrError(tableErr(e)));
+    return () => {
+      alive = false;
+      if (made) URL.revokeObjectURL(made);
+    };
+    // The code changes with the number and the key
+  }, [tableId, number, key, attempt]);
+  return { qr, qrError, retry: () => setAttempt((n) => n + 1) };
+}
+
 export default function TablesPage() {
   const slug = useSlug();
   const tables = useLoad<AdminTable[]>("/tables/");
@@ -78,6 +112,7 @@ export default function TablesPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [layout, setLayout] = useState<Layout>("a6");
   const [adding, setAdding] = useState(false);
+  const [view, setView] = useState<View>("list");
 
   const allTables = tables.data ?? [];
   const zoneList = zones.data ?? [];
@@ -127,8 +162,8 @@ export default function TablesPage() {
           <button onClick={() => setAdding((a) => !a)} className={`${btn.outline} h-11`} aria-expanded={adding}>
             + Tavolinë
           </button>
-          <button onClick={downloadAll} disabled={!allTables.length} className={`${btn.primary} h-11`}>
-            Shkarko të gjitha QR (PDF)
+          <button onClick={downloadAll} disabled={!allTables.length} className={`${btn.primary} h-11`} title="PDF me kartat e tavolinave, me logon tuaj">
+            Printo të gjitha QR
           </button>
         </>
       }
@@ -147,12 +182,27 @@ export default function TablesPage() {
         />
       )}
 
+      <div role="radiogroup" aria-label="Pamja" className="flex gap-1 self-start rounded-xl bg-tablio-chip p-1">
+        {VIEWS.map(([v, label]) => (
+          <button key={v} role="radio" aria-checked={view === v} onClick={() => setView(v)} className={`h-9 rounded-lg px-4 text-sm font-medium transition-colors ${view === v ? "bg-tablio-card shadow-sm" : "text-tablio-muted hover:text-tablio-ink"}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+
       {tables.data === null ? (
         tables.error ? (
           <ErrorState text={tables.error} onRetry={() => void reloadAll()} />
         ) : (
           <Skeleton rows={4} />
         )
+      ) : view === "plan" ? (
+        <ZonePlan tables={allTables} zones={zoneList} onChanged={reloadAll} />
+      ) : view === "cards" ? (
+        <Card className="min-w-0">
+          <ZoneTabs zones={zoneList} tables={allTables} zoneLess={zoneLess.length} tab={tab} setTab={setTab} onChanged={reloadAll} />
+          <QrCards tables={visible} zones={zoneList} links={links.data ?? []} />
+        </Card>
       ) : (
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
           <Card className="min-w-0">
@@ -244,6 +294,160 @@ export default function TablesPage() {
         <Devices />
       </section>
     </Page>
+  );
+}
+
+/* ------------------------------------------------------------------ zone plan */
+
+/** Every zone as a column; drag a table into another zone (or pick it under the number). */
+export function ZonePlan({ tables, zones, onChanged }: { tables: AdminTable[]; zones: Zone[]; onChanged: () => Promise<void> }) {
+  // Where a table was just dropped, shown at once until the reload arrives
+  const [moved, setMoved] = useState<Record<string, string>>({});
+  const [over, setOver] = useState<string | null>(null);
+  const [newZone, setNewZone] = useState("");
+  useEffect(() => setMoved({}), [tables]);
+  const zoneOf = (t: AdminTable) => moved[t.id] ?? (t.zone_id && zones.some((z) => z.id === t.zone_id) ? t.zone_id : "");
+  const columns: { id: string; name: string }[] = [...zones.map((z) => ({ id: z.id, name: z.name })), { id: "", name: "Pa zonë" }];
+
+  const move = async (t: AdminTable, zone: string) => {
+    if (zoneOf(t) === zone) return;
+    setMoved((m) => ({ ...m, [t.id]: zone }));
+    const name = columns.find((c) => c.id === zone)?.name ?? "";
+    if (!(await act(() => api.patch(`/tables/${t.id}`, { zone_id: zone }), `T${t.number} → ${name}`))) {
+      setMoved((m) => {
+        const { [t.id]: _drop, ...rest } = m;
+        return rest;
+      });
+    }
+    await onChanged();
+  };
+
+  const addZone = async (e: FormEvent) => {
+    e.preventDefault();
+    const clean = newZone.trim();
+    if (!clean) return;
+    if (await act(() => api.post("/tables/zones", { name: clean, sort_order: zones.length }), `Zona “${clean}” u shtua`)) {
+      setNewZone("");
+      await onChanged();
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      <form onSubmit={addZone} className="flex flex-wrap items-center gap-2">
+        <p className="min-w-0 flex-1 text-[15px] text-tablio-muted">
+          {zones.length ? "Tërhiqni një tavolinë në zonën tjetër, ose zgjidhni zonën poshtë numrit." : "Ende pa zona: shtoni p.sh. “Salla” dhe “Tarraca”, pastaj tërhiqni tavolinat."}
+        </p>
+        <input value={newZone} onChange={(e) => setNewZone(e.target.value)} maxLength={80} placeholder="Zonë e re, p.sh. Tarraca" aria-label="Emri i zonës së re" className={`${input} !w-56 flex-none`} />
+        <button type="submit" disabled={!newZone.trim()} className={`${btn.dark} h-11`}>
+          + Zonë
+        </button>
+      </form>
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[repeat(auto-fit,minmax(260px,1fr))]" data-testid="zone-plan">
+        {columns.map((col) => {
+          const list = tables.filter((t) => zoneOf(t) === col.id).sort((a, b) => a.number - b.number);
+          if (col.id === "" && !list.length && zones.length && over === null) return null;
+          return (
+            <section
+              key={col.id || "none"}
+              aria-label={`Zona ${col.name}`}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setOver(col.id);
+              }}
+              onDragLeave={() => setOver((o) => (o === col.id ? null : o))}
+              onDrop={(e) => {
+                e.preventDefault();
+                setOver(null);
+                const t = tables.find((x) => x.id === e.dataTransfer?.getData("text/plain"));
+                if (t) void move(t, col.id);
+              }}
+              className={`flex min-h-[180px] animate-enter flex-col gap-3 rounded-[18px] border bg-tablio-card p-4 transition-colors ${
+                over === col.id ? "border-tablio-olive bg-tablio-olive-tint/60" : "border-tablio-line/70"
+              } ${col.id === "" ? "border-dashed" : ""}`}
+            >
+              <header className="flex items-baseline justify-between">
+                <h3 className="font-serif text-lg font-medium tracking-[-0.015em]">{col.name}</h3>
+                <span className="text-xs tabular-nums text-tablio-muted">
+                  {list.length} tavolina · {list.reduce((n, t) => n + t.seats, 0)} vende
+                </span>
+              </header>
+              <ul className="grid grid-cols-[repeat(auto-fill,minmax(88px,1fr))] gap-2">
+                {list.map((t) => (
+                  <li
+                    key={t.id}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer?.setData("text/plain", t.id);
+                      if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+                    }}
+                    onDragEnd={() => setOver(null)}
+                    aria-label={`Tavolina ${t.number}`}
+                    className="group flex cursor-grab flex-col items-center gap-1 rounded-xl border border-tablio-line bg-tablio-bg/60 px-2 pb-2 pt-3 transition-shadow hover:shadow-[0_4px_14px_rgb(var(--t-shadow)/.08)] active:cursor-grabbing"
+                  >
+                    <span className="font-serif text-2xl font-medium leading-none">{t.number}</span>
+                    <span className="text-[11px] text-tablio-muted">{t.seats} vende</span>
+                    <select
+                      aria-label={`Zona e T${t.number}`}
+                      value={zoneOf(t)}
+                      onChange={(e) => void move(t, e.target.value)}
+                      className="mt-1 h-7 w-full max-w-full truncate rounded-lg border border-transparent bg-transparent px-1 text-center text-[11px] text-tablio-muted hover:border-tablio-line focus:border-tablio-ink"
+                    >
+                      {columns.map((c) => (
+                        <option key={c.id || "none"} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </li>
+                ))}
+                {!list.length && <li className="col-span-full py-6 text-center text-sm text-tablio-faint">Tërhiqni tavolinat këtu</li>}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ QR card previews */
+
+/** How each printed card looks: logo, name, the table's code, number and zone. */
+function QrCards({ tables, zones, links }: { tables: AdminTable[]; zones: Zone[]; links: TabletSetup[] }) {
+  const { config } = useTenant();
+  if (!tables.length) return <Empty title="Kjo zonë s'ka tavolina" />;
+  return (
+    <ul className="grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-4" data-testid="qr-cards">
+      {tables.map((t) => (
+        <QrPreview key={t.id} table={t} zone={zones.find((z) => z.id === t.zone_id)?.name ?? ""} logo={config?.logo_url ?? ""} name={config?.name ?? ""} deviceKey={links.find((l) => l.number === t.number)?.device_key} />
+      ))}
+    </ul>
+  );
+}
+
+function QrPreview({ table, zone, logo, name, deviceKey }: { table: AdminTable; zone: string; logo: string; name: string; deviceKey?: string }) {
+  const { qr, qrError, retry } = useQrSvg(table.id, table.number, deviceKey);
+  return (
+    <li aria-label={`Karta e T${table.number}`} className="flex aspect-[105/148] animate-enter flex-col items-center rounded-[14px] border border-tablio-line bg-white px-4 pb-3 pt-5 text-center text-neutral-900 shadow-[0_1px_2px_rgb(var(--t-shadow)/.06)]">
+      {logo && <img src={logo} alt="" className="h-9 w-9 rounded-full object-cover" />}
+      <span className="mt-1.5 truncate font-serif text-[13px]">{name}</span>
+      <span className="mt-2 flex aspect-square w-[62%] items-center justify-center rounded-lg border border-neutral-200 p-1.5">
+        {qr ? (
+          <img src={qr} alt={`QR i T${table.number}`} className="h-full w-full" />
+        ) : qrError ? (
+          <button onClick={retry} className="text-[11px] text-neutral-500 underline">
+            Provo sërish
+          </button>
+        ) : (
+          <span className="h-full w-full animate-pulse rounded bg-neutral-100" />
+        )}
+      </span>
+      <span className="mt-2 text-[8px] tracking-[0.2em] text-neutral-500">TAVOLINA · TABLE</span>
+      <span className="font-serif text-2xl leading-tight">{table.number}</span>
+      {zone && <span className="text-[10px] text-neutral-500">{zone}</span>}
+      <span className="mt-auto text-[8px] text-neutral-500">Skanoni për menynë · Scan to order</span>
+    </li>
   );
 }
 
@@ -460,29 +664,7 @@ function TableDetail({
   const zone = zones.find((z) => z.id === table.zone_id);
   const url = link ? `${origin()}${link.tablet_path}` : "";
 
-  // QR preview: the SVG needs the staff login, so fetch it and show it through an object URL
-  const [qr, setQr] = useState<string | null>(null);
-  const [qrError, setQrError] = useState<string | null>(null);
-  const [qrTry, setQrTry] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    let made: string | null = null;
-    setQr(null);
-    setQrError(null);
-    api
-      .blob(`/tables/${table.id}/qr.svg?${qs({ base: origin() })}`)
-      .then((b) => {
-        if (!alive) return;
-        made = URL.createObjectURL(b);
-        setQr(made);
-      })
-      .catch((e) => alive && setQrError(tableErr(e)));
-    return () => {
-      alive = false;
-      if (made) URL.revokeObjectURL(made);
-    };
-    // The code changes with the number and the key
-  }, [table.id, table.number, link?.device_key, qrTry]);
+  const { qr, qrError, retry } = useQrSvg(table.id, table.number, link?.device_key);
 
   // Edit
   const [number, setNumber] = useState(String(table.number));
@@ -543,7 +725,7 @@ function TableDetail({
           ) : qrError ? (
             <span className="flex flex-col items-center gap-2 text-sm text-status-alert">
               {qrError}
-              <button onClick={() => setQrTry((n) => n + 1)} className={`${btn.outline} h-9 text-sm`}>
+              <button onClick={() => retry()} className={`${btn.outline} h-9 text-sm`}>
                 Provo sërish
               </button>
             </span>

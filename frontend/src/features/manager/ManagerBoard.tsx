@@ -78,12 +78,42 @@ function Stat({ label, value, sub, hero = false }: { label: string; value: strin
 
 export const inputCls = "h-12 rounded-xl border border-guest-line bg-guest-bg px-3 text-base outline-none focus:border-status-ready";
 
+const ROLE_CHIP: Record<StaffRole, string> = {
+  owner: "bg-tablio-ink text-tablio-on",
+  manager: "bg-tablio-olive-tint text-tablio-ink",
+  waiter: "bg-status-new-tint text-status-new-deep",
+  kitchen: "bg-status-preparing-tint text-status-preparing-deep",
+};
+const ROLE_PLURAL: Record<StaffRole, string> = { owner: "Pronarë", manager: "Menaxherë", waiter: "Kamarierë", kitchen: "Kuzhinë" };
+const ROLE_ORDER: StaffRole[] = ["owner", "manager", "waiter", "kitchen"];
+
+type Presence = Record<string, { online: boolean; last_seen_at: string | null }>;
+
+const seen = (p: Presence[string] | undefined) => {
+  if (!p) return null;
+  if (p.online) return "aktiv tani";
+  if (!p.last_seen_at) return null;
+  const min = Math.max(0, Math.floor((Date.now() - toDate(p.last_seen_at).getTime()) / 60000));
+  return min < 60 ? `${min} min më parë` : min < 24 * 60 ? `${Math.floor(min / 60)} orë më parë` : null;
+};
+
+/** Stafi: people cards with role chips, filter by role, "Fto" adds someone at once. */
 export function Staff({ tick }: { tick: number }) {
   const { data: staff, error, setError, reload } = useLoad<StaffMember[]>("/manager/staff", [tick]);
+  const [presence, setPresence] = useState<Presence>({});
   const [showInactive, setShowInactive] = useState(false);
+  const [role, setRole] = useState<StaffRole | "">("");
   const [editing, setEditing] = useState<StaffMember | null>(null);
   const [inviting, setInviting] = useState(false);
   const me = currentUserId();
+
+  // Who is signed in right now (from the live board); the cards work without it
+  useEffect(() => {
+    api
+      .get<{ staff: { id: string; online: boolean; last_seen_at: string | null }[] }>("/manager/live")
+      .then((b) => setPresence(Object.fromEntries((b?.staff ?? []).map((m) => [m.id, m]))))
+      .catch(() => undefined);
+  }, [tick]);
 
   const act = async (fn: () => Promise<unknown>) => {
     setError(null);
@@ -95,76 +125,102 @@ export function Staff({ tick }: { tick: number }) {
     }
   };
 
-  const list = (staff ?? []).filter((m) => showInactive || m.active);
+  const present = (staff ?? []).filter((m) => showInactive || m.active);
+  const list = present
+    .filter((m) => !role || m.role === role)
+    .sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || (a.full_name || a.email).localeCompare(b.full_name || b.email));
   const inactiveCount = (staff ?? []).filter((m) => !m.active).length;
+  const roles = ROLE_ORDER.filter((r) => present.some((m) => m.role === r));
+  const chip = (on: boolean) =>
+    `inline-flex h-9 flex-none items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition-colors ${
+      on ? "border-tablio-ink bg-tablio-ink text-tablio-on" : "border-tablio-line bg-tablio-card text-tablio-muted hover:text-tablio-ink"
+    }`;
 
   return (
     <div className="flex flex-col gap-4">
       <ErrorNote text={error} />
-      <Card
-        title={`Ekipi (${list.length})`}
-        aside={
-          <div className="flex flex-wrap items-center gap-3">
-            {inactiveCount > 0 && (
-              <label className="flex items-center gap-2 text-sm font-semibold text-guest-muted">
-                <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} className="h-5 w-5" />
-                Shfaq të hequrit ({inactiveCount})
-              </label>
-            )}
-            <button onClick={() => setInviting(true)} className="inline-flex h-10 items-center gap-2 rounded-lg bg-tablio-olive px-4 font-semibold text-tablio-olive-ink hover:brightness-110">
-              <span aria-hidden="true">+</span> Fto
+      <div className="flex flex-wrap items-center gap-2">
+        <div role="radiogroup" aria-label="Roli" className="scroll-thin flex min-w-0 flex-1 gap-1.5 overflow-x-auto">
+          <button role="radio" aria-checked={role === ""} onClick={() => setRole("")} className={chip(role === "")}>
+            Të gjithë <span className="tabular-nums opacity-70">{present.length}</span>
+          </button>
+          {roles.map((r) => (
+            <button key={r} role="radio" aria-checked={role === r} onClick={() => setRole(r)} className={chip(role === r)}>
+              {ROLE_PLURAL[r]} <span className="tabular-nums opacity-70">{present.filter((m) => m.role === r).length}</span>
             </button>
-          </div>
-        }
-      >
-        <div className="flex flex-col">
-          {list.map((m) => (
-            <div key={m.id} className={`flex flex-wrap items-center gap-3 border-t border-guest-line py-3 first:border-t-0 ${m.active ? "" : "opacity-60"}`}>
-              <span className="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-status-ready-tint font-serif tracking-[-0.015em] text-lg font-medium text-status-ready-deep">
-                {(m.full_name || m.email)[0]?.toUpperCase()}
-              </span>
-              <span className="flex min-w-[180px] flex-1 flex-col">
-                <span className="font-semibold">
-                  {m.full_name || m.email.split("@")[0]} {m.id === me && <span className="text-sm font-semibold text-guest-muted">(ju)</span>}
-                </span>
-                <span className="text-sm text-guest-muted">{m.email}</span>
-              </span>
-              <span className="rounded-full bg-guest-chip px-3 py-1 text-sm font-semibold">{ROLE_LABEL[m.role] ?? m.role}</span>
-              <span className="text-sm text-guest-muted sm:w-40">
-                {m.role === "kitchen" ? "" : m.table_numbers.length ? `Tavolinat ${m.table_numbers.join(", ")}` : "Pa tavolina"}
-              </span>
-              {!assignableRoles().includes(m.role) && m.id !== me ? null : m.active ? (
-                <>
-                  <button onClick={() => setEditing(m)} className="h-11 rounded-xl bg-guest-chip px-4 font-semibold">
-                    Ndrysho
-                  </button>
-                  {m.id !== me && (
-                    <button
-                      onClick={() => {
-                        if (window.confirm(`Ta heq ${m.full_name || m.email}? Nuk do të mund të hyjë më; tavolinat e tij/saj lirohen.`))
-                          void act(() => api.del(`/manager/staff/${m.id}`));
-                      }}
-                      className="h-11 rounded-xl bg-status-alert-tint px-4 font-semibold text-status-alert"
-                    >
-                      Hiq
-                    </button>
-                  )}
-                </>
-              ) : (
-                <button onClick={() => act(() => api.patch(`/manager/staff/${m.id}`, { active: true }))} className="h-11 rounded-xl bg-status-ready-tint px-4 font-semibold text-status-ready-deep">
-                  Rikthe
-                </button>
-              )}
-            </div>
           ))}
         </div>
-      </Card>
-      {inviting && (
-        <InviteStaff
-          onClose={() => setInviting(false)}
-          onCreated={() => void reload()}
-        />
-      )}
+        {inactiveCount > 0 && (
+          <label className="flex items-center gap-2 text-sm font-medium text-tablio-muted">
+            <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} className="h-5 w-5 accent-tablio-ink" />
+            Shfaq të hequrit ({inactiveCount})
+          </label>
+        )}
+        <button onClick={() => setInviting(true)} className="inline-flex h-10 items-center gap-2 rounded-xl bg-tablio-olive px-4 font-semibold text-tablio-olive-ink hover:brightness-110">
+          <span aria-hidden="true">+</span> Fto
+        </button>
+      </div>
+      {staff && list.length === 0 && <p className="rounded-[18px] border border-dashed border-tablio-line p-8 text-center text-tablio-muted">Askush këtu ende.</p>}
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3" data-testid="people">
+        {list.map((m, i) => {
+          const name = m.full_name || m.email.split("@")[0];
+          const p = presence[m.id];
+          const when = seen(p);
+          const manageable = assignableRoles().includes(m.role) || m.id === me;
+          return (
+            <li
+              key={m.id}
+              aria-label={name}
+              style={{ animationDelay: `${Math.min(i, 12) * 30}ms` }}
+              className={`flex animate-enter flex-col gap-4 rounded-[18px] border border-tablio-line/70 bg-tablio-card p-5 transition-shadow hover:shadow-[0_8px_24px_rgb(var(--t-shadow)/.06)] ${m.active ? "" : "opacity-60"}`}
+            >
+              <div className="flex items-start gap-3">
+                <span className="relative flex h-12 w-12 flex-none items-center justify-center rounded-full bg-tablio-chip font-serif text-lg font-medium tracking-[-0.015em]">
+                  {initials(name)}
+                  {p && <span className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-tablio-card ${p.online ? "bg-status-ready" : "bg-tablio-line-strong"}`} aria-label={p.online ? "aktiv tani" : "jo aktiv"} />}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate font-semibold">
+                    {name} {m.id === me && <span className="text-sm font-medium text-tablio-muted">(ju)</span>}
+                  </span>
+                  <span className="truncate text-sm text-tablio-muted">{m.email}</span>
+                </span>
+              </div>
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-tablio-muted">
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${ROLE_CHIP[m.role] ?? "bg-tablio-chip"}`}>{ROLE_LABEL[m.role] ?? m.role}</span>
+                {m.role !== "kitchen" && <span>{m.table_numbers.length ? `Tavolinat ${m.table_numbers.join(", ")}` : "Pa tavolina"}</span>}
+                {!m.active ? <span>U hoq</span> : when && <span>{when}</span>}
+              </p>
+              {manageable && (
+                <div className="mt-auto flex gap-2">
+                  {m.active ? (
+                    <>
+                      <button onClick={() => setEditing(m)} className="h-10 flex-1 rounded-xl border border-tablio-line font-medium hover:bg-tablio-chip">
+                        Ndrysho
+                      </button>
+                      {m.id !== me && (
+                        <button
+                          onClick={() => {
+                            if (window.confirm(`Ta heq ${name}? Nuk do të mund të hyjë më; tavolinat e tij/saj lirohen.`)) void act(() => api.del(`/manager/staff/${m.id}`));
+                          }}
+                          className="h-10 rounded-xl px-4 font-medium text-status-alert hover:bg-status-alert-tint"
+                        >
+                          Hiq
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <button onClick={() => act(() => api.patch(`/manager/staff/${m.id}`, { active: true }))} className="h-10 flex-1 rounded-xl bg-status-ready-tint font-medium text-status-ready-deep">
+                      Rikthe
+                    </button>
+                  )}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {inviting && <InviteStaff onClose={() => setInviting(false)} onCreated={() => void reload()} />}
       {editing && (
         <EditStaff
           member={editing}
@@ -179,6 +235,14 @@ export function Staff({ tick }: { tick: number }) {
     </div>
   );
 }
+
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join("") || "?";
 
 /** "Fto": name, email and role; the account exists at once and the server's one-time password is
  * shown here, once, to copy and hand over. No email is sent. */

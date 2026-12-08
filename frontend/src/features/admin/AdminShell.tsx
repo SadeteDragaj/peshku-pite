@@ -16,11 +16,14 @@ export interface Section {
   perm: string;
   icon: ReactNode;
   live?: boolean;
+  /** Only these roles see it in the menu (the page itself still checks perm) */
+  roles?: Me["role"][];
 }
 
 const I = (d: string) => <Icon d={d} />;
 
 export const SECTIONS: Section[] = [
+  { path: "overview", label: "Përmbledhje", perm: "reports", icon: I(ICON.overview), roles: ["owner"] },
   { path: "live", label: "Salla live", perm: "reports", icon: I(ICON.live), live: true },
   { path: "menu", label: "Menyja", perm: "edit_menu", icon: I(ICON.menu) },
   { path: "tables", label: "Tavolinat & QR", perm: "manage_tables", icon: I(ICON.tables) },
@@ -30,7 +33,7 @@ export const SECTIONS: Section[] = [
   { path: "settings", label: "Cilësimet", perm: "edit_menu", icon: I(ICON.settings) },
 ];
 
-export const allowedSections = (me: Me | null) => SECTIONS.filter((s) => can(me, s.perm));
+export const allowedSections = (me: Me | null) => SECTIONS.filter((s) => can(me, s.perm) && (!s.roles || (!!me && s.roles.includes(me.role))));
 
 const ROLE_LABEL: Record<string, string> = { owner: "Pronar", manager: "Menaxher", waiter: "Kamarier", kitchen: "Kuzhinë" };
 

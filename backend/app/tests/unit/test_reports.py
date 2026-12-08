@@ -12,7 +12,9 @@ from app.models.service import TabClosure
 from app.models.table import Table
 from app.models.user import User
 from app.services import reports as rep
-from app.tests.conftest import auth_for
+from app.tests.conftest import TENANT_A, auth_for
+
+TENANT_SLUG = TENANT_A.slug
 
 OWNER = auth_for("u-owner", "owner")
 ANA = auth_for("u-ana", "waiter")
@@ -244,3 +246,66 @@ async def test_qr_codes_carry_the_table_link(client: AsyncClient, place):
     res = await client.get("/api/tables/qr.pdf?base=http://localhost:5173&table_ids=t7,nope", headers=OWNER)
     assert res.status_code == 404
     assert (await client.get("/api/tables/qr.pdf?base=http://localhost:5173", headers=ANA)).status_code == 403
+
+
+# --------------------------------------------------------------------------- S5: owner pages
+@pytest.mark.asyncio
+async def test_qr_cards_print_the_restaurants_logo(client: AsyncClient, place, db_session, tmp_path, monkeypatch):
+    from PIL import Image
+
+    from app.core.config import settings
+    from app.core.tenant_resolver import cache
+    from app.models.tenant import Tenant, Zone
+
+    plain = await client.get("/api/tables/qr.pdf?base=http://localhost:5173&layout=a6", headers=OWNER)
+    assert plain.status_code == 200 and b"/Subtype /Image" not in plain.content
+    monkeypatch.setattr(settings, "MEDIA_ROOT", str(tmp_path))
+    (tmp_path / "rest-a" / "brand").mkdir(parents=True)
+    Image.new("RGB", (64, 64), (40, 60, 50)).save(tmp_path / "rest-a" / "brand" / "logo.png")
+    tenant = await db_session.get(Tenant, "rest-a")
+    tenant.logo_url = "/media/rest-a/brand/logo.png"
+    db_session.add(Zone(id="z1", name="Tarraca"))
+    await db_session.flush()
+    (await db_session.get(Table, "t7")).zone_id = "z1"
+    await db_session.commit()
+    cache.invalidate()
+    for layout in ("a6", "sheet"):
+        res = await client.get(f"/api/tables/qr.pdf?base=http://localhost:5173&layout={layout}", headers=OWNER)
+        assert res.status_code == 200 and b"/Subtype /Image" in res.content
+    # A missing or foreign logo never stops the cards from printing
+    tenant.logo_url = "/media/rest-a/brand/gone.png"
+    await db_session.commit()
+    cache.invalidate()
+    res = await client.get("/api/tables/qr.pdf?base=http://localhost:5173", headers=OWNER)
+    assert res.status_code == 200 and b"/Subtype /Image" not in res.content
+
+
+def test_local_media_files_stay_inside_the_restaurants_folder(tmp_path, monkeypatch):
+    from app.core.config import settings
+    from app.services.media import local_file
+
+    monkeypatch.setattr(settings, "MEDIA_ROOT", str(tmp_path))
+    for tenant in ("rest-a", "rest-b"):
+        (tmp_path / tenant / "brand").mkdir(parents=True)
+        (tmp_path / tenant / "brand" / "logo.png").write_bytes(b"x")
+    assert local_file("/media/rest-a/brand/logo.png", "rest-a") == (tmp_path / "rest-a/brand/logo.png").resolve()
+    for url in ("/media/rest-b/brand/logo.png", "/media/rest-a/../rest-b/brand/logo.png", "https://x.com/l.png", "",
+                "/media/rest-a/brand/none.png"):  # fmt: skip
+        assert local_file(url, "rest-a") is None
+
+
+@pytest.mark.asyncio
+async def test_menu_reorders_in_one_go_or_not_at_all(client: AsyncClient, place, db_session):
+    db_session.add(MenuCategory(id="c2", name="Pije", sort_order=1))
+    await db_session.commit()
+    body = {"categories": ["c2", "c"], "items": ["m-3", "m-1", "m-2"]}
+    assert (await client.put("/api/menu/order", json=body, headers=OWNER)).status_code == 204
+    menu = (await client.get(f"/api/guest/{TENANT_SLUG}/menu")).json()
+    assert [c["id"] for c in menu] == ["c2", "c"]
+    assert [i["id"] for i in menu[1]["items"]] == ["m-3", "m-1", "m-2"]
+    # An unknown id or a duplicate changes nothing
+    for bad, code in (({"items": ["m-1", "m-2", "nope"]}, 404), ({"categories": ["c", "c"]}, 400)):
+        assert (await client.put("/api/menu/order", json=bad, headers=OWNER)).status_code == code
+    menu = (await client.get(f"/api/guest/{TENANT_SLUG}/menu")).json()
+    assert [i["id"] for i in menu[1]["items"]] == ["m-3", "m-1", "m-2"]
+    assert (await client.put("/api/menu/order", json=body, headers=ANA)).status_code == 403

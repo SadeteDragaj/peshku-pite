@@ -6,12 +6,14 @@ import { AdminIndex, AdminLayout, Guard } from "./AdminShell";
 import LivePage from "./LivePage";
 import MenuPage from "./MenuPage";
 import OrdersPage from "./OrdersPage";
+import OverviewPage from "./OverviewPage";
 import ReportsPage from "./ReportsPage";
 import SettingsPage from "./SettingsPage";
 import StaffPage from "./StaffPage";
 import TablesPage from "./TablesPage";
 
 const PAGES: [string, string, () => JSX.Element][] = [
+  ["overview", "reports", OverviewPage],
   ["live", "reports", LivePage],
   ["menu", "edit_menu", MenuPage],
   ["tables", "manage_tables", TablesPage],

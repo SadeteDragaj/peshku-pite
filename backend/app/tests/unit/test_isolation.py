@@ -257,6 +257,8 @@ WRITES = [
     ("POST", "/api/devices/b-dev/code", None),
     ("DELETE", "/api/devices/b-dev", None),
     ("POST", "/api/tables/bulk", {"from_number": 50, "count": 2, "zone_id": "b-zone"}),
+    ("PUT", "/api/menu/order", {"categories": ["b-cat"], "items": ["b-item"]}),
+    ("PUT", "/api/menu/order", {"items": ["a-item", "b-item"]}),
 ]
 
 

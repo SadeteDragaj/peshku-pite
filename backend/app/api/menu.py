@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -139,6 +139,36 @@ async def delete_category(category_id: str, db: AsyncSession = Depends(get_db)):
     await db.delete(cat)
     events.record(db, {"event": "menu_changed", "category_id": category_id})
     await events.commit_and_publish(db)
+
+
+class MenuOrder(BaseModel):
+    """The new order, top to bottom. Each list is optional; ids must all be this restaurant's."""
+
+    categories: list[str] | None = Field(default=None, max_length=500)
+    items: list[str] | None = Field(default=None, max_length=2000)
+
+
+@router.put(
+    "/order",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=_edit,
+    summary="Reorder categories and/or items in one go (drag and drop)",
+)
+async def reorder(body: MenuOrder, db: AsyncSession = Depends(get_db)):
+    # All or nothing: an unknown id (deleted meanwhile, or another restaurant's) changes nothing
+    for model, ids in ((MenuCategory, body.categories), (MenuItem, body.items)):
+        if not ids:
+            continue
+        if len(set(ids)) != len(ids):
+            raise HTTPException(status_code=400, detail="Duplicate ids")
+        rows = {r.id: r for r in (await db.execute(select(model).where(model.id.in_(ids)))).scalars()}
+        if len(rows) != len(ids):
+            raise HTTPException(status_code=404, detail="Menu entry not found")
+        for n, row_id in enumerate(ids):
+            rows[row_id].sort_order = n
+    if body.categories or body.items:
+        events.record(db, {"event": "menu_changed"})
+        await events.commit_and_publish(db)
 
 
 # ===================================================================
