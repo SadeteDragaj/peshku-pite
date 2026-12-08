@@ -82,6 +82,7 @@ describe("report helpers", () => {
     expect(change(null, 3)).toBeNull();
     expect(minutes(12.9)).toBe("12:54 min");
     expect(minutes(null)).toBe("–");
+    expect(minutes(229.7)).toBe("3 h 50 min");
     expect(rangeText("week", "2026-11-30", "2026-12-06")).toBe("30 nëntor – 6 dhjetor 2026");
     expect(rangeText("month", "2026-12-01", "2026-12-31")).toBe("Dhjetor 2026");
   });

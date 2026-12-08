@@ -140,12 +140,24 @@ def item_ranks(orders: list[Order], menu: list[MenuItem]) -> tuple[list[ItemRank
             rev[i.menu_item_id] += i.subtotal
             names[i.menu_item_id] = i.name
     best = sorted(qty, key=lambda k: (-qty[k], -rev[k]))[:10]
+    photos = {m.id: m.image_url or "" for m in menu}
     on_menu = [m for m in menu if m.price > 0 or m.sizes]
     worst = sorted(on_menu, key=lambda m: (qty.get(m.id, 0), rev.get(m.id, 0.0), m.name))[:5]
     return (
-        [ItemRank(menu_item_id=k, name=names[k], quantity=qty[k], revenue=round(rev[k], 2)) for k in best],
         [
-            ItemRank(menu_item_id=m.id, name=m.name, quantity=qty.get(m.id, 0), revenue=round(rev.get(m.id, 0.0), 2))
+            ItemRank(
+                menu_item_id=k, name=names[k], quantity=qty[k], revenue=round(rev[k], 2), image_url=photos.get(k, "")
+            )
+            for k in best
+        ],
+        [
+            ItemRank(
+                menu_item_id=m.id,
+                name=m.name,
+                quantity=qty.get(m.id, 0),
+                revenue=round(rev.get(m.id, 0.0), 2),
+                image_url=m.image_url or "",
+            )
             for m in worst
         ],
     )

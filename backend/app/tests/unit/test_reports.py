@@ -61,7 +61,7 @@ async def place(db_session):
         [
             Table(id="t7", number=7, device_key="k7", session_id="s7", assigned_waiter_id="u-ana"),
             Table(id="t8", number=8, device_key="k8", session_id="s8"),
-            MenuItem(id="m-1", category_id="c", name="Qebapa", price=6.0),
+            MenuItem(id="m-1", category_id="c", name="Qebapa", price=6.0, image_url="/media/rest-a/item/q.webp"),
             MenuItem(id="m-2", category_id="c", name="Limonadë", price=2.5),
             MenuItem(id="m-3", category_id="c", name="Bërxollë", price=14.0),
         ]
@@ -183,6 +183,31 @@ async def test_exports_csv_and_pdf(client: AsyncClient, place):
     assert voided.split(",")[7] == "0.00"
     res = await client.get("/api/manager/reports/export?format=pdf&period=month", headers=OWNER)
     assert res.status_code == 200 and res.content.startswith(b"%PDF")
+
+
+@pytest.mark.asyncio
+async def test_a_chosen_date_range_with_dish_photos(client: AsyncClient, place):
+    today = datetime.now(ZoneInfo("Europe/Tirane")).date()
+    start = (today - timedelta(days=7)).isoformat()
+    url = f"/api/manager/reports?period=range&start={start}&end={today.isoformat()}"
+    r = (await client.get(url, headers=OWNER)).json()
+    assert (r["period"], r["start"], r["end"]) == ("range", start, today.isoformat())
+    assert len(r["series"]) == 8  # one point per day
+    assert r["totals"]["orders"] == 4  # o1, o2, o3 today and o5 a week ago (o4 voided)
+    qebapa = next(i for i in r["best_sellers"] if i["name"] == "Qebapa")
+    assert qebapa["image_url"] == "/media/rest-a/item/q.webp"
+    # One day in a range is by hour, like "day"
+    one = (await client.get(f"/api/manager/reports?period=range&start={start}&end={start}", headers=OWNER)).json()
+    assert all(len(p["label"]) == 2 for p in one["series"])
+    for bad in (
+        "period=range",
+        f"period=range&start={today.isoformat()}&end={start}",
+        f"period=range&start={(today - timedelta(days=400)).isoformat()}&end={today.isoformat()}",
+    ):
+        assert (await client.get(f"/api/manager/reports?{bad}", headers=OWNER)).status_code == 422
+    query = f"format=csv&period=range&start={start}&end={today.isoformat()}"
+    res = await client.get(f"/api/manager/reports/export?{query}", headers=OWNER)
+    assert res.status_code == 200 and f"{start}-{today.isoformat()}.csv" in res.headers["content-disposition"]
 
 
 # --------------------------------------------------------------------------- tables, zones, QR

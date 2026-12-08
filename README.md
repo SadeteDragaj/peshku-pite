@@ -460,12 +460,12 @@ Sections are shown by permission:
 
 | Section | What | API |
 |---|---|---|
-| Salla live | today vs the same weekday last week (up to the same time), tables now, staff on shift, longest waiting, kitchen per station, hourly bars; quick actions: sold out, reassign tables, pause ordering (whole restaurant or table) | `GET /api/manager/live` |
+| Salla live | KPI strip (open tables, active orders, average ticket time vs target, today's revenue with a sparkline against the same weekday last week); mini floor map coloured by state (late tables glow); kitchen load per station against the target; staff on shift; hourly bars; **Kërkon vëmendje** – unanswered calls ("E mora"), late tickets ("Fillo"/"Gati") and sold-out dishes ("Rikthe"), each fixed in one click; quick actions: pause ordering, sold out, reassign tables | `GET /api/manager/live` |
 | Menyja | categories, items (photo URL, SQ/EN, sizes, station, allergens, option groups, availability), kitchen timers and stations | `/api/menu/…`, `/api/restaurant/settings` |
 | Tavolinat & QR | zones, tables, QR preview, printable QR (A6 or 6 per A4 PDF), link copy, key rotation, waiter assignment, devices | `/api/tables/…` |
 | Porositë | order history with date / status / table / waiter filters | `GET /api/orders/` |
 | Stafi | accounts, roles, guest reviews; **Fto** adds a person at once (name, email, role) and shows a one-time password to copy – no email is sent | `/api/manager/staff` |
-| Raportet | day / week / month revenue, best and worst sellers, peak-hours heatmap, by waiter and station, CSV and PDF export | `GET /api/manager/reports`, `/reports/export` |
+| Raportet | day / week / month or a chosen date range ("Datat", up to 366 days); revenue area chart with the previous period dashed; top dishes as photo cards; worst sellers; peak-hours heatmap; by waiter and station; CSV and PDF export of the same period | `GET /api/manager/reports`, `/reports/export` |
 | Cilësimet | logo and name read-only (“Për ndryshime të pamjes, kontaktoni Tablio.”), languages, opening hours SQ/EN, ticket timers | `/api/restaurant/settings` |
 
 Every admin screen has loading, empty, offline/error and no-access states.

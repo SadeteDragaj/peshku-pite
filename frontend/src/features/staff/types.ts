@@ -100,10 +100,12 @@ export interface ItemRank {
   name: string;
   quantity: number;
   revenue: number;
+  /** Dish photo ("" = none) */
+  image_url?: string;
 }
 
 export interface Report {
-  period: "day" | "week" | "month";
+  period: "day" | "week" | "month" | "range";
   start: string;
   end: string;
   totals: Totals;

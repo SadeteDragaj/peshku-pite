@@ -77,10 +77,11 @@ class ItemRank(BaseModel):
     name: str
     quantity: int
     revenue: float
+    image_url: str = ""  # the dish photo, for "top dishes"
 
 
 class Report(BaseModel):
-    period: str  # day | week | month
+    period: str  # day | week | month | range
     start: date
     end: date  # inclusive
     totals: Totals

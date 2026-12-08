@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,7 +30,8 @@ from app.services.staff import staff_name
 router = APIRouter()
 
 ONLINE_FOR = timedelta(minutes=5)
-Period = Literal["day", "week", "month"]
+Period = Literal["day", "week", "month", "range"]
+MAX_RANGE_DAYS = 366
 
 
 def _tz(actor: Principal) -> ZoneInfo:
@@ -160,16 +161,32 @@ async def live_board(db: AsyncSession = Depends(get_db), actor: Principal = Depe
 # ===================================================================
 # GET /manager/reports – day / week / month
 # ===================================================================
-async def _report(db: AsyncSession, actor: Principal, period: str, day: date | None) -> tuple[Report, list]:
+def _range(period: str, start: date | None, end: date | None) -> tuple[date, date] | None:
+    """A chosen range ("range" + start / end), checked; None for day / week / month."""
+    if period != "range":
+        return None
+    if not start or not end:
+        raise HTTPException(status_code=422, detail="A range needs start and end dates")
+    if end < start:
+        raise HTTPException(status_code=422, detail="The range ends before it starts")
+    if (end - start).days + 1 > MAX_RANGE_DAYS:
+        raise HTTPException(status_code=422, detail=f"A range is at most {MAX_RANGE_DAYS} days")
+    return start, end
+
+
+async def _report(
+    db: AsyncSession, actor: Principal, period: str, day: date | None, chosen: tuple[date, date] | None = None
+) -> tuple[Report, list]:
     tz = _tz(actor)
     day = day or datetime.now(tz).date()
-    start, end = rep.period_range(period, day)
+    start, end = chosen or rep.period_range(period, day)
     prev_start, prev_end = rep.previous_range(period, start, end)
+    one_day = start == end
     orders = await rep.orders_between(db, *rep.bounds(tz, start, end))
     previous = await rep.orders_between(db, *rep.bounds(tz, prev_start, prev_end))
     # A single day is too little for a weekly pattern: the heatmap then covers the 4 weeks to that day
-    heat_from = start if period != "day" else end - timedelta(days=27)
-    heat_orders = orders if period != "day" else await rep.orders_between(db, *rep.bounds(tz, heat_from, end))
+    heat_from = start if not one_day else end - timedelta(days=27)
+    heat_orders = orders if not one_day else await rep.orders_between(db, *rep.bounds(tz, heat_from, end))
     menu = list((await db.execute(select(MenuItem))).scalars().all())
     best, worst = rep.item_ranks(orders, menu)
     names = await staff_svc.names(db)
@@ -183,7 +200,7 @@ async def _report(db: AsyncSession, actor: Principal, period: str, day: date | N
         end=end,
         totals=rep.totals(orders),
         previous=rep.totals(previous),
-        series=rep.hour_series(orders, tz) if period == "day" else rep.day_series(orders, tz, start, end),
+        series=rep.hour_series(orders, tz) if one_day else rep.day_series(orders, tz, start, end),
         best_sellers=best,
         worst_sellers=worst,
         heatmap=rep.heatmap(heat_orders, tz),
@@ -209,10 +226,12 @@ async def _report(db: AsyncSession, actor: Principal, period: str, day: date | N
 async def report(
     period: Period = "day",
     day: date | None = Query(default=None, description="Any local date in the period; default today"),
+    start: date | None = Query(default=None, description="period=range: first local date"),
+    end: date | None = Query(default=None, description="period=range: last local date (inclusive)"),
     db: AsyncSession = Depends(get_db),
     actor: Principal = Depends(require(Perm.REPORTS)),
 ):
-    return (await _report(db, actor, period, day))[0]
+    return (await _report(db, actor, period, day, _range(period, start, end)))[0]
 
 
 @router.get("/reports/export", summary="The report as CSV (one row per order) or PDF (summary)")
@@ -220,11 +239,15 @@ async def export_report(
     format: Literal["csv", "pdf"] = "csv",
     period: Period = "day",
     day: date | None = None,
+    start: date | None = None,
+    end: date | None = None,
     db: AsyncSession = Depends(get_db),
     actor: Principal = Depends(require(Perm.REPORTS)),
 ):
-    data, orders = await _report(db, actor, period, day)
+    data, orders = await _report(db, actor, period, day, _range(period, start, end))
     stem = f"{actor.tenant.slug}-{period}-{data.start.isoformat()}"
+    if data.end != data.start:
+        stem += f"-{data.end.isoformat()}"
     if format == "csv":
         return Response(
             _csv(orders, _tz(actor), await staff_svc.names(db)),
