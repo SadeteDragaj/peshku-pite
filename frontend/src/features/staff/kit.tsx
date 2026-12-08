@@ -245,7 +245,7 @@ export async function download(path: string, filename: string) {
 
 /* ------------------------------------------------------------------ image uploads */
 
-export type ImageKind = "logo" | "cover" | "item";
+export type ImageKind = "item";
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 export const MAX_IMAGE_MB = 10;
 

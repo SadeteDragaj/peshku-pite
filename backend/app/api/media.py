@@ -1,8 +1,8 @@
-"""Image uploads for the restaurant's own branding and menu.
+"""Image uploads for the restaurant's menu.
 
-POST /api/media/{kind} (multipart field ``file``): kind ``logo`` / ``cover`` need the branding
-permission (owners), ``item`` (dish photos) the menu permission. Files land under the caller's
-restaurant prefix – there is no way to write into another restaurant's folder.
+POST /api/media/item (multipart field ``file``): dish photos, menu permission. Files land under
+the caller's restaurant prefix – there is no way to write into another restaurant's folder.
+Logos and covers are not uploaded by restaurants: Tablio sets them (``app.cli``).
 """
 
 from typing import Literal
@@ -13,13 +13,13 @@ from pydantic import BaseModel
 
 from app.core.config import settings
 from app.core.deps import Principal, get_db, require
-from app.core.permissions import Perm, check
+from app.core.permissions import Perm
 from app.models.tenant import AuditLog
 from app.services import media
 
 router = APIRouter()
 
-Kind = Literal["logo", "cover", "item"]
+Kind = Literal["item"]
 
 
 class Uploaded(BaseModel):
@@ -35,9 +35,8 @@ async def upload(
     kind: Kind,
     file: UploadFile = File(...),
     db=Depends(get_db),
-    actor: Principal = Depends(require(Perm.ORDERS_VIEW)),
+    actor: Principal = Depends(require(Perm.EDIT_MENU)),
 ):
-    check(actor.role, Perm.BRANDING if kind in ("logo", "cover") else Perm.EDIT_MENU)
     data = await file.read(settings.MEDIA_MAX_BYTES + 1)
     if len(data) > settings.MEDIA_MAX_BYTES:
         raise HTTPException(

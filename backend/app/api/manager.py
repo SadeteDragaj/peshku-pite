@@ -4,6 +4,7 @@ Owners and managers (see ``app.core.permissions``). "Today" is the restaurant's 
 business day (Tenant.time_zone).
 """
 
+import secrets
 from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -186,6 +187,15 @@ async def _staff_member(db: AsyncSession, user: User) -> StaffMember:
     )
 
 
+_PW_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O, 1/l/I
+
+
+def one_time_password() -> str:
+    """12 characters that are easy to read aloud or copy: xxxx-xxxx-xxxx."""
+    raw = "".join(secrets.choice(_PW_ALPHABET) for _ in range(12))
+    return "-".join(raw[i : i + 4] for i in range(0, 12, 4))
+
+
 async def _check_not_last_owner(db: AsyncSession, user: User) -> None:
     if user.role != Role.OWNER:
         return
@@ -224,15 +234,19 @@ async def create_staff(
         taken = (await db.execute(select(User.id).where(User.email == email))).scalar_one_or_none()
     if taken:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered")
+    temporary = None if body.password else one_time_password()
     user = User(
         email=email,
         full_name=body.full_name.strip(),
-        hashed_password=hash_password(body.password),
+        hashed_password=hash_password(body.password or temporary),
         role=body.role,
     )
     db.add(user)
-    await db.commit()
-    return await _staff_member(db, user)
+    events.record(db, {"event": "staff_changed"})
+    await events.commit_and_publish(db)
+    member = await _staff_member(db, user)
+    member.temporary_password = temporary
+    return member
 
 
 @router.patch(

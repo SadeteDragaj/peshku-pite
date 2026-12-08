@@ -55,7 +55,7 @@ function Harness() {
   const [url, setUrl] = useState("");
   return (
     <>
-      <ImageField label="Logo" kind="logo" value={url} onChange={setUrl} />
+      <ImageField label="Foto" kind="item" value={url} onChange={setUrl} />
       <output data-testid="url">{url}</output>
     </>
   );
@@ -64,14 +64,14 @@ function Harness() {
 describe("image upload", () => {
   it("sends the file as multipart to the restaurant's media and keeps the returned URL", async () => {
     localStorage.setItem("token", "t");
-    const fetchMock = vi.fn((_url: string, _init?: RequestInit) => json({ url: "/media/r1/logo/xyz.webp", width: 512, height: 512, bytes: 900 }, 201));
+    const fetchMock = vi.fn((_url: string, _init?: RequestInit) => json({ url: "/media/r1/item/xyz.webp", width: 512, height: 512, bytes: 900 }, 201));
     vi.stubGlobal("fetch", fetchMock);
     render(<Harness />);
-    const file = new File([new Uint8Array([137, 80, 78, 71])], "logo.png", { type: "image/png" });
-    fireEvent.change(screen.getByLabelText("Logo: zgjidh skedarin"), { target: { files: [file] } });
-    await waitFor(() => expect(screen.getByTestId("url").textContent).toBe("/media/r1/logo/xyz.webp"));
+    const file = new File([new Uint8Array([137, 80, 78, 71])], "dish.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText("Foto: zgjidh skedarin"), { target: { files: [file] } });
+    await waitFor(() => expect(screen.getByTestId("url").textContent).toBe("/media/r1/item/xyz.webp"));
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toContain("/media/logo");
+    expect(url).toContain("/media/item");
     expect(init!.body).toBeInstanceOf(FormData);
     expect((init!.headers as Record<string, string>)["Content-Type"]).toBeUndefined();
   });
@@ -81,7 +81,7 @@ describe("image upload", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<Harness />);
     const gif = new File(["GIF89a"], "a.gif", { type: "image/gif" });
-    fireEvent.change(screen.getByLabelText("Logo: zgjidh skedarin"), { target: { files: [gif] } });
+    fireEvent.change(screen.getByLabelText("Foto: zgjidh skedarin"), { target: { files: [gif] } });
     await new Promise((r) => setTimeout(r, 10));
     expect(fetchMock).not.toHaveBeenCalled();
   });

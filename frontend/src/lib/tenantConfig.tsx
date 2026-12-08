@@ -119,7 +119,7 @@ export interface TenantState {
   settings: TenantSettings;
   /** Fetch the configuration again (the owner changed it). */
   reload: () => Promise<void>;
-  /** Show a configuration the page already has (the branding page's reply) without a fetch. */
+  /** Show a configuration the page already has (e.g. a reply that carries it) without a fetch. */
   apply: (config: TenantConfig) => void;
 }
 

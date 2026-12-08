@@ -183,10 +183,32 @@ async def test_row_staff_management(client: AsyncClient, crew):
 
 # --------------------------------------------------------------------------- row 8
 @pytest.mark.asyncio
-@pytest.mark.parametrize("role,ok", [("owner", True), ("manager", False), ("waiter", False), ("kitchen", False)])
-async def test_row_branding(client: AsyncClient, crew, role, ok):
+@pytest.mark.parametrize("role", ["owner", "manager", "waiter", "kitchen"])
+async def test_no_role_can_change_branding(client: AsyncClient, crew, role):
     resp = await client.put("/api/restaurant/branding", headers=H(role), json={"accent_color": "#C8F135"})
-    assert resp.status_code == (200 if ok else 403)
+    assert resp.status_code in (404, 405)
+
+
+@pytest.mark.asyncio
+async def test_fto_adds_staff_with_a_one_time_password(client: AsyncClient, crew):
+    """"Fto" without a password: the account exists at once and the reply shows the password once."""
+    resp = await client.post(
+        "/api/manager/staff", headers=H("manager"), json={"full_name": "Arta", "email": "arta@x.com", "role": "waiter"}
+    )
+    assert resp.status_code == 201, resp.text
+    pw = resp.json()["temporary_password"]
+    assert pw and len(pw) == 14 and pw.count("-") == 2
+    listed = (await client.get("/api/manager/staff", headers=H("manager"))).json()
+    assert all(m.get("temporary_password") is None for m in listed)  # never shown again
+    login = await client.post("/api/auth/login", json={"email": "arta@x.com", "password": pw})
+    assert login.status_code == 200, login.text
+    # With a chosen password nothing is echoed back
+    resp = await client.post(
+        "/api/manager/staff",
+        headers=H("owner"),
+        json={"full_name": "Besa", "email": "besa@x.com", "password": "sekret-123", "role": "kitchen"},
+    )
+    assert resp.status_code == 201 and resp.json()["temporary_password"] is None
 
 
 # --------------------------------------------------------------------------- every route has a policy

@@ -10,6 +10,8 @@ export interface StaffMember {
   active: boolean;
   created_at: string;
   table_numbers: number[];
+  /** Only in the reply to "Fto" without a password: shown once */
+  temporary_password?: string | null;
 }
 
 export interface ManagerTable {

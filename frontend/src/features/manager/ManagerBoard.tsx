@@ -82,6 +82,7 @@ export function Staff({ tick }: { tick: number }) {
   const { data: staff, error, setError, reload } = useLoad<StaffMember[]>("/manager/staff", [tick]);
   const [showInactive, setShowInactive] = useState(false);
   const [editing, setEditing] = useState<StaffMember | null>(null);
+  const [inviting, setInviting] = useState(false);
   const me = currentUserId();
 
   const act = async (fn: () => Promise<unknown>) => {
@@ -100,16 +101,20 @@ export function Staff({ tick }: { tick: number }) {
   return (
     <div className="flex flex-col gap-4">
       <ErrorNote text={error} />
-      <AddStaff onAdd={(body) => act(() => api.post("/manager/staff", body))} />
       <Card
         title={`Ekipi (${list.length})`}
         aside={
-          inactiveCount > 0 && (
-            <label className="flex items-center gap-2 text-sm font-semibold text-guest-muted">
-              <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} className="h-5 w-5" />
-              Shfaq të hequrit ({inactiveCount})
-            </label>
-          )
+          <div className="flex flex-wrap items-center gap-3">
+            {inactiveCount > 0 && (
+              <label className="flex items-center gap-2 text-sm font-semibold text-guest-muted">
+                <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} className="h-5 w-5" />
+                Shfaq të hequrit ({inactiveCount})
+              </label>
+            )}
+            <button onClick={() => setInviting(true)} className="inline-flex h-10 items-center gap-2 rounded-lg bg-tablio-olive px-4 font-semibold text-tablio-olive-ink hover:brightness-110">
+              <span aria-hidden="true">+</span> Fto
+            </button>
+          </div>
         }
       >
         <div className="flex flex-col">
@@ -154,6 +159,12 @@ export function Staff({ tick }: { tick: number }) {
           ))}
         </div>
       </Card>
+      {inviting && (
+        <InviteStaff
+          onClose={() => setInviting(false)}
+          onCreated={() => void reload()}
+        />
+      )}
       {editing && (
         <EditStaff
           member={editing}
@@ -169,44 +180,113 @@ export function Staff({ tick }: { tick: number }) {
   );
 }
 
-function AddStaff({ onAdd }: { onAdd: (body: { full_name: string; email: string; password: string; role: StaffRole }) => Promise<void> }) {
-  const [form, setForm] = useState({ full_name: "", email: "", password: "", role: "waiter" as StaffRole });
+/** "Fto": name, email and role; the account exists at once and the server's one-time password is
+ * shown here, once, to copy and hand over. No email is sent. */
+export function InviteStaff({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+  const [form, setForm] = useState({ full_name: "", email: "", role: "waiter" as StaffRole });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [created, setCreated] = useState<StaffMember | null>(null);
+  const [copied, setCopied] = useState(false);
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    await onAdd({ ...form, email: form.email.trim() });
-    setForm({ full_name: "", email: "", password: "", role: form.role });
+    setBusy(true);
+    setError(null);
+    try {
+      const m = await api.post<StaffMember>("/manager/staff", { ...form, email: form.email.trim(), full_name: form.full_name.trim() });
+      setCreated(m);
+      onCreated();
+    } catch (err) {
+      setError(errMsg(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const copy = async () => {
+    if (!created?.temporary_password) return;
+    try {
+      await navigator.clipboard.writeText(`${created.email}\n${created.temporary_password}`);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
   };
 
   return (
-    <Card title="Shto anëtar të stafit">
-      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_160px_auto]">
-        <input required placeholder="Emri" aria-label="Emri" value={form.full_name} onChange={set("full_name")} className={inputCls} />
-        <input required type="email" placeholder="Email (për hyrje)" aria-label="Email" value={form.email} onChange={set("email")} className={inputCls} />
-        <input
-          required
-          minLength={8}
-          type="text"
-          placeholder="Fjalëkalimi (min. 8)"
-          aria-label="Fjalëkalimi"
-          autoComplete="new-password"
-          value={form.password}
-          onChange={set("password")}
-          className={inputCls}
-        />
-        <select aria-label="Roli" value={form.role} onChange={set("role")} className={inputCls}>
-          {assignableRoles().map((r) => (
-            <option key={r} value={r}>
-              {ROLE_LABEL[r]}
-            </option>
-          ))}
-        </select>
-        <button type="submit" className="h-12 rounded-xl bg-status-preparing px-6 font-semibold text-guest-ink">
-          Shto
-        </button>
-      </form>
-    </Card>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={onClose}>
+      <div role="dialog" aria-label="Fto në ekip" onClick={(e) => e.stopPropagation()} className="w-full animate-sheet-up rounded-t-3xl bg-tablio-card p-6 shadow-lift sm:max-w-md sm:rounded-[20px]">
+        {!created ? (
+          <form onSubmit={submit} className="flex flex-col gap-4">
+            <div>
+              <h2 className="font-serif text-2xl font-medium tracking-[-0.02em]">Fto në ekip</h2>
+              <p className="mt-1 text-sm text-guest-muted">Llogaria krijohet menjëherë. Do të shihni një fjalëkalim të përkohshëm për ta dhënë.</p>
+            </div>
+            <label className="flex flex-col gap-1.5">
+              <span className="label-caps text-guest-faint">Emri</span>
+              <input required autoFocus value={form.full_name} onChange={set("full_name")} className={inputCls} aria-label="Emri" />
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <span className="label-caps text-guest-faint">Email</span>
+              <input required type="email" value={form.email} onChange={set("email")} className={inputCls} aria-label="Email" />
+            </label>
+            <fieldset className="flex flex-col gap-1.5">
+              <legend className="label-caps mb-1.5 text-guest-faint">Roli</legend>
+              <div className="flex flex-wrap gap-2">
+                {assignableRoles().map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    aria-pressed={form.role === r}
+                    onClick={() => setForm({ ...form, role: r })}
+                    className={`h-10 rounded-full px-4 text-sm font-semibold transition-colors ${form.role === r ? "bg-guest-ink text-tablio-card" : "bg-guest-chip text-guest-muted hover:text-guest-ink"}`}
+                  >
+                    {ROLE_LABEL[r]}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <ErrorNote text={error} />
+            <div className="mt-1 flex gap-2">
+              <button type="button" onClick={onClose} className="h-12 flex-1 rounded-lg border border-guest-line font-semibold">
+                Anulo
+              </button>
+              <button type="submit" disabled={busy} className="h-12 flex-[2] rounded-lg bg-tablio-olive font-semibold text-tablio-olive-ink disabled:opacity-50">
+                {busy ? "Duke krijuar…" : "Krijo llogarinë"}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="flex flex-col gap-4" data-testid="invite-done">
+            <div>
+              <h2 className="font-serif text-2xl font-medium tracking-[-0.02em]">{created.full_name} u shtua</h2>
+              <p className="mt-1 text-sm text-guest-muted">Jepjani këto të dhëna. Fjalëkalimi shfaqet vetëm tani – mund ta ndryshoni më vonë te “Ndrysho”.</p>
+            </div>
+            <dl className="flex flex-col gap-3 rounded-xl bg-guest-bg p-4">
+              <div>
+                <dt className="label-caps text-guest-faint">Email</dt>
+                <dd className="font-semibold">{created.email}</dd>
+              </div>
+              <div>
+                <dt className="label-caps text-guest-faint">Fjalëkalimi i përkohshëm</dt>
+                <dd className="font-mono text-xl font-semibold tracking-wide" data-testid="one-time-password">
+                  {created.temporary_password}
+                </dd>
+              </div>
+            </dl>
+            <div className="flex gap-2">
+              <button onClick={() => void copy()} className="h-12 flex-1 rounded-lg border border-guest-line font-semibold">
+                {copied ? "U kopjua ✓" : "Kopjo"}
+              </button>
+              <button onClick={onClose} className="h-12 flex-1 rounded-lg bg-tablio-olive font-semibold text-tablio-olive-ink">
+                Gati
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 

@@ -1,11 +1,12 @@
-/* Admin setup pages: tables & QR, branding with live preview (the tenant's configuration). */
+/* Admin setup pages: tables & QR, settings (read-only look, hours, timers) and inviting staff. */
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setCurrentSlug } from "./lib/tenant";
 import TablesPage from "./features/admin/TablesPage";
-import BrandingPage from "./features/admin/BrandingPage";
+import SettingsPage from "./features/admin/SettingsPage";
+import StaffPage from "./features/admin/StaffPage";
 import { TenantProvider } from "./lib/tenantConfig";
 import { tenantConfig } from "./test-tenant";
 
@@ -18,7 +19,7 @@ const ME = {
   full_name: "Owner",
   role: "owner",
   restaurant: { id: "r1", slug: "place", name: "Place" },
-  permissions: ["manage_tables", "branding", "orders_view", "reports"],
+  permissions: ["manage_tables", "edit_menu", "staff_manage", "orders_view", "reports"],
   is_device: false,
 };
 
@@ -140,86 +141,60 @@ describe("Tavolinat & QR", () => {
   });
 });
 
-describe("Pamja e markës", () => {
-  const config = tenantConfig({
-    slug: "place",
-    name: "Place",
-    guest: { tagline: "Peshk i freskët", intro: { sq: "Mirë se erdhët", en: "Welcome" } },
-  });
+describe("Cilësimet", () => {
+  const config = tenantConfig({ slug: "place", name: "Place", logo_url: "/media/r1/brand/logo.png" });
+  const settings = { kitchen_warn_min: 8, kitchen_late_min: 15, ticket_target_min: 15, stations: [], guest: { hours: { sq: "Çdo ditë", en: "Every day" } } };
   const routes = {
     "GET /tenant/config": () => json(config),
-    "PUT /restaurant/branding": (c: Call) => {
-      const b = c.body as Record<string, string>;
-      return json({ ...config, ...b, name: b.name ?? config.name });
-    },
+    "GET /restaurant/settings": () => json(settings),
+    "PUT /restaurant/settings": () => json(settings),
   };
 
-  it("previews the new name as you type and publishes only what changed", async () => {
+  it("shows the look read-only and saves hours and timers", async () => {
     stubApi(routes);
-    renderAt("branding", <BrandingPage />);
-    const name = (await screen.findByLabelText("Emri që shohin mysafirët")) as HTMLInputElement;
-    await waitFor(() => expect(name.value).toBe("Place"));
-    const publish = screen.getByRole("button", { name: "Publiko ndryshimet" }) as HTMLButtonElement;
-    expect(publish.disabled).toBe(true);
-    const preview = screen.getByTestId("branding-preview");
-    expect(within(preview).getByText("Mirë se erdhët")).toBeTruthy();
+    renderAt("settings", <SettingsPage />);
+    const brand = await screen.findByTestId("brand-readonly");
+    await waitFor(() => expect(within(brand).getByText("Place")).toBeTruthy());
+    expect(within(brand).getByRole("img").getAttribute("src")).toBe("/media/r1/brand/logo.png");
+    expect(screen.getByText("Për ndryshime të pamjes, kontaktoni Tablio.")).toBeTruthy();
+    // Nothing about the look can be edited
+    expect(within(brand).queryByRole("textbox")).toBeNull();
+    expect(screen.queryByText(/Publiko/)).toBeNull();
 
-    fireEvent.change(name, { target: { value: "Kafe Terra" } });
-    expect(screen.getByTestId("preview-name").textContent).toBe("Kafe Terra");
-    expect(publish.disabled).toBe(false);
-
-    fireEvent.click(publish);
+    const sq = (await screen.findByDisplayValue("Çdo ditë")) as HTMLTextAreaElement;
+    fireEvent.change(sq, { target: { value: "Çdo ditë 08–00" } });
+    const late = screen.getByLabelText(/Vonë/) as HTMLInputElement;
+    fireEvent.change(late, { target: { value: "5" } });
+    const save = screen.getByRole("button", { name: "Ruaj ndryshimet" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true); // late must be after warn
+    fireEvent.change(late, { target: { value: "20" } });
+    fireEvent.click(save);
     await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
-    expect(calls.find((c) => c.method === "PUT")!.body).toEqual({ name: "Kafe Terra" });
-    await waitFor(() => expect(publish.disabled).toBe(true));
-    // The reply is the new configuration: the page title follows at once, no reload
-    await waitFor(() => expect(document.title).toBe("Kafe Terra"));
+    expect(calls.find((c) => c.method === "PUT")!.body).toEqual({
+      kitchen_warn_min: 8,
+      kitchen_late_min: 20,
+      ticket_target_min: 15,
+      hours: { sq: "Çdo ditë 08–00", en: "Every day" },
+    });
   });
+});
 
-  it("won't publish an accent that fails WCAG AA, offers passing shades, and sends the font", async () => {
-    stubApi(routes);
-    renderAt("branding", <BrandingPage />);
-    const hex = (await screen.findByLabelText("Ngjyra (hex)")) as HTMLInputElement;
-    const publish = screen.getByRole("button", { name: "Publiko ndryshimet" }) as HTMLButtonElement;
-    fireEvent.change(hex, { target: { value: "#7A7A7A" } });
-    expect(screen.getByText(/Nuk publikohet/)).toBeTruthy();
-    expect(publish.disabled).toBe(true);
-    const suggestion = screen.getAllByRole("button").find((b) => /^#[0-9A-F]{6}$/.test(b.textContent ?? ""))!;
-    fireEvent.click(suggestion);
-    expect(publish.disabled).toBe(false);
-    fireEvent.click(screen.getByRole("radio", { name: /Fraunces/ }));
-    fireEvent.click(publish);
-    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
-    const sent = calls.find((c) => c.method === "PUT")!.body as Record<string, string>;
-    expect(sent.font_family).toBe("fraunces");
-    expect(sent.accent_color).toBe(suggestion.textContent);
-  });
-
-  it("sends the primary and secondary colours, and refuses one that isn't #RRGGBB", async () => {
-    stubApi(routes);
-    renderAt("branding", <BrandingPage />);
-    const primary = (await screen.findAllByRole("textbox")).find((i) => (i as HTMLInputElement).value === "#1F3A8A") as HTMLInputElement;
-    const publish = screen.getByRole("button", { name: "Publiko ndryshimet" }) as HTMLButtonElement;
-    fireEvent.change(primary, { target: { value: "navy" } });
-    expect(publish.disabled).toBe(true);
-    fireEvent.change(primary, { target: { value: "#183a3d" } });
-    fireEvent.click(publish);
-    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
-    expect(calls.find((c) => c.method === "PUT")!.body).toEqual({ primary_color: "#183A3D" });
-    await waitFor(() => expect(document.documentElement.style.getPropertyValue("--color-primary")).toBe("#183A3D"));
-  });
-
-  it("switches the preview language and resets unpublished edits", async () => {
-    stubApi(routes);
-    renderAt("branding", <BrandingPage />);
-    const name = (await screen.findByLabelText("Emri që shohin mysafirët")) as HTMLInputElement;
-    await waitFor(() => expect(name.value).toBe("Place"));
-    const langs = screen.getByRole("group", { name: "Gjuha e parapamjes" });
-    fireEvent.click(within(langs).getByRole("button", { name: "EN" }));
-    expect(within(screen.getByTestId("branding-preview")).getByText("Welcome")).toBeTruthy();
-
-    fireEvent.change(name, { target: { value: "X" } });
-    fireEvent.click(screen.getByRole("button", { name: "Anulo ndryshimet" }));
-    expect(name.value).toBe("Place");
+describe("Fto", () => {
+  it("adds a person at once and shows the one-time password", async () => {
+    stubApi({
+      "GET /tenant/config": () => json(tenantConfig({ slug: "place" })),
+      "POST /manager/staff": (c: Call) =>
+        json({ id: "n1", ...(c.body as object), active: true, created_at: "2026-12-08T10:00:00Z", table_numbers: [], temporary_password: "abcd-EFGH-2345" }, 201),
+    });
+    renderAt("staff", <StaffPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /Fto/ }));
+    const dialog = screen.getByRole("dialog", { name: "Fto në ekip" });
+    expect(within(dialog).queryByLabelText(/Fjalëkalimi/)).toBeNull(); // no password to invent
+    fireEvent.change(within(dialog).getByLabelText("Emri"), { target: { value: "Arta" } });
+    fireEvent.change(within(dialog).getByLabelText("Email"), { target: { value: " arta@place.al " } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kuzhinë" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Krijo llogarinë" }));
+    expect((await screen.findByTestId("one-time-password")).textContent).toBe("abcd-EFGH-2345");
+    expect(calls.find((c) => c.method === "POST")!.body).toEqual({ full_name: "Arta", email: "arta@place.al", role: "kitchen" });
   });
 });

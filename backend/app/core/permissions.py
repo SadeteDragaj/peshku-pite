@@ -12,9 +12,10 @@ the matrix below and fails if a route under ``/api`` has no policy.
 | Reassign tables / pause orders   |  ✓    |  ✓      |   –    |   –     |
 | Reports                          |  ✓    |  ✓      |  own   |   –     |
 | Staff management                 |  ✓    |  ✓*     |   –    |   –     |
-| Branding                         |  ✓    |  –      |   –    |   –     |
 
 \\* A manager can add and manage waiters and kitchen staff only (``can_manage_role``).
+
+Branding (name, logo, colours, font) is no one's permission: Tablio sets it in the database.
 """
 
 from __future__ import annotations
@@ -39,7 +40,6 @@ class Perm(StrEnum):
     REPORTS = "reports"
     REPORTS_OWN = "reports_own"
     STAFF_MANAGE = "staff_manage"
-    BRANDING = "branding"
     # Supporting permissions (not rows of the matrix, needed to do the job)
     ORDERS_VIEW = "orders_view"  # see orders and the menu (every staff screen)
     PLACE_ORDER = "place_order"  # staff entering an order for a table
@@ -67,7 +67,7 @@ _MANAGER = {
 } | _EVERY_STAFF
 
 ROLE_PERMS: dict[str, frozenset[Perm]] = {
-    Role.OWNER: frozenset(_MANAGER | {Perm.BRANDING}),
+    Role.OWNER: frozenset(_MANAGER),
     Role.MANAGER: frozenset(_MANAGER),
     Role.WAITER: frozenset(_EVERY_STAFF | {Perm.ORDER_SERVE, Perm.REPORTS_OWN, Perm.PLACE_ORDER, Perm.FLOOR}),
     Role.KITCHEN: frozenset(_EVERY_STAFF | {Perm.TOGGLE_SOLD_OUT, Perm.ORDER_PREP}),

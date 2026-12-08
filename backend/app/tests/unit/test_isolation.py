@@ -380,8 +380,8 @@ async def test_token_cannot_be_pointed_at_another_restaurant(client: AsyncClient
 @pytest.mark.asyncio
 async def test_owner_settings_touch_only_own_restaurant(client: AsyncClient, two):
     before = await _snapshot_b()
-    resp = await client.put("/api/restaurant/branding", headers=two, json={"primary_color": "#112233"})
-    assert resp.status_code == 200 and resp.json()["primary_color"] == "#112233"
+    resp = await client.put("/api/restaurant/settings", headers=two, json={"hours": {"sq": "08–16", "en": "8–4"}})
+    assert resp.status_code == 200 and resp.json()["guest"]["hours"]["en"] == "8–4"
     resp = await client.put("/api/restaurant/settings", headers=two, json={"kitchen_warn_min": 6})
     assert resp.status_code == 200 and resp.json()["kitchen_warn_min"] == 6
     resp = await client.put("/api/restaurant/ordering-paused", headers=two, json={"paused": True})
@@ -443,7 +443,6 @@ CREATES_OWN_ROWS = {  # only ever create rows in the caller's restaurant (auto-s
     ("POST", "/api/media/{kind}"),
 }
 OWN_RESTAURANT_ONLY = {  # act on the caller's own tenant row – test_owner_settings_touch_only_own_restaurant
-    ("PUT", "/api/restaurant/branding"),
     ("PUT", "/api/restaurant/settings"),
     ("PUT", "/api/restaurant/ordering-paused"),
 }

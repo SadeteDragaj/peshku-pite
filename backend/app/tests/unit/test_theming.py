@@ -67,28 +67,36 @@ def test_mid_tones_that_fail_aa_are_refused_with_passing_suggestions():
 
 
 @pytest.mark.asyncio
-async def test_branding_rejects_low_contrast_accents_and_unknown_fonts(client: AsyncClient, crew):
-    res = await client.put("/api/restaurant/branding", json={"accent_color": "#7A7A7A"}, headers=OWNER)
-    assert res.status_code == 422 and "4.5:1" in res.text
-    res = await client.put("/api/restaurant/branding", json={"font_family": "comic-sans"}, headers=OWNER)
-    assert res.status_code == 422
-    res = await client.put("/api/restaurant/branding", json={"primary_color": "navy"}, headers=OWNER)
-    assert res.status_code == 422
-    res = await client.put("/api/restaurant/branding", json={"accent": "#1b4d8c"}, headers=OWNER)
-    assert res.status_code == 422  # old field name: an error, not silently ignored
-    res = await client.put(
-        "/api/restaurant/branding", json={"accent_color": "#1b4d8c", "font_family": "fraunces"}, headers=OWNER
-    )
-    assert res.status_code == 200 and res.json()["accent_color"] == "#1B4D8C"
+async def test_restaurants_cannot_change_their_look(client: AsyncClient, crew):
+    """Name, logo, colours and font are set by Tablio (database / CLI), never from the admin."""
+    for body in ({"accent_color": "#1B4D8C"}, {"logo_url": "/x.png"}, {"name": "New"}):
+        res = await client.put("/api/restaurant/branding", json=body, headers=OWNER)
+        assert res.status_code in (404, 405)
+    for kind in ("logo", "cover"):
+        res = await client.post(f"/api/media/{kind}", files={"file": ("l.png", _image(), "image/png")}, headers=OWNER)
+        assert res.status_code == 422  # not an upload kind any more
+
+
+async def _set_look(**values):
+    from app.core.tenant import system_scope
+    from app.core.tenant_resolver import cache
+    from app.models.tenant import Tenant
+    from app.tests.conftest import async_session_test
+
+    async with async_session_test() as db:
+        with system_scope():
+            tenant = await db.get(Tenant, TENANT_A.tenant_id)
+            for k, v in values.items():
+                setattr(tenant, k, v)
+            await db.commit()
+    cache.invalidate()
 
 
 @pytest.mark.asyncio
 async def test_the_public_config_carries_a_ready_theme(client: AsyncClient, crew):
     t = (await client.get("/api/guest/restaurant")).json()
     assert (t["accent_color"], t["accent_ink"], t["font_family"]) == ("#3F4A3A", "#FFFFFF", "fraunces")  # defaults
-    await client.put(
-        "/api/restaurant/branding", json={"accent_color": "#1B4D8C", "font_family": "lora"}, headers=OWNER
-    )
+    await _set_look(accent_color="#1B4D8C", font_family="lora")
     t = (await client.get("/api/guest/restaurant")).json()
     assert (t["accent_color"], t["accent_ink"], t["font_family"]) == ("#1B4D8C", theme.WHITE, "lora")
     assert "Lora" in t["font_stack"]
@@ -102,14 +110,14 @@ def test_status_colours_are_not_themeable():
 @pytest.mark.asyncio
 async def test_upload_is_resized_stripped_and_stored_under_the_restaurant(client: AsyncClient, crew, media_root):
     res = await client.post(
-        "/api/media/cover",
+        "/api/media/item",
         files={"file": ("c.jpg", _image("JPEG", (4000, 2000), exif=True), "image/jpeg")},
         headers=OWNER,
     )
     assert res.status_code == 201, res.text
     body = res.json()
-    assert body["url"].startswith(f"/media/{TENANT_A.tenant_id}/cover/") and body["url"].endswith(".webp")
-    assert (body["width"], body["height"]) == (2000, 1000)
+    assert body["url"].startswith(f"/media/{TENANT_A.tenant_id}/item/") and body["url"].endswith(".webp")
+    assert body["width"] < 4000 and body["width"] == 2 * body["height"]
     path = media_root / Path(body["url"]).relative_to("/media")
     assert path.exists()
     saved = Image.open(path)
@@ -117,14 +125,9 @@ async def test_upload_is_resized_stripped_and_stored_under_the_restaurant(client
 
 
 @pytest.mark.asyncio
-async def test_dish_photos_get_a_small_copy_and_logos_keep_transparency(client: AsyncClient, crew, media_root):
+async def test_dish_photos_get_a_small_copy(client: AsyncClient, crew, media_root):
     res = await client.post("/api/media/item", files={"file": ("d.png", _image(), "image/png")}, headers=MANAGER)
     assert res.status_code == 201 and res.json()["small_url"].endswith("-480.webp")
-    res = await client.post(
-        "/api/media/logo", files={"file": ("l.png", _image(mode="RGBA", size=(800, 800)), "image/png")}, headers=OWNER
-    )
-    logo = Image.open(media_root / Path(res.json()["url"]).relative_to("/media"))
-    assert logo.size == (512, 512) and logo.mode == "RGBA"
 
 
 @pytest.mark.asyncio
@@ -138,9 +141,6 @@ async def test_uploads_refuse_non_images_and_respect_roles(client: AsyncClient, 
     assert (
         await client.post("/api/media/item", files={"file": ("x.gif", gif.getvalue(), "image/gif")}, headers=OWNER)
     ).status_code == 422
-    assert (
-        await client.post("/api/media/logo", files={"file": ("l.png", _image(), "image/png")}, headers=MANAGER)
-    ).status_code == 403
     assert (
         await client.post("/api/media/item", files={"file": ("d.png", _image(), "image/png")}, headers=WAITER)
     ).status_code == 403
@@ -167,16 +167,12 @@ def test_image_links_from_another_restaurant_or_odd_schemes_are_refused():
 
 
 @pytest.mark.asyncio
-async def test_menu_and_branding_refuse_another_restaurants_images(client: AsyncClient, crew):
+async def test_menu_refuses_another_restaurants_images(client: AsyncClient, crew):
     stolen = "/media/some-other-restaurant/item/abc.webp"
     res = await client.post(
         "/api/menu/items", json={"category_id": "c", "name": "Q", "price": 5, "image_url": stolen}, headers=OWNER
     )
     assert res.status_code == 422
-    res = await client.put("/api/restaurant/branding", json={"logo_url": stolen}, headers=OWNER)
-    assert res.status_code == 422
-    own = f"/media/{TENANT_A.tenant_id}/logo/x.webp"
-    assert (await client.put("/api/restaurant/branding", json={"logo_url": own}, headers=OWNER)).status_code == 200
 
 
 @pytest.mark.asyncio

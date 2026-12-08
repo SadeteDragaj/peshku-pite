@@ -210,7 +210,8 @@ It checks everything first (slug format and reserved words, colours, the accent'
 feature names, slug / subdomain / email not taken), then in one transaction inserts the tenants
 row and the owner, creates the uploads folder `MEDIA_ROOT/<tenant id>/` and prints the URLs and a
 **temporary password** (shown once – the owner signs in at `/login` and changes it). Then the owner
-adds the logo, menu, tables and staff from `/{slug}/admin`.
+adds the menu, tables and staff from `/{slug}/admin`. The logo goes into `MEDIA_ROOT/<tenant id>/`
+and its path into `tenants.logo_url` – restaurants can't change their look themselves.
 
 Other commands: `set-active <slug> on|off`, `check-tenant <slug>`, `sync-assets` (copies
 `backend/tenant_assets/<slug>/` into that tenant's uploads, never overwriting – also done at start).
@@ -235,7 +236,7 @@ FROM tenants WHERE slug = 'kafe-terra';
 COMMIT;
 ```
 
-Then `mkdir -p media/<tenant id>` (or upload the logo from the branding page, which creates it).
+Then `mkdir -p media/<tenant id>` and copy the logo and cover there.
 Editing a tenant by SQL (colours, features…) is fine too; running servers pick it up within
 `TENANT_CACHE_SECONDS`.
 
@@ -342,7 +343,8 @@ after 2 idle minutes – a guest's phone stays where it is.
 [Public configuration](#public-configuration)): logo, cover, accent, heading font and the guest
 texts in `settings.guest` (`tagline`, `address`, `instagram`, and `{"sq": "…", "en": "…"}` for
 `intro`, `about`, `hours`, `highlights`). All are optional; with no logo the tablet shows the
-name's initials. The owner edits them in Admin → Pamja e markës.
+name's initials. Tablio sets the look (name, logo, colours, font) in the database or with the CLI;
+restaurants see it read-only in Admin → Cilësimet and edit only their opening hours there.
 
 Main buttons use the tenant's **primary** colour (text colour picked for contrast), small
 highlights (counts, the called-waiter state) its **accent**, headings its **font**. Status colours
@@ -351,20 +353,20 @@ themeable.
 
 **Contrast (WCAG AA).** Text on the accent is picked automatically: the platform ink `#16181A` or
 white, whichever contrasts more. Some accents are too mid-tone for either; when the button text
-would fall below 4.5:1, `PUT /api/restaurant/branding` answers `422` and names the nearest darker
-and lighter shades that pass. The branding page runs the same check live and offers those shades.
+would fall below 4.5:1, `add-tenant --accent` refuses it and names the nearest darker and lighter
+shades that pass; `check-tenant` reports one set by SQL.
 
 **Fonts** are self-hosted from `@fontsource` (OFL licence); no font CDN is used. Every screen loads
 Fraunces (headings) and Manrope (text). A guest screen also loads its restaurant's heading font
 (a separate chunk). Body text always stays Manrope.
 
-**Image uploads.** `POST /api/media/{kind}` (multipart field `file`):
-- **Permissions:** `logo` and `cover` need the branding permission (owners); `item` (dish photo)
-  needs the menu permission.
+**Image uploads.** `POST /api/media/item` (multipart field `file`):
+- **Permissions:** dish photos only, with the menu permission. Logos and covers are not uploaded
+  by restaurants.
 - **Checks:** the server decodes the file, so only real JPEG, PNG or WebP images are accepted, at
   most 40 MP and 10 MB.
 - **Processing:** it turns the image upright and strips metadata (EXIF/GPS). It then resizes it:
-  logo 512 px, cover 2000 px, dish 1200 px plus a 480 px copy that menu cards use via `srcset`.
+  dish 1200 px plus a 480 px copy that menu cards use via `srcset`.
   The result is saved as WebP.
 - **Storage:** files go to `MEDIA_ROOT/<tenant_id>/<kind>/<random>.webp` and are served with
   a one-year immutable cache.
@@ -444,9 +446,9 @@ Sections are shown by permission:
 | Menyja | categories, items (photo URL, SQ/EN, sizes, station, allergens, option groups, availability), kitchen timers and stations | `/api/menu/…`, `/api/restaurant/settings` |
 | Tavolinat & QR | zones, tables, QR preview, printable QR (A6 or 6 per A4 PDF), link copy, key rotation, waiter assignment, devices | `/api/tables/…` |
 | Porositë | order history with date / status / table / waiter filters | `GET /api/orders/` |
-| Stafi | accounts, roles, guest reviews | `/api/manager/staff` |
+| Stafi | accounts, roles, guest reviews; **Fto** adds a person at once (name, email, role) and shows a one-time password to copy – no email is sent | `/api/manager/staff` |
 | Raportet | day / week / month revenue, best and worst sellers, peak-hours heatmap, by waiter and station, CSV and PDF export | `GET /api/manager/reports`, `/reports/export` |
-| Pamja e markës | name, texts SQ/EN, primary / secondary / accent colours, font, logo / favicon / cover with a live tablet preview (owner) | `PUT /api/restaurant/branding` |
+| Cilësimet | logo and name read-only (“Për ndryshime të pamjes, kontaktoni Tablio.”), languages, opening hours SQ/EN, ticket timers | `/api/restaurant/settings` |
 
 Every admin screen has loading, empty, offline/error and no-access states.
 

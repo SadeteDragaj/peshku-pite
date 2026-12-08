@@ -29,7 +29,7 @@ export const SECTIONS: Section[] = [
   { path: "orders", label: "Porositë", perm: "orders_view", icon: I("M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6") },
   { path: "staff", label: "Stafi", perm: "staff_manage", icon: I("M16 19v-1a4 4 0 0 0-8 0v1M12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM20 19v-1a3 3 0 0 0-2-2.8M17 5.2a3 3 0 0 1 0 5.6") },
   { path: "reports", label: "Raportet", perm: "reports", icon: I("M4 20V10M10 20V4M16 20v-7M22 20H2") },
-  { path: "branding", label: "Pamja e markës", perm: "branding", icon: I("M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-1-.8-1.4-.8-2.4 0-1 .8-1.6 1.8-1.6H17a4 4 0 0 0 4-4c0-4.6-4-8.4-9-8.4zM7.5 11.5h.01M10.5 7.5h.01M15.5 7.5h.01") },
+  { path: "settings", label: "Cilësimet", perm: "edit_menu", icon: I("M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z") },
 ];
 
 export const allowedSections = (me: Me | null) => SECTIONS.filter((s) => can(me, s.perm));
@@ -186,7 +186,7 @@ export function Guard({ perm, children }: { perm: string; children: ReactNode })
       <div className="p-8">
         <div role="alert" className="mx-auto max-w-md rounded-xl border border-guest-line bg-tablio-card p-8 text-center">
           <p className="font-serif tracking-[-0.015em] text-lg font-medium">Nuk keni qasje</p>
-          <p className="mt-1 text-guest-muted">Kjo pjesë është për {perm === "branding" ? "pronarin" : "menaxherët"} e restorantit.</p>
+          <p className="mt-1 text-guest-muted">Kjo pjesë është për menaxherët e restorantit.</p>
         </div>
       </div>
     );

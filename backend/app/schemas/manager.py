@@ -19,12 +19,15 @@ class StaffMember(BaseModel):
     active: bool
     created_at: datetime
     table_numbers: list[int] = []
+    # Only in the reply to "Fto" when the server chose the password: shown once, never stored
+    temporary_password: str | None = None
 
 
 class StaffCreate(BaseModel):
     email: EmailStr
     full_name: str = Field(min_length=1, max_length=120)
-    password: str = Field(min_length=8, max_length=128)
+    # Left out ("Fto"): the server makes a one-time password and returns it once
+    password: str | None = Field(default=None, min_length=8, max_length=128)
     role: StaffRole = "waiter"
 
 

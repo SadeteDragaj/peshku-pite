@@ -54,10 +54,12 @@ afterEach(() => {
 });
 
 describe("admin sections", () => {
-  it("shows owners branding and billing, managers neither", () => {
+  it("has settings but no branding page for anyone, and no billing", () => {
     const owner = allowedSections(me("owner", ["reports", "edit_menu", "manage_tables", "orders_view", "staff_manage", "branding", "billing"]));
     const manager = allowedSections(me("manager", ["reports", "edit_menu", "manage_tables", "orders_view", "staff_manage"]));
-    expect(owner.map((s) => s.path)).toContain("branding");
+    expect(owner.map((s) => s.path)).not.toContain("branding");
+    expect(owner.map((s) => s.path)).toContain("settings");
+    expect(manager.map((s) => s.path)).toContain("settings");
     expect(manager.map((s) => s.path)).not.toContain("billing");
     expect(manager[0].path).toBe("live");
   });

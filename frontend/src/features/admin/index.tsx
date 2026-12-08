@@ -3,11 +3,11 @@
 import { Route } from "react-router-dom";
 import { MANAGERS, RequireStaff } from "../staff/StaffShell";
 import { AdminIndex, AdminLayout, Guard } from "./AdminShell";
-import BrandingPage from "./BrandingPage";
 import LivePage from "./LivePage";
 import MenuPage from "./MenuPage";
 import OrdersPage from "./OrdersPage";
 import ReportsPage from "./ReportsPage";
+import SettingsPage from "./SettingsPage";
 import StaffPage from "./StaffPage";
 import TablesPage from "./TablesPage";
 
@@ -18,7 +18,7 @@ const PAGES: [string, string, () => JSX.Element][] = [
   ["orders", "orders_view", OrdersPage],
   ["staff", "staff_manage", StaffPage],
   ["reports", "reports", ReportsPage],
-  ["branding", "branding", BrandingPage],
+  ["settings", "edit_menu", SettingsPage],
 ];
 
 export const adminRoutes = (
