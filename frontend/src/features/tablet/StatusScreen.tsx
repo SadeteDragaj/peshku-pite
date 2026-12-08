@@ -69,7 +69,7 @@ export default function StatusScreen() {
               <div className="flex flex-wrap items-center gap-3">
                 <Icon.Clock size={22} className="flex-none animate-pulse text-guest-muted" />
                 <span className="flex-1 font-display tracking-[-0.02em] text-xl font-medium">{t.queuedTitle}</span>
-                <span className="rounded-full bg-guest-chip px-3 py-1 text-sm font-semibold text-guest-muted">{t.queuedBadge}</span>
+                <span className="rounded-pill bg-guest-chip px-3 py-1 text-sm font-semibold text-guest-muted">{t.queuedBadge}</span>
                 <span className="text-[17px] font-semibold">{eur(cartTotal(q.lines))}</span>
               </div>
               <p className="text-[15px] text-guest-muted">{t.queuedBody}</p>
@@ -236,13 +236,13 @@ function Suggestion({ onPick }: { onPick: (i: MenuItem) => void }) {
   if (!pick) return null;
   return (
     <button onClick={() => onPick(pick)} className="flex items-center gap-3.5 rounded-card bg-guest-card shadow-soft p-3 text-left">
-      <DishPhoto item={pick} className="h-16 w-16 flex-none rounded-[16px]" />
+      <DishPhoto item={pick} className="h-16 w-16 flex-none rounded-g-sm" />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="label-caps text-guest-muted">{t.youMightLike}</span>
         <span className="truncate font-semibold">{itemName(pick, lang)}</span>
         <span className="text-sm text-guest-muted">{eur(fromPrice(pick))}</span>
       </span>
-      <span className="flex h-11 w-11 flex-none items-center justify-center rounded-[16px] bg-guest-accent text-guest-accent-ink">
+      <span className="flex h-11 w-11 flex-none items-center justify-center rounded-g-sm bg-guest-accent text-guest-accent-ink">
         <Icon.Plus size={20} />
       </span>
     </button>

@@ -62,7 +62,7 @@ export default function ReviewScreen() {
               data-testid="review-line"
               className="flex flex-wrap gap-3 rounded-card bg-guest-card shadow-soft p-3 sm:flex-nowrap sm:gap-4 sm:p-4"
             >
-              <DishPhoto item={l.item} className="h-[72px] w-[72px] flex-none rounded-[14px] sm:h-[88px] sm:w-[88px]" />
+              <DishPhoto item={l.item} className="h-[72px] w-[72px] flex-none rounded-g-sm sm:h-[88px] sm:w-[88px]" />
               <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <span className="font-display tracking-[-0.02em] text-[17px] font-medium sm:text-[19px]">{itemName(l.item, lang)}</span>
                 <LineDetails line={l} />
@@ -89,7 +89,7 @@ export default function ReviewScreen() {
               onChange={(e) => setOrderNote(e.target.value)}
               placeholder={t.orderNotePh}
               maxLength={300}
-              className="h-12 rounded-[16px] border border-guest-line bg-guest-bg px-4 text-base outline-none focus:border-guest-ink"
+              className="h-12 rounded-g-sm border border-guest-line bg-guest-bg px-4 text-base outline-none focus:border-guest-ink"
             />
           </label>
         </section>
@@ -105,7 +105,7 @@ export default function ReviewScreen() {
               <span className="text-lg font-semibold">{t.total}</span>
               <span className="tabular-nums text-[32px] font-semibold tracking-tight md:text-[36px]">{eur(total)}</span>
             </div>
-            <p className="flex gap-2.5 rounded-[16px] bg-guest-chip p-3.5 text-[15px] leading-snug text-guest-muted">
+            <p className="flex gap-2.5 rounded-g-sm bg-guest-chip p-3.5 text-[15px] leading-snug text-guest-muted">
               <Icon.Info size={20} className="mt-px flex-none" />
               <span>{t.goesToKitchen}</span>
             </p>

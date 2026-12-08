@@ -13,13 +13,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.security import Role, hash_password
 from app.core.tenant import system_scope, tenant_scope
-from app.core.tenant_config import FEATURE_KEYS, Features, TenantSettings
+from app.core.tenant_config import FEATURE_KEYS, Features, GuestStyle, TenantSettings, read_settings, write_settings
 from app.core.tenant_resolver import TenantRef
 from app.models.tenant import RESERVED_SLUGS, Tenant
 from app.models.user import User
@@ -185,9 +186,25 @@ async def create(db: AsyncSession, new: NewTenant) -> Created:
     return Created(tenant, owner, password)
 
 
+def check_style(tenant: Tenant, changes: dict) -> dict:
+    """*tenant*'s guest style with *changes* applied, checked; TenantError says what is wrong."""
+    unknown = sorted(set(changes) - set(GuestStyle.model_fields))
+    if unknown:
+        raise TenantError("style", f"unknown: {', '.join(unknown)}")
+    current = read_settings(tenant.settings).style.model_dump()
+    try:
+        return GuestStyle.model_validate({**current, **changes}).model_dump()
+    except ValidationError as e:
+        raise TenantError("style", "; ".join(err["msg"].removeprefix("Value error, ") for err in e.errors())) from e
+
+
 def update(tenant: Tenant, changes: dict) -> dict:
     """Apply checked *changes* to *tenant*; returns what actually changed (for the audit log)."""
+    changes = dict(changes)
+    style = changes.pop("style", None)
     checked = {}
+    if style is not None:
+        new_style = check_style(tenant, style)
     for key, value in changes.items():
         if key not in EDITABLE:
             raise TenantError(key, "can't be changed here")
@@ -195,4 +212,7 @@ def update(tenant: Tenant, changes: dict) -> dict:
     changed = {k: v for k, v in checked.items() if getattr(tenant, k) != v}
     for key, value in changed.items():
         setattr(tenant, key, value)
+    if style is not None and new_style != read_settings(tenant.settings).style.model_dump():
+        write_settings(tenant, style=new_style)
+        changed["style"] = new_style
     return changed

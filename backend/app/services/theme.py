@@ -1,9 +1,11 @@
-"""Tenant theming: the accent colour, the text on it, and the heading font.
+"""Tenant theming: the accent colour, the text on it, the fonts and the guest app's style.
 
-Only these are themeable; status colours (new / preparing / ready / bill / alert) are fixed by
-the platform. Text on the accent is the platform ink or white, whichever contrasts more. An
+The guest app's style (``settings.style``): background and text colour, corners, shadows, body
+and label font, heading weight. Status colours (new / preparing / ready / bill / alert) are fixed
+by the platform. Text on the accent is the platform ink or white, whichever contrasts more. An
 accent where neither reaches WCAG AA for normal text (4.5:1) is refused, with the nearest darker
-and lighter shades that pass as suggestions.
+and lighter shades that pass as suggestions; so is a text colour that doesn't read on the
+background.
 """
 
 from __future__ import annotations
@@ -24,8 +26,20 @@ FONTS: dict[str, tuple[str, str]] = {
     "fraunces": ("Fraunces", "'Fraunces Variable', 'Fraunces', Georgia, serif"),
     "lora": ("Lora", "'Lora Variable', 'Lora', Georgia, serif"),
     "dm-serif-display": ("DM Serif Display", "'DM Serif Display', Georgia, serif"),
+    "newsreader": ("Newsreader", "'Newsreader Variable', 'Newsreader', Georgia, serif"),
 }
 DEFAULT_FONT = "fraunces"
+
+# Guest body text and the small capital labels (mirror of frontend features/tablet/fonts.ts)
+BODY_FONTS: dict[str, str] = {
+    "manrope": "Manrope",
+    "instrument-sans": "Instrument Sans",
+    "inter": "Inter",
+}
+DEFAULT_BODY_FONT = "manrope"
+LABEL_FONTS: dict[str, str] = {"body": "Same as body text", "dm-mono": "DM Mono"}
+CORNERS = ("rounded", "soft", "square")
+HEADING_WEIGHTS = ("light", "regular", "medium", "bold")
 
 
 def _rgb(hex_: str) -> tuple[int, int, int]:
@@ -108,3 +122,14 @@ def theme(branding: dict | None) -> dict:
         "logo_url": b.get("logo_url") or "",
         "cover_url": b.get("cover_url") or "",
     }
+
+
+def check_surface(background: str, text: str) -> None:
+    """Background and text colour of the guest app: text must read (WCAG AA, 4.5:1)."""
+    for value in (background, text):
+        if not HEX.match(value):
+            raise ValueError("colour must look like #1A2B3C")
+    ratio = contrast(background, text)
+    if ratio < AA:
+        raise ValueError(f"text on the background reaches only {ratio:.2f}:1 (WCAG AA needs 4.5:1)")
+

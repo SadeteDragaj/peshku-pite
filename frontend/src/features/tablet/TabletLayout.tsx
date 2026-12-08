@@ -172,14 +172,14 @@ export default function TabletLayout() {
         <div
           role="status"
           data-testid="conn-banner"
-          className="fixed left-1/2 top-4 z-50 flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2 rounded-full bg-guest-ink px-5 py-2.5 text-[15px] font-semibold text-guest-card"
+          className="fixed left-1/2 top-4 z-50 flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2 rounded-pill bg-guest-ink px-5 py-2.5 text-[15px] font-semibold text-guest-card"
         >
           <span className="h-2.5 w-2.5 flex-none animate-pulse rounded-full bg-status-preparing" />
           {conn === "live" ? t.queuedTitle : t.reconnecting}
         </div>
       )}
       {phase === "offline" && (
-        <div className="fixed left-1/2 top-4 z-50 flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2 rounded-full bg-guest-ink px-5 py-2.5 text-[15px] font-semibold text-guest-card">
+        <div className="fixed left-1/2 top-4 z-50 flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2 rounded-pill bg-guest-ink px-5 py-2.5 text-[15px] font-semibold text-guest-card">
           <Icon.Info size={18} /> {t.offline}
         </div>
       )}

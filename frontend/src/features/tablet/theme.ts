@@ -98,3 +98,105 @@ export function initials(name: string): string {
   const words = name.replace(/[^\p{L}\p{N} ]/gu, " ").split(/\s+/).filter(Boolean);
   return (words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "?").slice(0, 2)).toUpperCase();
 }
+
+/* ------------------------------------------------------------------------------------------
+ * The guest app's style (settings.style, mirror of backend GuestStyle): background and text
+ * colour, corners, shadows, body / label font, heading weight. Applied only inside `.kiosk`
+ * (every guest screen), never to staff screens.
+ * ---------------------------------------------------------------------------------------- */
+
+export type Corners = "rounded" | "soft" | "square";
+export type HeadingWeight = "" | "light" | "regular" | "medium" | "bold";
+
+export interface GuestStyle {
+  background: string;
+  text: string;
+  corners: Corners;
+  shadows: boolean;
+  body_font: string;
+  label_font: string;
+  heading_weight: HeadingWeight;
+}
+
+export const DEFAULT_STYLE: GuestStyle = {
+  background: "",
+  text: "",
+  corners: "rounded",
+  shadows: true,
+  body_font: "manrope",
+  label_font: "body",
+  heading_weight: "",
+};
+
+/** Corner radii per style: cards, sheets, large / medium / small boxes, pills and buttons. */
+export const RADII: Record<Corners, Record<"card" | "sheet" | "lg" | "md" | "sm" | "pill", string>> = {
+  rounded: { card: "24px", sheet: "32px", lg: "26px", md: "20px", sm: "16px", pill: "9999px" },
+  soft: { card: "12px", sheet: "16px", lg: "12px", md: "10px", sm: "8px", pill: "12px" },
+  square: { card: "0px", sheet: "0px", lg: "0px", md: "0px", sm: "0px", pill: "2px" },
+};
+
+const WEIGHTS: Record<Exclude<HeadingWeight, "">, number> = { light: 300, regular: 400, medium: 500, bold: 650 };
+
+const channels = (hex: string) => (rgb(hex) ?? [0, 0, 0]).join(" ");
+
+/** The furthest step from *text* toward *bg* that still reaches *ratio* on every background given. */
+function readable(text: string, bg: string, on: string[], ratio: number, most: number): string {
+  let best = text;
+  for (let a = 0.02; a <= most + 1e-9; a += 0.02) {
+    const c = mix(text, bg, a);
+    if (on.every((b) => contrast(c, b) >= ratio)) best = c;
+    else break;
+  }
+  return best;
+}
+
+/** Card, chip, lines and muted / faint text derived from a background and a text colour. Muted
+ * text keeps WCAG AA (4.5:1) on the background and on cards; faint keeps 3:1. */
+export function surfaces(background: string, text: string): Record<string, string> {
+  const bg = accentOf(background);
+  const ink = accentOf(text);
+  const light = luminance(rgb(bg)!) > 0.35;
+  const card = light ? mix(bg, WHITE, 0.45) : mix(bg, ink, 0.06);
+  return {
+    bg,
+    card,
+    chip: mix(bg, ink, 0.07),
+    line: mix(bg, ink, 0.16),
+    "line-strong": mix(bg, ink, 0.24),
+    ink,
+    muted: readable(ink, bg, [bg, card], AA, 0.5),
+    faint: readable(ink, bg, [bg, card], 3, 0.65),
+    shadow: ink,
+  };
+}
+
+/** CSS for the restaurant's guest style, scoped to `.kiosk` (or *scope*, e.g. the console's
+ * preview); "" when it is all Tablio's default. */
+export function guestStyleCss(
+  style: Partial<GuestStyle> | null | undefined,
+  bodyFamily = "",
+  labelFamily = "",
+  scope = ":root .kiosk",
+): string {
+  const s = { ...DEFAULT_STYLE, ...(style ?? {}) };
+  const vars: string[] = [];
+  if (s.background && s.text) {
+    for (const [name, value] of Object.entries(surfaces(s.background, s.text))) vars.push(`--t-${name}: ${channels(value)}`);
+  }
+  if (s.corners !== "rounded") {
+    for (const [name, value] of Object.entries(RADII[s.corners] ?? RADII.rounded)) vars.push(`--g-r-${name}: ${value}`);
+  }
+  if (!s.shadows) {
+    vars.push("--g-shadow-soft: 0 0 0 1px rgb(var(--t-line))");
+    vars.push("--g-shadow-lift: 0 0 0 1px rgb(var(--t-line)), 0 24px 60px -30px rgb(var(--t-shadow) / .35)");
+  }
+  if (bodyFamily) vars.push(`font-family: ${bodyFamily}`);
+  const rules = vars.length ? [`${scope} { ${vars.join("; ")}; }`] : [];
+  if (s.heading_weight && WEIGHTS[s.heading_weight]) {
+    rules.push(`${scope} .font-display { font-weight: ${WEIGHTS[s.heading_weight]} !important; }`);
+  }
+  if (labelFamily) {
+    rules.push(`${scope} .label-caps { font-family: ${labelFamily}; font-weight: 500; letter-spacing: 0.14em; }`);
+  }
+  return rules.join("\n");
+}

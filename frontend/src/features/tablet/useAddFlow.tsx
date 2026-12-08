@@ -101,8 +101,8 @@ function AgeCheck({ draft, onYes, onNo }: { draft: LineDraft; onYes: () => void;
       </div>
       <h2 className="font-display text-[34px] font-medium tracking-[-0.02em]">{t.ageTitle}</h2>
       <p className="max-w-[440px] text-[17px] leading-normal text-guest-muted">{t.ageBody}</p>
-      <div className="flex items-center gap-3.5 self-stretch rounded-[20px] border border-guest-line bg-guest-bg py-3 pl-3 pr-4">
-        <DishPhoto item={draft.item} className="h-14 w-14 flex-none rounded-[16px]" />
+      <div className="flex items-center gap-3.5 self-stretch rounded-g-md border border-guest-line bg-guest-bg py-3 pl-3 pr-4">
+        <DishPhoto item={draft.item} className="h-14 w-14 flex-none rounded-g-sm" />
         <span className="flex-1 text-left text-[17px] font-semibold">
           {draft.qty}× {itemName(draft.item, lang)}
         </span>
@@ -134,9 +134,9 @@ function SoldOutSheet({ item, onPick, onClose }: { item: MenuItem; onPick: (i: M
   return (
     <Modal label={t.soldOutTonight} onClose={onClose} className="flex flex-col gap-5 p-6 sm:w-[700px] md:gap-[22px] md:p-9">
       <div className="flex items-center gap-5">
-        <DishPhoto item={item} dim className="h-28 w-28 flex-none rounded-[18px]" />
+        <DishPhoto item={item} dim className="h-28 w-28 flex-none rounded-g-md" />
         <div className="flex flex-col gap-2">
-          <span className="self-start rounded-full bg-guest-chip px-3 py-1 text-[13px] font-semibold text-guest-muted">
+          <span className="self-start rounded-pill bg-guest-chip px-3 py-1 text-[13px] font-semibold text-guest-muted">
             {t.soldOutTonight}
           </span>
           <h2 className="font-display text-[32px] font-medium tracking-[-0.02em]">{itemName(item, lang)}</h2>
@@ -149,9 +149,9 @@ function SoldOutSheet({ item, onPick, onClose }: { item: MenuItem; onPick: (i: M
             <button
               key={s.id}
               onClick={() => onPick(s)}
-              className="flex items-center gap-3.5 rounded-[18px] border border-guest-line bg-guest-bg p-3 text-left"
+              className="flex items-center gap-3.5 rounded-g-md border border-guest-line bg-guest-bg p-3 text-left"
             >
-              <DishPhoto item={s} className="h-[72px] w-[72px] flex-none rounded-[16px]" />
+              <DishPhoto item={s} className="h-[72px] w-[72px] flex-none rounded-g-sm" />
               <span className="flex flex-1 flex-col gap-1">
                 <span className="text-base font-semibold leading-tight">{itemName(s, lang)}</span>
                 <span className="font-display tracking-[-0.02em] text-lg font-medium">

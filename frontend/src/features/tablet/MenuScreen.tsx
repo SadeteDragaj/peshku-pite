@@ -78,7 +78,7 @@ export default function MenuScreen() {
             >
               <Icon.Receipt size={18} />
               {cart.length ? eur(cartTotal(cart)) : t.orderShort}
-              <span className="flex h-9 min-w-9 items-center justify-center rounded-full bg-guest-accent px-2 text-sm font-bold tabular-nums text-guest-accent-ink">
+              <span className="flex h-9 min-w-9 items-center justify-center rounded-pill bg-guest-accent px-2 text-sm font-bold tabular-nums text-guest-accent-ink">
                 {cartCount(cart)}
               </span>
             </button>
@@ -95,7 +95,7 @@ export default function MenuScreen() {
                 key={c.id}
                 onClick={() => setCatId(c.id)}
                 aria-current={on}
-                className={`h-11 flex-none whitespace-nowrap rounded-full border px-5 text-[15px] font-semibold transition-colors duration-500 ease-silk md:h-12 md:px-6 md:text-base ${
+                className={`h-11 flex-none whitespace-nowrap rounded-pill border px-5 text-[15px] font-semibold transition-colors duration-500 ease-silk md:h-12 md:px-6 md:text-base ${
                   on ? "border-guest-ink bg-guest-ink text-guest-card" : "border-guest-line text-guest-ink"
                 }`}
               >
@@ -106,7 +106,7 @@ export default function MenuScreen() {
           {hasAbout && (
             <button
               onClick={() => setPanel("about")}
-              className="flex h-11 flex-none items-center gap-2 whitespace-nowrap rounded-full px-4 text-[15px] font-semibold text-guest-muted md:h-12"
+              className="flex h-11 flex-none items-center gap-2 whitespace-nowrap rounded-pill px-4 text-[15px] font-semibold text-guest-muted md:h-12"
             >
               <Icon.Info size={19} /> {t.about}
             </button>
@@ -170,11 +170,11 @@ function PriceLabel({ item, className = "" }: { item: MenuItem; className?: stri
 
 function Badges({ item }: { item: MenuItem }) {
   const t = useT();
-  const pill = "label-caps rounded-full bg-guest-card/85 px-3 py-1.5 !text-[10px] text-guest-ink backdrop-blur-md";
+  const pill = "label-caps rounded-pill bg-guest-card/85 px-3 py-1.5 !text-[10px] text-guest-ink backdrop-blur-md";
   return (
     <>
       {!item.available ? (
-        <span className="label-caps rounded-full bg-guest-ink/80 px-3 py-1.5 !text-[10px] text-guest-card backdrop-blur-md">{t.soldOut}</span>
+        <span className="label-caps rounded-pill bg-guest-ink/80 px-3 py-1.5 !text-[10px] text-guest-card backdrop-blur-md">{t.soldOut}</span>
       ) : (
         (item.is_popular || item.is_signature) && <span className={pill}>{item.is_signature ? t.signature : t.popular}</span>
       )}
@@ -209,7 +209,7 @@ function Hero({
       <button
         onClick={onOpen}
         aria-label={name}
-        className="relative h-[240px] animate-enter overflow-hidden rounded-[28px] shadow-soft min-[480px]:h-[300px] md:h-[380px] lg:h-[430px]"
+        className="relative h-[240px] animate-enter overflow-hidden rounded-g-lg shadow-soft min-[480px]:h-[300px] md:h-[380px] lg:h-[430px]"
       >
         <DishPhoto item={item} eager className="absolute inset-0" imgClass="transition-transform duration-[1400ms] ease-silk hover:scale-[1.03]" />
         <span className="absolute left-4 top-4 flex flex-wrap gap-1.5 md:left-5 md:top-5">
@@ -263,7 +263,7 @@ function DishCard({ item, delay, onOpen, onAdd }: { item: MenuItem; delay: numbe
           <DishPhoto
             item={item}
             dim={!item.available}
-            className="aspect-[4/3] w-full rounded-[18px]"
+            className="aspect-[4/3] w-full rounded-g-md"
             imgClass="transition-transform duration-[1200ms] ease-silk group-hover:scale-[1.04]"
           />
           <span className="absolute left-5 top-5 flex flex-wrap gap-1.5">
@@ -287,7 +287,7 @@ function DishCard({ item, delay, onOpen, onAdd }: { item: MenuItem; delay: numbe
               }}
               disabled={!isOrderable(item)}
               aria-label={`${t.addToOrder}: ${name}`}
-              className="flex h-12 w-12 flex-none items-center justify-center rounded-full bg-guest-action text-guest-action-ink transition-transform duration-300 ease-silk active:scale-90 disabled:bg-guest-chip disabled:text-guest-faint"
+              className="flex h-12 w-12 flex-none items-center justify-center rounded-pill bg-guest-action text-guest-action-ink transition-transform duration-300 ease-silk active:scale-90 disabled:bg-guest-chip disabled:text-guest-faint"
             >
               <Icon.Plus size={24} />
             </button>
@@ -303,7 +303,7 @@ function MenuSkeleton() {
     <div className="grid animate-pulse grid-cols-1 gap-4 min-[480px]:grid-cols-2 md:grid-cols-3 md:gap-6" aria-hidden="true" data-testid="menu-skeleton">
       {Array.from({ length: 6 }, (_, i) => (
         <div key={i} className="flex h-[300px] flex-col overflow-hidden rounded-card bg-guest-card p-2.5">
-          <div className="aspect-[4/3] rounded-[18px] bg-guest-chip" />
+          <div className="aspect-[4/3] rounded-g-md bg-guest-chip" />
           <div className="flex flex-col gap-3 p-3">
             <div className="h-5 w-4/5 rounded-full bg-guest-chip" />
             <div className="h-4 w-3/5 rounded-full bg-guest-chip" />
@@ -322,7 +322,7 @@ function OrdersLink({ className = "" }: { className?: string }) {
   const path = usePath();
   if (!orders && !queued) return null;
   return (
-    <Link to={path("status")} className={`flex items-center gap-2.5 rounded-full bg-guest-bg px-5 font-semibold ${className}`}>
+    <Link to={path("status")} className={`flex items-center gap-2.5 rounded-pill bg-guest-bg px-5 font-semibold ${className}`}>
       <Icon.Clock size={19} />
       <span className="flex-1">{t.status}</span>
       <Icon.Arrow size={18} />
@@ -343,7 +343,7 @@ function OrderDrawer({ onClose }: { onClose: () => void }) {
       <aside
         role="dialog"
         aria-label={t.yourOrder}
-        className="absolute bottom-3 right-3 top-3 flex w-[400px] max-w-[calc(100vw-24px)] animate-slide-in flex-col rounded-[28px] bg-guest-card p-6 shadow-lift"
+        className="absolute bottom-3 right-3 top-3 flex w-[400px] max-w-[calc(100vw-24px)] animate-slide-in flex-col rounded-g-lg bg-guest-card p-6 shadow-lift"
       >
         <div className="flex items-center justify-between gap-3">
           <div>
@@ -361,8 +361,8 @@ function OrderDrawer({ onClose }: { onClose: () => void }) {
         ) : (
           <ul className="scroll-thin mt-4 flex flex-1 flex-col gap-2.5 overflow-y-auto">
             {cart.map((l) => (
-              <li key={l.uid} className="flex items-start gap-3 rounded-[20px] bg-guest-bg p-2.5">
-                <DishPhoto item={l.item} className="h-14 w-14 flex-none rounded-[14px]" sizes="56px" />
+              <li key={l.uid} className="flex items-start gap-3 rounded-g-md bg-guest-bg p-2.5">
+                <DishPhoto item={l.item} className="h-14 w-14 flex-none rounded-g-sm" sizes="56px" />
                 <span className="flex min-w-0 flex-1 flex-col gap-1 pt-1">
                   <span className="font-semibold leading-snug">
                     <span className="tabular-nums text-guest-muted">{l.qty}× </span>
@@ -386,7 +386,7 @@ function OrderDrawer({ onClose }: { onClose: () => void }) {
               {t.viewOrder} <Icon.Arrow size={20} />
             </Link>
           ) : (
-            <span className="flex h-16 items-center justify-center rounded-full bg-guest-chip text-[17px] font-semibold text-guest-faint">{t.viewOrder}</span>
+            <span className="flex h-16 items-center justify-center rounded-pill bg-guest-chip text-[17px] font-semibold text-guest-faint">{t.viewOrder}</span>
           )}
           <p className="text-center text-xs text-guest-muted">
             {t.payAtWaiter} · <PoweredBy className="text-xs" />
@@ -412,7 +412,7 @@ function CartBar({ target, bump }: { target: React.RefObject<HTMLAnchorElement>;
           className={`${darkBtn} h-16 justify-between pl-2.5 pr-6 text-[17px] shadow-lift ${bump ? "animate-bump" : ""}`}
         >
           <span className="flex items-center gap-3">
-            <span className="flex h-11 min-w-11 items-center justify-center rounded-full bg-guest-accent px-2 text-[15px] font-bold tabular-nums text-guest-accent-ink">
+            <span className="flex h-11 min-w-11 items-center justify-center rounded-pill bg-guest-accent px-2 text-[15px] font-bold tabular-nums text-guest-accent-ink">
               {cartCount(cart)}
             </span>
             {t.viewOrder}

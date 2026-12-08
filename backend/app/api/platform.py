@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.deps import get_db, require_superadmin
 from app.core.tenant import system_scope
-from app.core.tenant_config import FEATURE_KEYS
+from app.core.tenant_config import FEATURE_KEYS, read_settings
 from app.core.tenant_resolver import cache
 from app.models.menu import MenuItem
 from app.models.order import Order
@@ -121,6 +121,7 @@ class TenantDetail(PlatformTenant):
     currency: str
     time_zone: str
     features: dict[str, bool]
+    style: dict
     owners: list[Owner]
     menu_items: int
     tables: int
@@ -128,6 +129,10 @@ class TenantDetail(PlatformTenant):
 
 class Options(BaseModel):
     fonts: dict[str, str]
+    body_fonts: dict[str, str]
+    label_fonts: dict[str, str]
+    corners: list[str]
+    heading_weights: list[str]
     features: list[str]
     languages: list[str]
 
@@ -163,6 +168,8 @@ class TenantUpdate(BaseModel):
     currency: str | None = None
     time_zone: str | None = None
     features: dict[str, bool] | None = None
+    # Guest app style; only the keys given change (see app.core.tenant_config.GuestStyle)
+    style: dict | None = None
 
 
 def _invalid(e: tenants.TenantError) -> HTTPException:
@@ -193,6 +200,7 @@ async def _detail(db: AsyncSession, tenant_id: str) -> TenantDetail:
         currency=t.currency,
         time_zone=t.time_zone,
         features=tenants.check_features(t.features or {}),
+        style=read_settings(t.settings).style.model_dump(),
         owners=owner_list,
         menu_items=items or 0,
         tables=tables or 0,
@@ -210,7 +218,13 @@ def _audit(db: AsyncSession, admin: User, tenant: Tenant, action: str, data: dic
 @router.get("/options", response_model=Options, summary="Fonts, features and languages a tenant can have")
 async def options():
     return Options(
-        fonts={k: v[0] for k, v in theme.FONTS.items()}, features=list(FEATURE_KEYS), languages=list(tenants.LANGUAGES)
+        fonts={k: v[0] for k, v in theme.FONTS.items()},
+        body_fonts=theme.BODY_FONTS,
+        label_fonts=theme.LABEL_FONTS,
+        corners=list(theme.CORNERS),
+        heading_weights=list(theme.HEADING_WEIGHTS),
+        features=list(FEATURE_KEYS),
+        languages=list(tenants.LANGUAGES),
     )
 
 

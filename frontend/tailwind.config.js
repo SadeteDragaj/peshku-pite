@@ -100,13 +100,19 @@ export default {
         serif: ["'Fraunces Variable'", "Georgia", "serif"],
         sans: ["'Manrope Variable'", "system-ui", "sans-serif"],
       },
+      // Guest corners follow the restaurant's style (--g-r-*, set inside .kiosk); staff screens
+      // never set them, so they keep these defaults.
       borderRadius: {
-        card: "24px",
-        sheet: "32px",
+        card: "var(--g-r-card, 24px)",
+        sheet: "var(--g-r-sheet, 32px)",
+        "g-lg": "var(--g-r-lg, 26px)",
+        "g-md": "var(--g-r-md, 20px)",
+        "g-sm": "var(--g-r-sm, 16px)",
+        pill: "var(--g-r-pill, 9999px)",
       },
       boxShadow: {
-        soft: "0 1px 2px rgb(var(--t-shadow) / .04), 0 14px 34px -18px rgb(var(--t-shadow) / .28)",
-        lift: "0 2px 4px rgb(var(--t-shadow) / .05), 0 30px 70px -28px rgb(var(--t-shadow) / .45)",
+        soft: "var(--g-shadow-soft, 0 1px 2px rgb(var(--t-shadow) / .04), 0 14px 34px -18px rgb(var(--t-shadow) / .28))",
+        lift: "var(--g-shadow-lift, 0 2px 4px rgb(var(--t-shadow) / .05), 0 30px 70px -28px rgb(var(--t-shadow) / .45))",
       },
       transitionTimingFunction: {
         silk: "cubic-bezier(.22,1,.36,1)",

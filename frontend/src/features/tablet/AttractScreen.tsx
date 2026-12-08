@@ -42,7 +42,7 @@ export default function AttractScreen() {
   return (
     <div className="flex h-full flex-col gap-3 bg-guest-bg p-3 md:flex-row md:gap-0 md:p-4">
       {/* Photograph */}
-      <div className="relative h-[34dvh] flex-none overflow-hidden rounded-[28px] bg-guest-chip shadow-soft md:h-full md:w-[52%]">
+      <div className="relative h-[34dvh] flex-none overflow-hidden rounded-g-lg bg-guest-chip shadow-soft md:h-full md:w-[52%]">
         {slides === 0 && <PlatedPlaceholder seed={restaurant?.slug ?? "tablio"} />}
         {cover && (
           <div
@@ -91,7 +91,7 @@ export default function AttractScreen() {
             )}
           </div>
           <div className="flex animate-enter items-center gap-5" style={{ animationDelay: "240ms" }}>
-            <span className="flex items-baseline gap-3 rounded-full bg-guest-card px-6 py-3 shadow-soft">
+            <span className="flex items-baseline gap-3 rounded-pill bg-guest-card px-6 py-3 shadow-soft">
               <span className="label-caps text-guest-muted">{t.table}</span>
               <span className="font-display text-[34px] font-medium leading-none tabular-nums md:text-[40px]">{tableNumber}</span>
             </span>
@@ -102,7 +102,7 @@ export default function AttractScreen() {
             style={{ animationDelay: "300ms" }}
           >
             {t.seeMenu}
-            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-guest-accent text-guest-accent-ink md:h-12 md:w-12">
+            <span className="flex h-11 w-11 items-center justify-center rounded-pill bg-guest-accent text-guest-accent-ink md:h-12 md:w-12">
               <Icon.Arrow size={22} />
             </span>
           </button>

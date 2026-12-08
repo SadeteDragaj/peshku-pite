@@ -66,7 +66,7 @@ export default function RatingScreen() {
         </span>
       </div>
 
-      <div className="flex flex-none flex-col gap-6 rounded-[28px] bg-guest-card p-5 md:gap-7 md:p-10 lg:flex-1">
+      <div className="flex flex-none flex-col gap-6 rounded-g-lg bg-guest-card p-5 md:gap-7 md:p-10 lg:flex-1">
         <div className="flex flex-col gap-3.5">
           <span className="text-lg font-semibold">{t.yourRating}</span>
           <div role="group" aria-label={t.yourRating} className="flex gap-2 md:gap-3">
@@ -78,7 +78,7 @@ export default function RatingScreen() {
                   onClick={() => setRating(n)}
                   aria-label={t.ratingOf(n)}
                   aria-pressed={n === rating}
-                  className={`flex aspect-square max-w-[88px] flex-1 items-center justify-center rounded-[18px] border-2 md:h-[88px] md:w-[88px] md:flex-none md:rounded-[22px] ${
+                  className={`flex aspect-square max-w-[88px] flex-1 items-center justify-center rounded-g-md border-2 md:h-[88px] md:w-[88px] md:flex-none md:rounded-g-md ${
                     on ? "border-guest-ink bg-guest-accent text-guest-accent-ink" : "border-guest-line bg-guest-bg text-guest-faint"
                   }`}
                 >
@@ -102,7 +102,7 @@ export default function RatingScreen() {
                   key={tag.id}
                   onClick={() => setTags(on ? tags.filter((x) => x !== tag.id) : [...tags, tag.id])}
                   aria-pressed={on}
-                  className={`h-12 rounded-full border-2 px-4 text-[15px] font-semibold md:h-[52px] md:px-5 md:text-base ${
+                  className={`h-12 rounded-pill border-2 px-4 text-[15px] font-semibold md:h-[52px] md:px-5 md:text-base ${
                     on ? "border-guest-ink bg-guest-ink text-guest-card" : "border-guest-line bg-guest-card text-guest-ink"
                   }`}
                 >
@@ -124,7 +124,7 @@ export default function RatingScreen() {
             value={comment}
             onChange={(e) => setComment(e.target.value)}
             placeholder={t.commentPh}
-            className="resize-none rounded-[20px] border border-guest-line bg-guest-bg p-4 text-[17px] outline-none focus:border-guest-ink"
+            className="resize-none rounded-g-md border border-guest-line bg-guest-bg p-4 text-[17px] outline-none focus:border-guest-ink"
           />
         </div>
 

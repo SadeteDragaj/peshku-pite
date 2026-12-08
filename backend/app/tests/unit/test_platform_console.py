@@ -129,6 +129,54 @@ async def test_changes_the_look_and_uploads_the_logo_into_that_restaurant_only(c
 
 
 @pytest.mark.asyncio
+async def test_sets_the_guest_style_and_keeps_the_rest(client: AsyncClient, media_root):
+    sa = await _sa(client)
+    tid = (await client.post("/api/platform/tenants", headers=sa, json=NEW)).json()["tenant"]["id"]
+    url = f"/api/platform/tenants/{tid}"
+    style = {"background": "#e7e4db", "text": "#171b19", "corners": "square", "shadows": False,
+             "body_font": "instrument-sans", "label_font": "dm-mono", "heading_weight": "light"}  # fmt: skip
+    res = await client.patch(url, headers=sa, json={"style": style, "font_family": "newsreader"})
+    assert res.status_code == 200, res.text
+    assert res.json()["style"] == {**style, "background": "#E7E4DB", "text": "#171B19"}
+    public = (await client.get("/api/tenant/config", params={"slug": "salt-demo"})).json()
+    assert public["settings"]["style"]["corners"] == "square" and public["font_family"] == "newsreader"
+    assert public["settings"]["style"] == res.json()["style"]
+
+    # Only the given keys change; the rest of the style and the other settings stay
+    res = await client.patch(url, headers=sa, json={"style": {"corners": "soft"}})
+    assert res.json()["style"] == {**style, "background": "#E7E4DB", "text": "#171B19", "corners": "soft"}
+    async with async_session_test() as db:
+        with system_scope():
+            t = await db.get(Tenant, tid)
+            assert t.settings["stations"] and t.settings["kitchen_late_min"] == 15
+            logged = (await db.execute(select(AuditLog).where(AuditLog.action == "tenant_updated"))).scalars().all()
+            assert [sorted(a.data["fields"]) for a in logged] == [["font_family", "style"], ["style"]]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "style",
+    [
+        {"background": "#E7E4DB", "text": "#D8D4CA"},  # text doesn't read on the background
+        {"background": "#E7E4DB"},  # only one of the two colours
+        {"background": "beige", "text": "#000000"},
+        {"corners": "wavy"},
+        {"body_font": "comic-sans"},
+        {"label_font": "papyrus"},
+        {"heading_weight": "heavy"},
+        {"sparkles": True},
+    ],
+)
+async def test_refuses_a_style_that_wont_work_and_changes_nothing(client: AsyncClient, media_root, style):
+    sa = await _sa(client)
+    tid = (await client.post("/api/platform/tenants", headers=sa, json=NEW)).json()["tenant"]["id"]
+    res = await client.patch(f"/api/platform/tenants/{tid}", headers=sa, json={"style": style, "name": "Changed"})
+    assert res.status_code == 422 and res.json()["detail"].startswith("style: ")
+    detail = (await client.get(f"/api/platform/tenants/{tid}", headers=sa)).json()
+    assert detail["name"] == "Salt Prishtina" and detail["style"]["corners"] == "rounded"
+
+
+@pytest.mark.asyncio
 async def test_only_platform_admins_use_the_console(client: AsyncClient, media_root):
     owner = auth_for("u-owner", "owner")
     assert (await client.post("/api/platform/tenants", headers=owner, json=NEW)).status_code == 403

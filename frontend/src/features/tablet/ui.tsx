@@ -312,7 +312,7 @@ export function AllergenTags({ codes, large = false }: { codes?: string[]; large
       {codes.map((code) => (
         <li
           key={code}
-          className={`rounded-full font-semibold ${large ? "px-3.5 py-1.5 text-[14px]" : "px-2.5 py-1 text-[12px]"} ${
+          className={`rounded-pill font-semibold ${large ? "px-3.5 py-1.5 text-[14px]" : "px-2.5 py-1 text-[12px]"} ${
             FREE_FROM.has(code) ? "bg-guest-ok-tint text-guest-ok" : "bg-guest-warn-tint text-guest-warn"
           }`}
         >
@@ -327,20 +327,20 @@ export function AllergenTags({ codes, large = false }: { codes?: string[]; large
 
 /** Soft pill on the card surface – secondary actions ("Call waiter", "Bill"). */
 export const outlineBtn =
-  "flex items-center justify-center gap-2.5 rounded-full bg-guest-card font-semibold text-guest-ink shadow-soft transition-[transform,background-color] duration-300 ease-silk active:scale-[0.98] disabled:opacity-50";
+  "flex items-center justify-center gap-2.5 rounded-pill bg-guest-card font-semibold text-guest-ink shadow-soft transition-[transform,background-color] duration-300 ease-silk active:scale-[0.98] disabled:opacity-50";
 
 export function LangToggle({ className = "" }: { className?: string }) {
   const lang = useTablet((s) => s.lang);
   const setLang = useTablet((s) => s.setLang);
   if (!useFeature("english_menu")) return null;
   return (
-    <div className={`flex flex-none gap-0.5 rounded-full bg-guest-card p-1 shadow-soft ${className}`} role="group" aria-label="Gjuha / Language">
+    <div className={`flex flex-none gap-0.5 rounded-pill bg-guest-card p-1 shadow-soft ${className}`} role="group" aria-label="Gjuha / Language">
       {(["sq", "en"] as const).map((l) => (
         <button
           key={l}
           onClick={() => setLang(l)}
           aria-pressed={lang === l}
-          className={`h-10 w-11 rounded-full text-[13px] font-bold tracking-wide transition-colors duration-500 ease-silk md:h-12 md:w-[52px] md:text-[14px] ${
+          className={`h-10 w-11 rounded-pill text-[13px] font-bold tracking-wide transition-colors duration-500 ease-silk md:h-12 md:w-[52px] md:text-[14px] ${
             lang === l ? "bg-guest-action text-guest-action-ink" : "text-guest-muted"
           }`}
         >
@@ -451,7 +451,7 @@ export function BackButton({ to, label }: { to: string; label: string }) {
     <Link
       to={to}
       aria-label={label}
-      className="flex h-12 w-12 flex-none items-center justify-center rounded-full bg-guest-card shadow-soft transition-transform duration-300 ease-silk active:scale-95 md:h-14 md:w-14"
+      className="flex h-12 w-12 flex-none items-center justify-center rounded-pill bg-guest-card shadow-soft transition-transform duration-300 ease-silk active:scale-95 md:h-14 md:w-14"
     >
       <Icon.Back size={24} />
     </Link>
@@ -490,7 +490,7 @@ export function CloseButton({ onClick, className = "" }: { onClick: () => void; 
     <button
       onClick={onClick}
       aria-label={t.close}
-      className={`flex h-12 w-12 flex-none items-center justify-center rounded-full bg-guest-card/90 shadow-soft backdrop-blur-md transition-transform duration-300 ease-silk active:scale-95 md:h-14 md:w-14 ${className}`}
+      className={`flex h-12 w-12 flex-none items-center justify-center rounded-pill bg-guest-card/90 shadow-soft backdrop-blur-md transition-transform duration-300 ease-silk active:scale-95 md:h-14 md:w-14 ${className}`}
     >
       <Icon.Close size={24} />
     </button>
@@ -511,9 +511,9 @@ export function Stepper({
   const t = useT();
   const btn = size === "sm" ? "h-10 w-10" : "h-14 w-14";
   return (
-    <div className="flex flex-none items-center rounded-full bg-guest-bg">
+    <div className="flex flex-none items-center rounded-pill bg-guest-bg">
       <button
-        className={`${btn} flex items-center justify-center rounded-full transition-colors duration-300 active:bg-guest-chip disabled:opacity-30`}
+        className={`${btn} flex items-center justify-center rounded-pill transition-colors duration-300 active:bg-guest-chip disabled:opacity-30`}
         aria-label={t.less}
         onClick={() => onChange(value - 1)}
         disabled={value <= min}
@@ -522,7 +522,7 @@ export function Stepper({
       </button>
       <span className={`text-center font-semibold tabular-nums ${size === "sm" ? "w-7 text-[17px]" : "w-8 text-xl"}`}>{value}</span>
       <button
-        className={`${btn} flex items-center justify-center rounded-full transition-colors duration-300 active:bg-guest-chip`}
+        className={`${btn} flex items-center justify-center rounded-pill transition-colors duration-300 active:bg-guest-chip`}
         aria-label={t.more}
         onClick={() => onChange(value + 1)}
       >
@@ -538,9 +538,9 @@ export function Toast() {
   return (
     <div
       role="status"
-      className="fixed bottom-24 left-1/2 z-50 flex w-max max-w-[calc(100vw-32px)] -translate-x-1/2 animate-pip-in items-center gap-3 rounded-full bg-guest-ink py-3 pl-3 pr-6 text-[15px] font-semibold text-guest-card shadow-lift md:bottom-8 md:text-base"
+      className="fixed bottom-24 left-1/2 z-50 flex w-max max-w-[calc(100vw-32px)] -translate-x-1/2 animate-pip-in items-center gap-3 rounded-pill bg-guest-ink py-3 pl-3 pr-6 text-[15px] font-semibold text-guest-card shadow-lift md:bottom-8 md:text-base"
     >
-      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-guest-accent text-guest-accent-ink">
+      <span className="flex h-8 w-8 items-center justify-center rounded-pill bg-guest-accent text-guest-accent-ink">
         <Icon.Check size={16} />
       </span>
       {toast}
@@ -550,10 +550,10 @@ export function Toast() {
 
 /** The one main action per screen, in the restaurant's primary colour (olive by default). */
 export const primaryBtn =
-  "flex items-center justify-center gap-2.5 rounded-full bg-guest-action font-semibold text-guest-action-ink transition-[transform,opacity] duration-300 ease-silk active:scale-[0.98] disabled:opacity-40";
+  "flex items-center justify-center gap-2.5 rounded-pill bg-guest-action font-semibold text-guest-action-ink transition-[transform,opacity] duration-300 ease-silk active:scale-[0.98] disabled:opacity-40";
 /** Warm ink – the second main action ("View order", "Order something else"). */
 export const darkBtn =
-  "flex items-center justify-center gap-2.5 rounded-full bg-guest-ink font-semibold text-guest-card transition-[transform,opacity] duration-300 ease-silk active:scale-[0.98] disabled:opacity-40";
+  "flex items-center justify-center gap-2.5 rounded-pill bg-guest-ink font-semibold text-guest-card transition-[transform,opacity] duration-300 ease-silk active:scale-[0.98] disabled:opacity-40";
 export const secondaryBtn = outlineBtn;
 
 /** Absolute paths inside the tablet app: usePath()("menu") → "/<slug>/t/7/menu". */

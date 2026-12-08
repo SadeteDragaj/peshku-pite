@@ -53,8 +53,8 @@ export default function ServiceSheet() {
       <div className="absolute inset-0 animate-pip-fade bg-[rgba(22,24,26,.45)]" onClick={close} aria-hidden="true" />
 
       {waiter && (
-        <div role="status" className="absolute bottom-4 left-4 right-4 z-10 flex animate-pip-in sm:bottom-auto sm:left-8 sm:right-auto sm:top-8 sm:w-[520px] items-center gap-3.5 rounded-[18px] bg-guest-card shadow-soft shadow-lg px-5 py-[18px]">
-          <span className="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-guest-accent text-guest-accent-ink">
+        <div role="status" className="absolute bottom-4 left-4 right-4 z-10 flex animate-pip-in sm:bottom-auto sm:left-8 sm:right-auto sm:top-8 sm:w-[520px] items-center gap-3.5 rounded-g-md bg-guest-card shadow-soft shadow-lg px-5 py-[18px]">
+          <span className="flex h-11 w-11 flex-none items-center justify-center rounded-pill bg-guest-accent text-guest-accent-ink">
             <Icon.Check size={22} />
           </span>
           <span className="flex flex-col gap-0.5">
@@ -94,14 +94,14 @@ export default function ServiceSheet() {
         </div>
         )}
 
-        <div className="flex flex-col gap-4 rounded-[22px] border border-guest-line bg-guest-bg p-4 md:p-6">
+        <div className="flex flex-col gap-4 rounded-g-md border border-guest-line bg-guest-bg p-4 md:p-6">
           <div className="flex items-center gap-3">
             <Icon.Receipt size={30} />
             <span className="flex-1 text-[22px] font-semibold">{t.bill}</span>
             <span className="tabular-nums text-2xl font-semibold">{eur(tab?.total ?? 0)}</span>
           </div>
           {!features.request_bill ? null : billReq ? (
-            <div className="flex items-center gap-2.5 rounded-[20px] bg-guest-accent-tint p-4 text-[17px] font-semibold">
+            <div className="flex items-center gap-2.5 rounded-g-md bg-guest-accent-tint p-4 text-[17px] font-semibold">
               <Icon.Check size={20} />
               {t.billRequested} · {billReq.payment_method === "cash" ? t.cash : t.card}
             </div>
@@ -114,7 +114,7 @@ export default function ServiceSheet() {
                     key={m}
                     onClick={() => setMethod(m)}
                     aria-pressed={method === m}
-                    className={`flex h-[72px] items-center justify-center gap-2.5 rounded-[20px] border-2 text-lg font-semibold ${
+                    className={`flex h-[72px] items-center justify-center gap-2.5 rounded-g-md border-2 text-lg font-semibold ${
                       method === m ? "border-guest-ink bg-guest-card" : "border-guest-line bg-guest-card text-guest-muted"
                     }`}
                   >
@@ -128,7 +128,7 @@ export default function ServiceSheet() {
           <Link
             to={path("bill")}
             onClick={close}
-            className="flex h-[52px] items-center justify-center rounded-[14px] bg-guest-chip text-base font-semibold"
+            className="flex h-[52px] items-center justify-center rounded-g-sm bg-guest-chip text-base font-semibold"
           >
             {t.viewSplit}
           </Link>
@@ -147,14 +147,14 @@ export default function ServiceSheet() {
           <Link
             to={path("rating")}
             onClick={close}
-            className="flex h-14 items-center justify-center gap-2 rounded-[20px] border border-guest-line bg-guest-bg text-base font-semibold"
+            className="flex h-14 items-center justify-center gap-2 rounded-g-md border border-guest-line bg-guest-bg text-base font-semibold"
           >
             <Icon.Star size={18} /> {t.rateEvening}
           </Link>
         )}
 
         {error && (
-          <p role="alert" className="rounded-[16px] bg-guest-error-tint px-4 py-3 text-[15px] font-semibold text-guest-error">
+          <p role="alert" className="rounded-g-sm bg-guest-error-tint px-4 py-3 text-[15px] font-semibold text-guest-error">
             {t.errorGeneric}
           </p>
         )}

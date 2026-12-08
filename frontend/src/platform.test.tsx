@@ -133,7 +133,16 @@ function renderRoute(path: string) {
   );
 }
 
-const OPTIONS = { fonts: { fraunces: "Fraunces", lora: "Lora" }, features: ["call_waiter", "inventory"], languages: ["sq", "en"] };
+const OPTIONS = {
+  fonts: { fraunces: "Fraunces", lora: "Lora", newsreader: "Newsreader" },
+  body_fonts: { manrope: "Manrope", "instrument-sans": "Instrument Sans" },
+  label_fonts: { body: "Same as body text", "dm-mono": "DM Mono" },
+  corners: ["rounded", "soft", "square"],
+  heading_weights: ["light", "regular", "medium", "bold"],
+  features: ["call_waiter", "inventory"],
+  languages: ["sq", "en"],
+};
+const STYLE = { background: "", text: "", corners: "rounded" as const, shadows: true, body_font: "manrope", label_font: "body", heading_weight: "" as const };
 const detail = (over: Partial<TenantDetail> = {}): TenantDetail => ({
   ...tenant({ id: "s1", slug: "salt", name: "Salt", staff: 1, orders: 0 }),
   logo_url: "",
@@ -146,6 +155,7 @@ const detail = (over: Partial<TenantDetail> = {}): TenantDetail => ({
   currency: "EUR",
   time_zone: "Europe/Tirane",
   features: { call_waiter: true, inventory: false },
+  style: STYLE,
   owners: [{ email: "owner@salt.al", full_name: "Drita" }],
   menu_items: 0,
   tables: 10,
@@ -224,5 +234,45 @@ describe("one restaurant", () => {
     fireEvent.change(screen.getByLabelText("Upload logo"), { target: { files: [file] } });
     await waitFor(() => expect(screen.getByAltText("Logo").getAttribute("src")).toBe("/media/s1/logo/a.webp"));
     expect(calls.find((c) => c.url.includes("/images/logo"))!.body).toBeInstanceOf(FormData);
+  });
+
+  it("sets the guest app style, previews it and sends it", async () => {
+    stubApi({
+      "GET /platform/options": () => json(OPTIONS),
+      "GET /platform/tenants/s1": () => json(detail()),
+      "PATCH /platform/tenants/s1": (c) => json(detail(c.body as Partial<TenantDetail>)),
+    });
+    renderRoute("/admin/t/s1");
+    await screen.findByRole("heading", { name: "Salt" });
+    const preview = screen.getByTestId("look-preview");
+    expect(preview.querySelector("style")).toBeNull(); // Tablio's default look: nothing to add
+
+    fireEvent.click(screen.getByRole("switch", { name: "Own background and text colours" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Background" }), { target: { value: "#E7E4DB" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Text colour" }), { target: { value: "#171B19" } });
+    expect(screen.getByText(/Readable: \d+\.\d:1/)).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Corners" })).getByRole("radio", { name: "Square" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Soft shadows" }));
+    fireEvent.change(screen.getByLabelText("Small labels font"), { target: { value: "dm-mono" } });
+    fireEvent.change(screen.getByLabelText("Heading weight"), { target: { value: "light" } });
+    const css = preview.querySelector("style")!.textContent!;
+    expect(css).toContain("[data-guest-preview] {");
+    expect(css).toContain("--g-r-card: 0px");
+    expect(css).toContain("--t-bg: 231 228 219");
+    expect(css).toContain("font-weight: 300");
+
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Saved ✓" })).toBeTruthy());
+    expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({
+      style: { ...STYLE, background: "#E7E4DB", text: "#171B19", corners: "square", shadows: false, label_font: "dm-mono", heading_weight: "light" },
+    });
+  });
+
+  it("warns when the text colour won't read on the background", async () => {
+    stubApi({ "GET /platform/options": () => json(OPTIONS), "GET /platform/tenants/s1": () => json(detail({ style: { ...STYLE, background: "#E7E4DB", text: "#171B19" } })) });
+    renderRoute("/admin/t/s1");
+    await screen.findByRole("heading", { name: "Salt" });
+    fireEvent.change(screen.getByRole("textbox", { name: "Text colour" }), { target: { value: "#C9C5BB" } });
+    expect(screen.getByText(/Hard to read: 1\.\d:1, needs 4\.5:1/)).toBeTruthy();
   });
 });

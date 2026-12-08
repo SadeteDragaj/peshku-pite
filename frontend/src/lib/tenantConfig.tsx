@@ -15,8 +15,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, api } from "./api";
-import { loadFont } from "../features/tablet/fonts";
-import { textOn } from "../features/tablet/theme";
+import { bodyFontOf, labelFontOf, loadExtraFont, loadFont } from "../features/tablet/fonts";
+import { guestStyleCss, textOn, type GuestStyle } from "../features/tablet/theme";
 
 export type Lang = "sq" | "en";
 export type Localized = Partial<Record<Lang, string>>;
@@ -70,6 +70,8 @@ export interface TenantSettings {
   stations: Station[];
   guest: GuestTexts;
   palette: Record<string, string>;
+  /** The guest app's style (optional in older cached configs) */
+  style?: GuestStyle;
 }
 
 export interface TenantConfig {
@@ -178,6 +180,26 @@ function tint(hex: string, amount = 0.2): string {
   return `#${mix.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 }
 
+/** The restaurant's guest style as a <style> element scoped to the guest screens (`.kiosk`). */
+export function applyGuestStyle(style: GuestStyle | null | undefined) {
+  const body = style?.body_font && style.body_font !== "manrope" ? bodyFontOf(style.body_font) : null;
+  const label = style?.label_font && style.label_font !== "body" ? labelFontOf(style.label_font) : null;
+  if (body) loadExtraFont(body.key);
+  if (label) loadExtraFont(label.key);
+  const css = guestStyleCss(style, body?.family ?? "", label?.family ?? "");
+  let el = document.getElementById("tenant-guest-style");
+  if (!css) {
+    el?.remove();
+    return;
+  }
+  if (!el) {
+    el = document.createElement("style");
+    el.id = "tenant-guest-style";
+    document.head.appendChild(el);
+  }
+  el.textContent = css;
+}
+
 /** Put the tenant's colours, font, title and favicon on the page. */
 export function applyToDocument(config: TenantConfig | null) {
   const root = document.documentElement.style;
@@ -199,6 +221,7 @@ export function applyToDocument(config: TenantConfig | null) {
   };
   for (const [name, value] of Object.entries(vars)) root.setProperty(name, value);
   if (config) loadFont(config.font_family);
+  applyGuestStyle(config?.settings?.style);
   document.title = config?.name || PLATFORM.title;
   if (config?.default_language) document.documentElement.lang = config.default_language;
 

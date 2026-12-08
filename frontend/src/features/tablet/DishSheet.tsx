@@ -54,7 +54,7 @@ export default function DishSheet({
       className="flex h-[94dvh] flex-col !overflow-hidden sm:h-[min(740px,calc(100dvh-48px))] sm:w-[min(1080px,calc(100vw-48px))] md:flex-row md:gap-2 md:p-3"
     >
       <div className="relative h-56 w-full flex-none sm:h-64 md:h-auto md:w-[40%]">
-        <DishPhoto item={item} eager className="h-full w-full md:rounded-[24px]" />
+        <DishPhoto item={item} eager className="h-full w-full md:rounded-g-lg" />
         <CloseButton onClick={onClose} className="absolute left-4 top-4 md:left-4 md:top-4" />
       </div>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -63,11 +63,11 @@ export default function DishSheet({
             {(item.is_signature || item.is_popular || item.is_alcoholic) && (
               <div className="flex flex-wrap gap-2">
                 {(item.is_signature || item.is_popular) && (
-                  <span className="label-caps rounded-full bg-guest-bg px-3 py-1.5 !text-[10px] text-guest-ink">
+                  <span className="label-caps rounded-pill bg-guest-bg px-3 py-1.5 !text-[10px] text-guest-ink">
                     {item.is_signature ? t.signature : t.popular}
                   </span>
                 )}
-                {item.is_alcoholic && <span className="label-caps rounded-full bg-guest-bg px-3 py-1.5 !text-[10px]">{t.adults}</span>}
+                {item.is_alcoholic && <span className="label-caps rounded-pill bg-guest-bg px-3 py-1.5 !text-[10px]">{t.adults}</span>}
               </div>
             )}
             <div className="flex items-start justify-between gap-4">
@@ -82,7 +82,7 @@ export default function DishSheet({
             <fieldset className="flex flex-col gap-3">
               <legend className="mb-3 flex items-center gap-2.5 text-[17px] font-semibold md:text-lg">
                 {t.size}
-                <span className="label-caps rounded-full bg-guest-ink px-2.5 py-1 !text-[9px] text-guest-card">{t.required}</span>
+                <span className="label-caps rounded-pill bg-guest-ink px-2.5 py-1 !text-[9px] text-guest-card">{t.required}</span>
               </legend>
               <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3">
                 {item.sizes.map((s) => {
@@ -93,7 +93,7 @@ export default function DishSheet({
                       role="radio"
                       aria-checked={on}
                       onClick={() => set({ size: s.code })}
-                      className={`flex min-h-[60px] items-center gap-3 rounded-[18px] border px-4 transition-colors duration-300 ease-silk text-left ${
+                      className={`flex min-h-[60px] items-center gap-3 rounded-g-md border px-4 transition-colors duration-300 ease-silk text-left ${
                         on ? "border-guest-ink bg-guest-bg" : "border-guest-line bg-guest-card"
                       }`}
                     >
@@ -117,7 +117,7 @@ export default function DishSheet({
                 <legend className="mb-3 flex flex-wrap items-center gap-2.5 text-[17px] font-semibold md:text-lg">
                   {itemName(g, lang)}
                   {g.required ? (
-                    <span className={`label-caps rounded-full px-2.5 py-1 !text-[9px] text-guest-card ${unmet ? "bg-status-alert" : "bg-guest-ink"}`}>{t.required}</span>
+                    <span className={`label-caps rounded-pill px-2.5 py-1 !text-[9px] text-guest-card ${unmet ? "bg-status-alert" : "bg-guest-ink"}`}>{t.required}</span>
                   ) : (
                     <span className="text-base font-normal text-guest-muted">{t.optionalTag}</span>
                   )}
@@ -132,7 +132,7 @@ export default function DishSheet({
                         role={single ? "radio" : "checkbox"}
                         aria-checked={on}
                         onClick={() => set({ optionIds: toggleOption(item, optionIds, g.id, o.id) })}
-                        className={`flex min-h-[60px] items-center gap-3 rounded-[18px] border px-4 transition-colors duration-300 ease-silk ${
+                        className={`flex min-h-[60px] items-center gap-3 rounded-g-md border px-4 transition-colors duration-300 ease-silk ${
                           on ? "border-guest-ink bg-guest-bg" : "border-guest-line bg-guest-card"
                         }`}
                       >
@@ -167,7 +167,7 @@ export default function DishSheet({
                       role="checkbox"
                       aria-checked={on}
                       onClick={() => set({ addonIds: toggle(line.addonIds, a.id) })}
-                      className={`flex min-h-[60px] items-center gap-3 rounded-[18px] border px-4 transition-colors duration-300 ease-silk ${
+                      className={`flex min-h-[60px] items-center gap-3 rounded-g-md border px-4 transition-colors duration-300 ease-silk ${
                         on ? "border-guest-ink bg-guest-bg" : "border-guest-line bg-guest-card"
                       }`}
                     >
@@ -195,7 +195,7 @@ export default function DishSheet({
                     key={c.id}
                     onClick={() => set({ chips: toggle(line.chips, c.id) })}
                     aria-pressed={on}
-                    className={`h-11 rounded-full border px-4 text-[15px] font-semibold ${
+                    className={`h-11 rounded-pill border px-4 text-[15px] font-semibold ${
                       on ? "border-guest-ink bg-guest-ink text-guest-card" : "border-guest-line bg-guest-card"
                     }`}
                   >
@@ -211,7 +211,7 @@ export default function DishSheet({
               value={line.note}
               onChange={(e) => set({ note: e.target.value })}
               placeholder={t.notePlaceholder}
-              className="h-14 rounded-full border border-guest-line bg-guest-card px-5 text-[17px] outline-none transition-colors focus:border-guest-ink"
+              className="h-14 rounded-pill border border-guest-line bg-guest-card px-5 text-[17px] outline-none transition-colors focus:border-guest-ink"
             />
           </div>
         </div>

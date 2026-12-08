@@ -1,15 +1,17 @@
 /* /admin – Tablio console (English UI), for Tablio's own operators (super-admins):
  *   /admin          every restaurant, with a switch to turn one off
  *   /admin/new      add a restaurant and its first owner (one-time password shown once)
- *   /admin/t/:id    one restaurant: look (name, colours, font, logo, cover), language, currency,
- *                   time zone, features, owners and links
+ *   /admin/t/:id    one restaurant: look (name, colours, font, logo, cover), guest app style
+ *                   (background, text, corners, shadows, fonts), language, currency, time zone,
+ *                   features, owners and links
  * Each restaurant then runs its own menu, tables and staff from /{slug}/manager.
  * Only platform tokens get in; anything else is sent to sign in. */
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { ApiError, api, isLoggedIn, logout } from "../../lib/api";
-import { fontOf, loadFont } from "../tablet/fonts";
+import { bodyFontOf, fontOf, labelFontOf, loadExtraFont, loadFont } from "../tablet/fonts";
+import { DEFAULT_STYLE, contrast, guestStyleCss, type Corners, type GuestStyle, type HeadingWeight } from "../tablet/theme";
 
 export interface PlatformTenant {
   id: string;
@@ -35,6 +37,7 @@ export interface TenantDetail extends PlatformTenant {
   currency: string;
   time_zone: string;
   features: Record<string, boolean>;
+  style: GuestStyle;
   owners: { email: string; full_name: string }[];
   menu_items: number;
   tables: number;
@@ -42,6 +45,10 @@ export interface TenantDetail extends PlatformTenant {
 
 interface Options {
   fonts: Record<string, string>;
+  body_fonts: Record<string, string>;
+  label_fonts: Record<string, string>;
+  corners: string[];
+  heading_weights: string[];
   features: string[];
   languages: string[];
 }
@@ -57,6 +64,8 @@ const FEATURE_LABEL: Record<string, string> = {
   inventory: "Inventory (stock)",
 };
 const LANGUAGE_LABEL: Record<string, string> = { sq: "Albanian", en: "English" };
+const CORNER_LABEL: Record<string, string> = { rounded: "Rounded", soft: "Soft", square: "Square" };
+const WEIGHT_LABEL: Record<string, string> = { "": "Each screen's own", light: "Light", regular: "Regular", medium: "Medium", bold: "Bold" };
 
 const utc = (iso: string) => new Date(/[zZ]|[+-]\d\d:\d\d$/.test(iso) ? iso : `${iso}Z`);
 const day = (iso: string) => utc(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -186,12 +195,22 @@ function ColorField({ label, value, onChange, hint }: { label: string; value: st
   );
 }
 
-/** How guests will see it: cover, logo, name in the chosen font, a button in the accent. */
-function Preview({ name, logo, cover, primary, accent, font }: { name: string; logo: string; cover: string; primary: string; accent: string; font: string }) {
+/** How guests will see it: cover, logo, name in the chosen font, a dish card, chips and the accent
+ * button – drawn with the guest app's own tokens and the restaurant's style. */
+function Preview({ name, logo, cover, primary, accent, font, style }: { name: string; logo: string; cover: string; primary: string; accent: string; font: string; style?: GuestStyle }) {
   useEffect(() => loadFont(font), [font]);
+  const body = style && style.body_font !== "manrope" ? bodyFontOf(style.body_font) : null;
+  const label = style && style.label_font !== "body" ? labelFontOf(style.label_font) : null;
+  useEffect(() => {
+    if (body) loadExtraFont(body.key);
+    if (label) loadExtraFont(label.key);
+  }, [body, label]);
+  const css = guestStyleCss(style, body?.family ?? "", label?.family ?? "", "[data-guest-preview]");
+  const display = { fontFamily: fontOf(font).family };
   return (
-    <div data-testid="look-preview" className="overflow-hidden rounded-[18px] border border-tablio-line">
-      <div className="relative flex h-40 items-end p-4" style={{ background: cover ? `center / cover no-repeat url("${cover}")` : primary }}>
+    <div data-testid="look-preview" data-guest-preview="" className="overflow-hidden rounded-[18px] border border-tablio-line bg-guest-bg text-guest-ink">
+      {css && <style>{css}</style>}
+      <div className="relative flex h-36 items-end p-4" style={{ background: cover ? `center / cover no-repeat url("${cover}")` : primary }}>
         <span className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" aria-hidden="true" />
         <span className="relative flex items-center gap-3 text-white">
           {logo ? (
@@ -199,16 +218,28 @@ function Preview({ name, logo, cover, primary, accent, font }: { name: string; l
           ) : (
             <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/20 text-lg">{name[0] ?? "?"}</span>
           )}
-          <span className="text-2xl" style={{ fontFamily: fontOf(font).family }}>
+          <span className="font-display text-2xl" style={display}>
             {name || "Restaurant name"}
           </span>
         </span>
       </div>
-      <div className="flex items-center justify-between gap-3 bg-tablio-card p-4">
-        <span className="text-sm text-tablio-muted">Guest menu</span>
-        <span className="rounded-full px-4 py-2 text-sm font-semibold" style={{ background: accent, color: inkOn(accent) }}>
-          Shto në porosi
-        </span>
+      <div className="flex flex-col gap-3 p-4">
+        <span className="label-caps text-guest-muted">Mirë se vini</span>
+        <div className="flex gap-2">
+          <span className="rounded-pill bg-guest-ink px-3 py-1.5 text-[13px] font-semibold text-guest-card">Antipasta</span>
+          <span className="rounded-pill border border-guest-line px-3 py-1.5 text-[13px] font-semibold">Sallata</span>
+        </div>
+        <div className="flex items-center justify-between gap-3 rounded-card bg-guest-card p-3 shadow-soft">
+          <span className="flex min-w-0 flex-col">
+            <span className="font-display text-lg font-medium" style={display}>
+              Pjata e shtëpisë
+            </span>
+            <span className="truncate text-sm text-guest-muted">përbërës të freskët, salcë e shtëpisë</span>
+          </span>
+          <span className="flex-none rounded-pill px-4 py-2 text-sm font-semibold" style={{ background: accent, color: inkOn(accent) }}>
+            Shto
+          </span>
+        </div>
       </div>
     </div>
   );
@@ -516,8 +547,8 @@ function Welcome({ made }: { made: CreatedReply }) {
 
 /* ------------------------------------------------------------------ one restaurant */
 
-type Draft = Pick<TenantDetail, "name" | "primary_color" | "secondary_color" | "accent_color" | "font_family" | "default_language" | "currency" | "time_zone" | "features">;
-const KEYS: (keyof Draft)[] = ["name", "primary_color", "secondary_color", "accent_color", "font_family", "default_language", "currency", "time_zone", "features"];
+type Draft = Pick<TenantDetail, "name" | "primary_color" | "secondary_color" | "accent_color" | "font_family" | "default_language" | "currency" | "time_zone" | "features" | "style">;
+const KEYS: (keyof Draft)[] = ["name", "primary_color", "secondary_color", "accent_color", "font_family", "default_language", "currency", "time_zone", "features", "style"];
 
 /** Only the fields that differ from what is saved. */
 export function changedFields(saved: Draft, draft: Draft): Partial<Draft> {
@@ -555,7 +586,7 @@ export function RestaurantPage() {
 
   const take = (d: TenantDetail) => {
     setT(d);
-    setDraft(Object.fromEntries(KEYS.map((k) => [k, d[k]])) as Draft);
+    setDraft(Object.fromEntries(KEYS.map((k) => [k, k === "style" ? { ...DEFAULT_STYLE, ...(d.style ?? {}) } : d[k]])) as Draft);
   };
   useEffect(() => {
     api.get<TenantDetail>(`/platform/tenants/${id}`).then(take, (e) => check(e) || setError(message(e)));
@@ -575,7 +606,10 @@ export function RestaurantPage() {
     setSaved(false);
     setDraft({ ...draft, ...p });
   };
-  const changes = changedFields(t, draft);
+  const changes = changedFields({ ...t, style: { ...DEFAULT_STYLE, ...(t.style ?? {}) } }, draft);
+  const setStyle = (p: Partial<GuestStyle>) => set({ style: { ...draft.style, ...p } });
+  const ownColours = !!(draft.style.background && draft.style.text);
+  const readable = ownColours ? contrast(draft.style.background, draft.style.text) : 0;
   const dirty = Object.keys(changes).length > 0;
 
   const save = async () => {
@@ -651,6 +685,82 @@ export function RestaurantPage() {
               </select>
             </Field>
           </Section>
+          <Section title="Guest app style">
+            <label className="flex items-center justify-between gap-3 rounded-xl border border-tablio-line px-3 py-2.5">
+              <span className="text-sm">Own background and text colours</span>
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="Own background and text colours"
+                checked={ownColours}
+                onChange={(e) => setStyle(e.target.checked ? { background: "#F4F1EA", text: "#1F211C" } : { background: "", text: "" })}
+                className="h-5 w-5 accent-tablio-ink"
+              />
+            </label>
+            {ownColours && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <ColorField label="Background" value={draft.style.background} onChange={(v) => setStyle({ background: v })} hint="Cards, chips and lines are made from it" />
+                <ColorField
+                  label="Text colour"
+                  value={draft.style.text}
+                  onChange={(v) => setStyle({ text: v })}
+                  hint={readable && readable < 4.5 ? `Hard to read: ${readable.toFixed(1)}:1, needs 4.5:1` : `Readable: ${readable.toFixed(1)}:1`}
+                />
+              </div>
+            )}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-semibold">Corners</span>
+                <div role="radiogroup" aria-label="Corners" className="flex gap-1 rounded-xl border border-tablio-line p-1">
+                  {(options?.corners ?? ["rounded", "soft", "square"]).map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      role="radio"
+                      aria-checked={draft.style.corners === c}
+                      onClick={() => setStyle({ corners: c as Corners })}
+                      className={`h-9 flex-1 rounded-lg text-sm font-semibold ${draft.style.corners === c ? "bg-tablio-ink text-tablio-card" : "text-tablio-muted"}`}
+                    >
+                      {CORNER_LABEL[c] ?? c}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <label className="flex items-center justify-between gap-3 self-end rounded-xl border border-tablio-line px-3 py-2.5">
+                <span className="text-sm">Soft shadows (off = thin lines)</span>
+                <input type="checkbox" role="switch" aria-label="Soft shadows" checked={draft.style.shadows} onChange={(e) => setStyle({ shadows: e.target.checked })} className="h-5 w-5 accent-tablio-ink" />
+              </label>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="Body text font">
+                <select value={draft.style.body_font} onChange={(e) => setStyle({ body_font: e.target.value })} className={field}>
+                  {Object.entries(options?.body_fonts ?? { [draft.style.body_font]: draft.style.body_font }).map(([k, l]) => (
+                    <option key={k} value={k}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Small labels font">
+                <select value={draft.style.label_font} onChange={(e) => setStyle({ label_font: e.target.value })} className={field}>
+                  {Object.entries(options?.label_fonts ?? { [draft.style.label_font]: draft.style.label_font }).map(([k, l]) => (
+                    <option key={k} value={k}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Heading weight">
+                <select value={draft.style.heading_weight} onChange={(e) => setStyle({ heading_weight: e.target.value as HeadingWeight })} className={field}>
+                  {["", ...(options?.heading_weights ?? [])].map((w) => (
+                    <option key={w} value={w}>
+                      {WEIGHT_LABEL[w] ?? w}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+          </Section>
           <Section title="Language, money and time">
             <div className="grid gap-4 sm:grid-cols-3">
               <Field label="Menu language">
@@ -695,7 +805,7 @@ export function RestaurantPage() {
           </Section>
         </div>
         <div className="flex flex-col gap-3 lg:sticky lg:top-6">
-          <Preview name={draft.name} logo={t.logo_url} cover={t.cover_image_url} primary={draft.primary_color} accent={draft.accent_color} font={draft.font_family} />
+          <Preview name={draft.name} logo={t.logo_url} cover={t.cover_image_url} primary={draft.primary_color} accent={draft.accent_color} font={draft.font_family} style={draft.style} />
           <button type="button" onClick={() => void save()} disabled={!dirty || busy === "save"} className={primaryBtn}>
             {busy === "save" ? "Saving…" : dirty ? "Save changes" : saved ? "Saved ✓" : "No changes"}
           </button>

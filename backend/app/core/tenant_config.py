@@ -17,10 +17,12 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from app.models.tenant import Tenant
+from app.services import theme
 
 log = logging.getLogger("tablio.tenant")
 
@@ -65,6 +67,33 @@ class GuestTexts(BaseModel):
     highlights: Texts = Field(default_factory=Texts)
 
 
+class GuestStyle(BaseModel):
+    """How the guest app looks beyond the accent and heading font. Empty colours = Tablio's stone."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    background: str = ""  # page background, e.g. "#E7E4DB"; cards, chips and lines are derived
+    text: str = ""  # main text colour; muted text is derived and kept readable
+    corners: Literal["rounded", "soft", "square"] = "rounded"
+    shadows: bool = True
+    body_font: str = "manrope"
+    label_font: str = "body"  # the small capital labels: "body" or a mono font
+    heading_weight: Literal["", "light", "regular", "medium", "bold"] = ""  # "" = each screen's own
+
+    @model_validator(mode="after")
+    def _check(self) -> "GuestStyle":
+        self.background, self.text = self.background.upper(), self.text.upper()
+        if bool(self.background) != bool(self.text):
+            raise ValueError("set both the background and the text colour, or neither")
+        if self.background:
+            theme.check_surface(self.background, self.text)
+        if self.body_font not in theme.BODY_FONTS:
+            raise ValueError(f"body_font must be one of: {', '.join(theme.BODY_FONTS)}")
+        if self.label_font not in theme.LABEL_FONTS:
+            raise ValueError(f"label_font must be one of: {', '.join(theme.LABEL_FONTS)}")
+        return self
+
+
 class Station(BaseModel):
     code: str
     name: str = Field(min_length=1, max_length=40)
@@ -91,6 +120,8 @@ class TenantSettings(BaseModel):
     # Where items are prepared; MenuItem.station is one of the codes
     stations: list[Station] = Field(default_factory=lambda: [Station(**s) for s in DEFAULT_STATIONS], max_length=20)
     guest: GuestTexts = Field(default_factory=GuestTexts)
+    # The guest app's look beyond accent and heading font – public
+    style: GuestStyle = Field(default_factory=GuestStyle)
     # Extra brand colours a theme may use (e.g. {"cream": "#F3EAD8"}) – public
     palette: dict[str, str] = Field(default_factory=dict)
 

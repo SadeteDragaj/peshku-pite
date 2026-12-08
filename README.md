@@ -206,6 +206,10 @@ resolve on the server; tablets keep their stored key.
    restaurant's own folder), change name, colours, font, language, currency, time zone and the
    features (call waiter, bill, ratings, allergens, English menu, tablet pairing, analytics,
    inventory). Only the changed fields are saved; every change is audited.
+   **Guest app style** (`settings.style`): own background and text colour (cards, chips, lines
+   and muted text are derived and stay readable, WCAG AA), corners (rounded / soft / square),
+   soft shadows or thin lines, body font, a mono font for the small capital labels, heading
+   weight. It applies only to the guest screens (`.kiosk`), never to staff screens.
 3. The owner signs in, adds managers, waiters and kitchen staff (Stafi → Fto), the menu
    (Menyja) and the tables and QR cards (Tavolinat & QR) – all their own, never another
    restaurant's.

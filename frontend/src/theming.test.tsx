@@ -6,7 +6,8 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ImageField } from "./features/staff/kit";
 import { FONTS, fontOf } from "./features/tablet/fonts";
-import { AA, INK, WHITE, buttonContrast, contrast, passingShades, themeVars } from "./features/tablet/theme";
+import { AA, INK, WHITE, buttonContrast, contrast, guestStyleCss, passingShades, surfaces, themeVars } from "./features/tablet/theme";
+import { applyGuestStyle } from "./lib/tenantConfig";
 import { photoSrcSet } from "./features/tablet/ui";
 
 const json = (body: unknown, status = 200) =>
@@ -40,7 +41,42 @@ describe("theme variables (branding preview)", () => {
   it("fall back to the platform font for unknown keys", () => {
     expect(fontOf("comic-sans").key).toBe("fraunces");
     expect((themeVars(null, "fraunces") as Record<string, string>)["--g-font-display"]).toContain("Fraunces");
-    expect(FONTS.map((f) => f.name)).toEqual(["Outfit", "Sora", "Inter", "Fraunces", "Lora", "DM Serif Display"]);
+    expect(FONTS.map((f) => f.name)).toEqual(["Outfit", "Sora", "Inter", "Fraunces", "Lora", "DM Serif Display", "Newsreader"]);
+  });
+});
+
+describe("guest app style", () => {
+  it("derives cards, lines and muted text that stay readable", () => {
+    for (const [bg, text] of [["#E7E4DB", "#171B19"], ["#171B19", "#E7E4DB"], ["#FFFFFF", "#3F4A3A"]]) {
+      const s = surfaces(bg, text);
+      expect(contrast(s.ink, s.bg)).toBeGreaterThanOrEqual(AA);
+      expect(contrast(s.muted, s.bg)).toBeGreaterThanOrEqual(AA);
+      expect(contrast(s.muted, s.card)).toBeGreaterThanOrEqual(AA);
+      expect(contrast(s.faint, s.bg)).toBeGreaterThanOrEqual(3);
+      expect(s.muted).not.toBe(s.ink); // there is room to soften it
+    }
+  });
+
+  it("adds nothing for Tablio's default look and only what was chosen otherwise", () => {
+    expect(guestStyleCss(undefined)).toBe("");
+    expect(guestStyleCss({ corners: "rounded", shadows: true })).toBe("");
+    const css = guestStyleCss({ corners: "square", shadows: false }, "", "'DM Mono', monospace");
+    expect(css).toContain(":root .kiosk {");
+    expect(css).toContain("--g-r-pill: 2px");
+    expect(css).toContain("--g-shadow-soft: 0 0 0 1px");
+    expect(css).toContain(":root .kiosk .label-caps { font-family: 'DM Mono', monospace");
+    expect(css).not.toContain("--t-bg");
+    expect(css).not.toContain(".font-display");
+  });
+
+  it("puts the style on the page and takes it away again", () => {
+    applyGuestStyle({ background: "#E7E4DB", text: "#171B19", corners: "soft", shadows: true, body_font: "instrument-sans", label_font: "body", heading_weight: "light" });
+    const el = document.getElementById("tenant-guest-style")!;
+    expect(el.textContent).toContain("--t-bg: 231 228 219");
+    expect(el.textContent).toContain("font-family: 'Instrument Sans Variable'");
+    expect(el.textContent).toContain("font-weight: 300 !important");
+    applyGuestStyle(undefined);
+    expect(document.getElementById("tenant-guest-style")).toBeNull();
   });
 });
 

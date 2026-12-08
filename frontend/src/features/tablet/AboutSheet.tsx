@@ -57,7 +57,7 @@ export default function AboutSheet() {
 
 function Fact({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
   return (
-    <div className="flex flex-col gap-1.5 rounded-[18px] bg-guest-bg p-4">
+    <div className="flex flex-col gap-1.5 rounded-g-md bg-guest-bg p-4">
       <span className="text-guest-muted">{icon}</span>
       <span className="text-sm text-guest-muted">{label}</span>
       <span className="whitespace-pre-line text-[17px] font-semibold leading-snug">{value}</span>
