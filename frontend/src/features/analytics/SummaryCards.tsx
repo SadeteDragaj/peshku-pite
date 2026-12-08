@@ -9,9 +9,9 @@ interface Props {
 
 function Card({ label, value, color }: { label: string; value: string; color: string }) {
   return (
-    <div className={`rounded-xl border-l-4 ${color} bg-white shadow-sm p-5`}>
+    <div className={`rounded-xl border-l-4 ${color} bg-tablio-card shadow-sm p-5`}>
       <p className="text-sm text-gray-500">{label}</p>
-      <p className="text-2xl font-bold mt-1">{value}</p>
+      <p className="text-2xl font-semibold mt-1">{value}</p>
     </div>
   );
 }

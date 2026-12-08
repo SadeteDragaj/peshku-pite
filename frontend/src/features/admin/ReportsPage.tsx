@@ -107,7 +107,7 @@ export default function ReportsPage() {
             key={p.id}
             aria-pressed={period === p.id}
             onClick={() => setPeriod(p.id)}
-            className={`rounded-lg px-3.5 text-[15px] font-semibold ${period === p.id ? "bg-white shadow-sm" : "text-guest-muted hover:text-guest-ink"}`}
+            className={`rounded-lg px-3.5 text-[15px] font-semibold ${period === p.id ? "bg-tablio-card shadow-sm" : "text-guest-muted hover:text-guest-ink"}`}
           >
             {p.label}
           </button>
@@ -188,9 +188,9 @@ function Kpis({ totals, previous }: { totals: Totals; previous: Totals }) {
   return (
     <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
       {cards.map((c) => (
-        <section key={c.label} className="rounded-2xl border border-guest-line bg-white p-4 md:p-5" aria-label={c.label}>
-          <h2 className="text-xs font-bold uppercase tracking-wider text-guest-muted">{c.label}</h2>
-          <p className="mt-2 font-display text-2xl font-bold tabular-nums md:text-[34px] md:leading-tight">{c.value}</p>
+        <section key={c.label} className="rounded-xl border border-guest-line bg-tablio-card p-4 md:p-5" aria-label={c.label}>
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-guest-muted">{c.label}</h2>
+          <p className="mt-2 font-serif tracking-[-0.015em] text-2xl font-medium tabular-nums md:text-[34px] md:leading-tight">{c.value}</p>
           <Delta value={c.delta} lowerIsBetter={c.lowerIsBetter} />
         </section>
       ))}
@@ -206,7 +206,7 @@ function Delta({ value, lowerIsBetter }: { value: number | null; lowerIsBetter: 
   return (
     <p
       data-testid="delta"
-      className={`mt-1 text-sm font-semibold tabular-nums ${good === null ? "text-guest-muted" : good ? "text-[#17703F]" : "text-status-alert"}`}
+      className={`mt-1 text-sm font-semibold tabular-nums ${good === null ? "text-guest-muted" : good ? "text-[#4E6B45]" : "text-status-alert"}`}
     >
       {value === 0 ? "= " : up ? "▲ " : "▼ "}
       {rounded}% nga periudha e kaluar
@@ -250,7 +250,7 @@ function RevenueBars({ report }: { report: Report }) {
       <div className="flex h-56 items-end gap-[3px] md:h-64 md:gap-1.5" role="list" aria-label={title}>
         {series.map((p) => {
           const label = `${pointName(p, period)}: ${money(p.revenue)}, ${p.orders} porosi`;
-          const fill = p === best ? "bg-[#C8F135]" : period !== "day" && p.weekend ? "bg-guest-ink" : period === "day" ? "bg-guest-ink" : "bg-[#A7AAAE]";
+          const fill = p === best ? "bg-tablio-olive" : period !== "day" && p.weekend ? "bg-guest-ink" : period === "day" ? "bg-guest-ink" : "bg-[#B9B0A3]";
           return (
             <div key={p.label} role="listitem" aria-label={label} title={label} className="relative flex h-full min-w-0 flex-1 items-end gap-px">
               {hasCompare && (
@@ -292,7 +292,7 @@ function Ranking({ items, highlightFirst = false, muted = false }: { items: Item
           </div>
           <div className="mt-1.5 h-2 rounded-full bg-guest-chip" aria-hidden="true">
             <div
-              className={`h-2 rounded-full ${highlightFirst && idx === 0 ? "bg-[#C8F135]" : muted ? "bg-guest-faint" : "bg-guest-ink"}`}
+              className={`h-2 rounded-full ${highlightFirst && idx === 0 ? "bg-tablio-olive" : muted ? "bg-guest-faint" : "bg-guest-ink"}`}
               style={{ width: `${(it.quantity / max) * 100}%` }}
             />
           </div>
@@ -304,7 +304,7 @@ function Ranking({ items, highlightFirst = false, muted = false }: { items: Item
 
 /* ------------------------------------------------------------------ heatmap */
 
-const HEAT = ["#EEEFEC", "#D3D5D6", "#A7AAAE", "#7B7F84", "#45494D", "#16181A"];
+const HEAT = ["#E4DDD3", "#D6D9CC", "#B8C2AE", "#8C9A82", "#5E6E56", "#3F4A3A"];
 
 function Heatmap({ grid, from }: { grid: number[][]; from: string | null }) {
   const used = new Set<number>();
@@ -380,9 +380,9 @@ function ByWaiter({ rows, total }: { rows: Report["by_waiter"]; total: number })
         <table className="w-full text-[15px]">
           <thead>
             <tr className="text-left text-xs uppercase tracking-wider text-guest-muted">
-              <th scope="col" className="pb-2 font-bold">Kamarieri</th>
-              <th scope="col" className="pb-2 text-right font-bold">Porosi</th>
-              <th scope="col" className="pb-2 text-right font-bold">Të ardhurat</th>
+              <th scope="col" className="pb-2 font-semibold">Kamarieri</th>
+              <th scope="col" className="pb-2 text-right font-semibold">Porosi</th>
+              <th scope="col" className="pb-2 text-right font-semibold">Të ardhurat</th>
             </tr>
           </thead>
           <tbody>
@@ -414,8 +414,8 @@ function ByStation({ rows }: { rows: StationLoad[] }) {
         <table className="w-full text-[15px]">
           <thead>
             <tr className="text-left text-xs uppercase tracking-wider text-guest-muted">
-              <th scope="col" className="pb-2 font-bold">Stacioni</th>
-              <th scope="col" className="pb-2 text-right font-bold">Koha mesatare</th>
+              <th scope="col" className="pb-2 font-semibold">Stacioni</th>
+              <th scope="col" className="pb-2 text-right font-semibold">Koha mesatare</th>
             </tr>
           </thead>
           <tbody>

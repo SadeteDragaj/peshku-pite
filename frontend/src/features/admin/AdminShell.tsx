@@ -45,7 +45,7 @@ export function Page({ title, sub, actions, children, badge }: { title: string; 
     <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-4 p-4 md:p-6 lg:p-8">
       <header className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
-          <h1 className="flex flex-wrap items-center gap-3 font-display text-2xl font-bold md:text-[32px]">
+          <h1 className="flex flex-wrap items-center gap-3 font-serif text-2xl font-medium tracking-[-0.02em] md:text-[30px]">
             {title} {badge}
           </h1>
           {sub && <p className="mt-1 text-[15px] text-guest-muted">{sub}</p>}
@@ -75,29 +75,29 @@ export function AdminLayout() {
   }
   const sections = allowedSections(me);
   const nav = (
-    <nav aria-label="Paneli" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
+    <nav aria-label="Paneli" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
       {sections.map((s) => (
         <NavLink
           key={s.path}
           to={tenantPath(slug, `admin/${s.path}`)}
           className={({ isActive }) =>
-            `flex h-12 items-center gap-3 rounded-xl px-3.5 text-[15px] font-semibold ${isActive ? "bg-guest-ink text-white" : "text-guest-ink hover:bg-guest-chip"}`
+            `flex h-10 items-center gap-3 rounded-[10px] px-3 text-[14px] font-semibold transition-colors duration-200 ${isActive ? "bg-tablio-card text-tablio-ink shadow-soft" : "text-tablio-muted hover:bg-tablio-chip hover:text-tablio-ink"}`
           }
         >
           {({ isActive }) => (
             <>
               {s.icon}
               <span className="flex-1">{s.label}</span>
-              {s.live && <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${isActive ? "bg-[#C8F135] text-guest-ink" : "bg-guest-chip"}`}>live</span>}
+              {s.live && <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${isActive ? "bg-tablio-olive text-tablio-olive-ink" : "bg-tablio-chip"}`}>live</span>}
             </>
           )}
         </NavLink>
       ))}
-      <div className="my-2 border-t border-guest-line" />
-      <Link to={tenantPath(slug, "waiter")} className="flex h-11 items-center gap-3 rounded-xl px-3.5 text-[15px] font-semibold text-guest-muted hover:bg-guest-chip">
+      <div className="my-2 border-t border-tablio-line" />
+      <Link to={tenantPath(slug, "waiter")} className="flex h-10 items-center gap-3 rounded-[10px] px-3 text-[14px] font-semibold text-tablio-muted hover:bg-tablio-chip hover:text-tablio-ink">
         Kamarieri ↗
       </Link>
-      <Link to={tenantPath(slug, "kitchen")} className="flex h-11 items-center gap-3 rounded-xl px-3.5 text-[15px] font-semibold text-guest-muted hover:bg-guest-chip">
+      <Link to={tenantPath(slug, "kitchen")} className="flex h-10 items-center gap-3 rounded-[10px] px-3 text-[14px] font-semibold text-tablio-muted hover:bg-tablio-chip hover:text-tablio-ink">
         Kuzhina ↗
       </Link>
     </nav>
@@ -106,27 +106,27 @@ export function AdminLayout() {
   const sidebar = (
     <div className="flex h-full flex-col gap-4 p-4">
       <div className="flex items-center gap-2.5 px-1">
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-guest-ink" aria-hidden="true">
-          <span className="h-3.5 w-3.5 rounded-full bg-[#C8F135]" />
+        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-tablio-ink" aria-hidden="true">
+          <span className="h-2.5 w-2.5 rounded-full bg-tablio-olive-tint" />
         </span>
-        <span className="font-display text-2xl font-bold">tablio</span>
+        <span className="font-serif text-[22px] font-medium italic tracking-[-0.02em]">tablio</span>
       </div>
-      <div className="flex items-center gap-3 rounded-2xl border border-guest-line bg-guest-bg p-3">
+      <div className="flex items-center gap-3 rounded-xl bg-tablio-chip/60 p-2.5">
         {logo ? (
-          <img src={logo} alt="" className="h-10 w-10 flex-none rounded-xl bg-white object-contain" />
+          <img src={logo} alt="" className="h-9 w-9 flex-none rounded-full bg-tablio-card object-cover" />
         ) : (
           <Avatar name={me.restaurant.name} size={40} dark />
         )}
         <span className="min-w-0">
-          <span className="block truncate font-bold leading-tight">{me.restaurant.name}</span>
+          <span className="block truncate font-semibold leading-tight">{me.restaurant.name}</span>
           <span className="block text-xs text-guest-muted">/{me.restaurant.slug}</span>
         </span>
       </div>
       {nav}
-      <div className="flex items-center gap-3 border-t border-guest-line pt-3">
+      <div className="flex items-center gap-3 border-t border-tablio-line pt-3">
         <Avatar name={me.full_name || me.email} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-bold">{me.full_name || me.email}</span>
+          <span className="block truncate text-sm font-semibold">{me.full_name || me.email}</span>
           <span className="block text-xs text-guest-muted">{ROLE_LABEL[me.role] ?? me.role}</span>
         </span>
         <button
@@ -143,14 +143,14 @@ export function AdminLayout() {
   );
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-[#F3F4F2] text-guest-ink">
-      <aside className="hidden w-[260px] flex-none border-r border-guest-line bg-white lg:block">{sidebar}</aside>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 flex-none items-center gap-3 border-b border-guest-line bg-white px-3 lg:hidden">
+    <div className="flex h-dvh overflow-hidden bg-tablio-bg text-tablio-ink">
+      <aside className="hidden w-[240px] flex-none lg:block">{sidebar}</aside>
+      <div className="flex min-w-0 flex-1 flex-col lg:my-2 lg:mr-2 lg:overflow-hidden lg:rounded-2xl lg:border lg:border-tablio-line lg:bg-tablio-card lg:shadow-soft">
+        <header className="flex h-14 flex-none items-center gap-3 border-b border-tablio-line bg-tablio-card px-3 lg:hidden">
           <button onClick={() => setOpen(true)} aria-label="Hap menunë" className="flex h-11 w-11 items-center justify-center rounded-xl hover:bg-guest-chip">
             {I("M4 7h16M4 12h16M4 17h16")}
           </button>
-          <span className="truncate font-display text-lg font-bold">{me.restaurant.name}</span>
+          <span className="truncate font-serif tracking-[-0.015em] text-lg font-medium">{me.restaurant.name}</span>
         </header>
         <main className="min-h-0 flex-1 overflow-y-auto">
           {sections.length ? <Outlet /> : <p className="p-8 text-center text-guest-muted">Roli juaj nuk ka qasje në panel.</p>}
@@ -158,7 +158,7 @@ export function AdminLayout() {
       </div>
       {open && (
         <div className="fixed inset-0 z-50 bg-black/40 lg:hidden" onClick={() => setOpen(false)}>
-          <aside onClick={(e) => e.stopPropagation()} className="h-full w-[280px] bg-white shadow-2xl">
+          <aside onClick={(e) => e.stopPropagation()} className="h-full w-[280px] animate-pip-fade bg-tablio-bg shadow-lift">
             {sidebar}
           </aside>
         </div>
@@ -184,8 +184,8 @@ export function Guard({ perm, children }: { perm: string; children: ReactNode })
   if (!can(me, perm))
     return (
       <div className="p-8">
-        <div role="alert" className="mx-auto max-w-md rounded-2xl border border-guest-line bg-white p-8 text-center">
-          <p className="font-display text-lg font-bold">Nuk keni qasje</p>
+        <div role="alert" className="mx-auto max-w-md rounded-xl border border-guest-line bg-tablio-card p-8 text-center">
+          <p className="font-serif tracking-[-0.015em] text-lg font-medium">Nuk keni qasje</p>
           <p className="mt-1 text-guest-muted">Kjo pjesë është për {perm === "branding" ? "pronarin" : "menaxherët"} e restorantit.</p>
         </div>
       </div>

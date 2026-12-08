@@ -20,7 +20,7 @@ export default function AnalyticsDashboard() {
   return (
     <div className="min-h-screen bg-gray-50 p-6">
       <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-        <h1 className="text-2xl font-bold text-gray-800">📊 Analytics</h1>
+        <h1 className="text-2xl font-semibold text-gray-800">📊 Analytics</h1>
         <div className="flex items-center gap-2 text-sm">
           <label>From</label>
           <input

@@ -67,20 +67,20 @@ function LoginForm() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-tablio-bg p-6 text-tablio-ink">
-      <form onSubmit={submit} className="flex w-full max-w-[420px] flex-col gap-5 rounded-[28px] bg-white p-10 shadow-sm">
+      <form onSubmit={submit} className="flex w-full max-w-[420px] flex-col gap-5 rounded-[28px] bg-tablio-card p-10 shadow-sm">
         {config?.logo_url ? (
           <img src={config.logo_url} alt={config.name} className="mx-auto h-32 w-32 object-contain" />
         ) : config ? (
-          <p className="text-center font-display text-2xl font-bold">{config.name}</p>
+          <p className="text-center font-serif tracking-[-0.015em] text-2xl font-medium">{config.name}</p>
         ) : (
           <span className="mx-auto flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-tablio-ink" aria-hidden="true">
-              <span className="h-3.5 w-3.5 rounded-full bg-tablio-lime" />
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-tablio-ink" aria-hidden="true">
+              <span className="h-3 w-3 rounded-full bg-tablio-olive-tint" />
             </span>
-            <span className="font-display text-2xl font-bold">tablio</span>
+            <span className="font-serif text-2xl font-medium italic tracking-[-0.02em]">tablio</span>
           </span>
         )}
-        <h1 className="text-center font-display text-3xl font-extrabold">Hyrja e stafit</h1>
+        <h1 className="text-center font-serif tracking-[-0.015em] text-3xl font-medium">Hyrja e stafit</h1>
         <label className="flex flex-col gap-1.5 text-sm font-semibold">
           Email
           <input
@@ -111,7 +111,7 @@ function LoginForm() {
         <button
           type="submit"
           disabled={busy}
-          className="h-14 rounded-2xl bg-tablio-lime text-lg font-extrabold text-tablio-ink disabled:opacity-60"
+          className="h-14 rounded-full bg-tablio-olive text-lg font-semibold text-tablio-olive-ink transition-[filter] hover:brightness-110 disabled:opacity-60"
         >
           {busy ? "Po hyn…" : "Hyr"}
         </button>

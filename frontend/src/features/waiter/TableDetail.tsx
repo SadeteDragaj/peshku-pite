@@ -42,13 +42,13 @@ export default function TableDetail({ table: t, floor, meId, can, onChanged, onC
   ].filter(Boolean);
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-white">
+    <div className="flex h-full min-h-0 flex-col bg-tablio-card">
       <header className="flex flex-none items-start gap-3 border-b border-guest-line px-5 py-4">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2.5">
-            <h2 className="font-display text-3xl font-bold">T{t.number}</h2>
+            <h2 className="font-serif tracking-[-0.015em] text-3xl font-medium">T{t.number}</h2>
             <Pill className={st.pill}>{st.label}</Pill>
-            {t.ordering_paused && <Pill className="bg-[#FDECEA] text-status-alert">Porositë të ndaluara</Pill>}
+            {t.ordering_paused && <Pill className="bg-[#F3DED6] text-status-alert">Porositë të ndaluara</Pill>}
           </div>
           <p className="mt-1 text-sm text-guest-muted">{facts.join(" · ")}</p>
         </div>
@@ -80,9 +80,9 @@ export default function TableDetail({ table: t, floor, meId, can, onChanged, onC
 
         {orders.length === 0 && <p className="py-6 text-center text-guest-muted">S'ka porosi ende në këtë tavolinë.</p>}
         {orders.map((o) => (
-          <section key={o.id} className="rounded-2xl border border-guest-line">
+          <section key={o.id} className="rounded-xl border border-guest-line">
             <header className="flex items-center gap-2 border-b border-guest-line px-3 py-2 text-sm">
-              <span className="font-bold">{shortId(o.id)}</span>
+              <span className="font-semibold">{shortId(o.id)}</span>
               <span className="text-guest-muted">{hhmm(o.created_at)}</span>
               <span className="flex-1" />
               <Pill className={ORDER_STATUS[o.status]?.pill ?? ""}>{ORDER_STATUS[o.status]?.label ?? o.status}</Pill>
@@ -90,13 +90,13 @@ export default function TableDetail({ table: t, floor, meId, can, onChanged, onC
             <ul className="px-3 py-2">
               {o.items.map((i) => (
                 <li key={i.id} className="flex gap-2 py-0.5 text-[15px]">
-                  <span className="w-7 font-bold tabular-nums">{i.quantity}×</span>
+                  <span className="w-7 font-semibold tabular-nums">{i.quantity}×</span>
                   <span className="min-w-0 flex-1">
                     {i.name}
                     {(i.size || i.addons?.length) && (
                       <span className="block text-xs text-guest-muted">{[i.size, ...(i.addons ?? []).map((a) => a.name)].filter(Boolean).join(" · ")}</span>
                     )}
-                    {i.special_instructions && <span className="block text-xs font-semibold text-[#9A5B00]">! {i.special_instructions}</span>}
+                    {i.special_instructions && <span className="block text-xs font-semibold text-[#8A5A12]">! {i.special_instructions}</span>}
                   </span>
                   <span className="tabular-nums text-guest-muted">{money(i.subtotal)}</span>
                 </li>
@@ -158,7 +158,7 @@ export default function TableDetail({ table: t, floor, meId, can, onChanged, onC
       <footer className="flex flex-none flex-col gap-2 border-t border-guest-line p-4">
         <div className="flex items-baseline justify-between">
           <span className="font-semibold text-guest-muted">Totali</span>
-          <span className="font-display text-2xl font-bold tabular-nums">{money(t.total)}</span>
+          <span className="font-serif tracking-[-0.015em] text-2xl font-medium tabular-nums">{money(t.total)}</span>
         </div>
         <div className="grid grid-cols-2 gap-2">
           {can.place && (
@@ -178,7 +178,7 @@ export default function TableDetail({ table: t, floor, meId, can, onChanged, onC
         </div>
         {toServe > 0 && can.serve ? (
           <button
-            className="h-14 rounded-xl bg-status-ready text-lg font-bold text-white"
+            className="h-14 rounded-xl bg-status-ready text-lg font-semibold text-white"
             onClick={() => void run(() => api.post(`/waiter/tables/${t.id}/serve`, {}), "U shënuan të shërbyera")}
           >
             Shëno të shërbyera ({toServe} artikuj)
@@ -193,7 +193,7 @@ export default function TableDetail({ table: t, floor, meId, can, onChanged, onC
                     ["card", "Kartë"],
                   ] as const
                 ).map(([k, label]) => (
-                  <button key={k} role="radio" aria-checked={pay === k} onClick={() => setPay(k)} className={`h-10 rounded-lg text-sm font-bold ${pay === k ? "bg-white shadow-sm" : "text-guest-muted"}`}>
+                  <button key={k} role="radio" aria-checked={pay === k} onClick={() => setPay(k)} className={`h-10 rounded-lg text-sm font-semibold ${pay === k ? "bg-tablio-card shadow-sm" : "text-guest-muted"}`}>
                     {label}
                   </button>
                 ))}
@@ -257,13 +257,13 @@ function MoveTable({ from, floor, onPick, onCancel }: { from: FloorTable; floor:
   const others = floor.filter((x) => x.id !== from.id).sort((a, b) => a.number - b.number);
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={onCancel}>
-      <div role="dialog" aria-label="Lëviz ose bashko" onClick={(e) => e.stopPropagation()} className="w-full rounded-t-3xl bg-white p-5 sm:max-w-lg sm:rounded-3xl">
-        <h3 className="font-display text-xl font-bold">Ku t'i çoj porositë e T{from.number}?</h3>
+      <div role="dialog" aria-label="Lëviz ose bashko" onClick={(e) => e.stopPropagation()} className="w-full rounded-t-3xl bg-tablio-card p-5 sm:max-w-lg sm:rounded-xl">
+        <h3 className="font-serif tracking-[-0.015em] text-xl font-medium">Ku t'i çoj porositë e T{from.number}?</h3>
         <p className="mt-1 text-sm text-guest-muted">Tavolinë e lirë = lëvizje. Tavolinë me mysafirë = bashkim në një llogari.</p>
         <div className="mt-4 grid max-h-[50vh] grid-cols-4 gap-2 overflow-y-auto sm:grid-cols-5">
           {others.map((x) => (
             <button key={x.id} onClick={() => onPick(x)} className={`flex h-16 flex-col items-center justify-center rounded-xl ${TABLE_STATE[x.state].tile}`}>
-              <span className="font-display text-xl font-bold">{x.number}</span>
+              <span className="font-serif tracking-[-0.015em] text-xl font-medium">{x.number}</span>
               <span className="text-[11px] font-semibold">{x.state === "free" ? "E lirë" : "Bashko"}</span>
             </button>
           ))}

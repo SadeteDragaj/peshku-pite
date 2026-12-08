@@ -25,7 +25,7 @@ export default function StaffPage() {
               ["reviews", "Vlerësimet"],
             ] as const
           ).map(([k, label]) => (
-            <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`h-10 rounded-lg px-4 text-sm font-bold ${tab === k ? "bg-white shadow-sm" : "text-guest-muted"}`}>
+            <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`h-10 rounded-lg px-4 text-sm font-semibold ${tab === k ? "bg-tablio-card shadow-sm" : "text-guest-muted"}`}>
               {label}
             </button>
           ))}

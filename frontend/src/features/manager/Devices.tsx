@@ -57,7 +57,7 @@ function DeviceList() {
 
   return (
     <div className="mx-auto flex max-w-[1200px] flex-col gap-4">
-      <h2 className="font-display text-xl font-bold">Pajisjet</h2>
+      <h2 className="font-serif tracking-[-0.015em] text-xl font-medium">Pajisjet</h2>
       <ErrorNote text={error} />
       <Card title="Lidh një tablet">
         <p className="text-sm text-guest-muted">
@@ -82,14 +82,14 @@ function DeviceList() {
             <span />
           )}
           <input placeholder="Emri (p.sh. Kuzhina 1)" aria-label="Emri i pajisjes" value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
-          <button type="submit" className="h-12 rounded-xl bg-status-preparing px-6 font-extrabold text-guest-ink">
+          <button type="submit" className="h-12 rounded-xl bg-status-preparing px-6 font-semibold text-guest-ink">
             Merr kodin
           </button>
         </form>
         {code && (
-          <div className="flex flex-col items-center gap-1 rounded-2xl bg-guest-ink p-5 text-white" role="status">
+          <div className="flex flex-col items-center gap-1 rounded-xl bg-guest-ink p-5 text-white" role="status">
             <span className="text-sm">Kodi i lidhjes · skadon {shortDate(code.expires_at)}</span>
-            <span className="font-display text-5xl font-extrabold tracking-[0.15em] tabular-nums">{code.code}</span>
+            <span className="font-serif text-5xl font-medium tracking-[0.15em] tabular-nums">{code.code}</span>
           </div>
         )}
       </Card>
@@ -98,7 +98,7 @@ function DeviceList() {
           {active.map((d) => (
             <li key={d.id} className="flex flex-wrap items-center gap-3 border-t border-guest-line py-3 first:border-t-0">
               <span className="flex min-w-[180px] flex-1 flex-col">
-                <span className="font-bold">
+                <span className="font-semibold">
                   {d.name || (d.kind === "kitchen" ? "Ekran kuzhine" : `Tablet i tavolinës ${tableNumber(d.table_id) ?? ""}`)}
                 </span>
                 <span className="text-sm text-guest-muted">
@@ -114,7 +114,7 @@ function DeviceList() {
                   if (window.confirm("Ta shkëpus këtë pajisje? Do të duhet lidhur përsëri me kod."))
                     void act(() => api.del(`/devices/${d.id}`));
                 }}
-                className="h-11 rounded-xl bg-[#FDECEA] px-4 font-semibold text-status-alert"
+                className="h-11 rounded-xl bg-[#F3DED6] px-4 font-semibold text-status-alert"
               >
                 Shkëput
               </button>

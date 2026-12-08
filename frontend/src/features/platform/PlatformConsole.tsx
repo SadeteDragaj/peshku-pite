@@ -70,12 +70,12 @@ export function PlatformHome() {
 
   return (
     <div className="min-h-dvh bg-tablio-bg text-tablio-ink">
-      <header className="flex h-16 items-center gap-3 border-b border-tablio-line bg-white px-6">
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-tablio-ink" aria-hidden="true">
-          <span className="h-3.5 w-3.5 rounded-full bg-tablio-lime" />
+      <header className="flex h-16 items-center gap-3 border-b border-tablio-line bg-tablio-card px-6">
+        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-tablio-ink" aria-hidden="true">
+          <span className="h-3 w-3 rounded-full bg-tablio-olive-tint" />
         </span>
-        <span className="font-display text-xl font-bold">tablio</span>
-        <span className="rounded-full bg-tablio-lime px-3 py-1 text-sm font-bold">Platform admin</span>
+        <span className="font-serif text-xl font-medium italic tracking-[-0.02em]">tablio</span>
+        <span className="rounded-full bg-tablio-olive-tint px-3 py-1 text-sm font-semibold text-tablio-olive">Platform admin</span>
         <span className="flex-1" />
         <button
           type="button"
@@ -91,14 +91,14 @@ export function PlatformHome() {
       <main className="mx-auto flex max-w-[1100px] flex-col gap-5 p-6">
         <div className="flex flex-wrap items-end gap-3">
           <div className="flex-1">
-            <h1 className="font-display text-3xl font-bold">Tenants</h1>
+            <h1 className="font-serif tracking-[-0.015em] text-3xl font-medium">Tenants</h1>
             <p className="text-tablio-muted">
               {tenants ? `${active} active of ${tenants.length}` : "Loading…"} · add one with{" "}
-              <code className="rounded bg-white px-1.5 py-0.5 text-sm">python -m app.cli add-tenant</code>
+              <code className="rounded bg-tablio-card px-1.5 py-0.5 text-sm">python -m app.cli add-tenant</code>
             </p>
           </div>
           <input
-            className="h-10 w-full max-w-xs rounded-xl border border-tablio-line bg-white px-3 outline-none focus:border-tablio-ink"
+            className="h-10 w-full max-w-xs rounded-xl border border-tablio-line bg-tablio-card px-3 outline-none focus:border-tablio-ink"
             placeholder="Search name, slug or subdomain…"
             aria-label="Search tenants"
             value={q}
@@ -110,7 +110,7 @@ export function PlatformHome() {
             {error}
           </p>
         )}
-        <div className="overflow-x-auto rounded-2xl border border-tablio-line bg-white">
+        <div className="overflow-x-auto rounded-xl border border-tablio-line bg-tablio-card">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-tablio-line text-tablio-muted">
               <tr>
@@ -125,7 +125,7 @@ export function PlatformHome() {
               {rows.map((t) => (
                 <tr key={t.id} className="border-b border-tablio-line last:border-0">
                   <td className="px-4 py-3">
-                    <span className="block font-bold">{t.name}</span>
+                    <span className="block font-semibold">{t.name}</span>
                     <span className="text-xs text-tablio-muted">{t.id}</span>
                   </td>
                   <td className="px-4 py-3">
@@ -148,7 +148,7 @@ export function PlatformHome() {
                       className={`relative h-7 w-12 rounded-full transition-colors disabled:opacity-50 ${t.is_active ? "bg-tablio-ink" : "bg-tablio-line"}`}
                     >
                       <span
-                        className={`absolute top-1 h-5 w-5 rounded-full transition-all ${t.is_active ? "left-6 bg-tablio-lime" : "left-1 bg-white"}`}
+                        className={`absolute top-1 h-5 w-5 rounded-full transition-all ${t.is_active ? "left-6 bg-tablio-olive" : "left-1 bg-tablio-card"}`}
                       />
                     </button>
                   </td>

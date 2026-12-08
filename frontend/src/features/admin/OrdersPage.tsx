@@ -89,7 +89,7 @@ export default function OrdersPage() {
   const multiDay = from !== to || !from;
 
   const filters = (
-    <div className="grid grid-cols-2 gap-3 rounded-2xl border border-guest-line bg-white p-4 md:grid-cols-3 lg:grid-cols-6">
+    <div className="grid grid-cols-2 gap-3 rounded-xl border border-guest-line bg-tablio-card p-4 md:grid-cols-3 lg:grid-cols-6">
       <Field label="Nga data">
         <input type="date" className={input} value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
       </Field>
@@ -153,9 +153,9 @@ export default function OrdersPage() {
             <Empty title="S'ka porosi" body="Asnjë porosi nuk përputhet me filtrat. Provoni një periudhë tjetër ose pastroni filtrat." />
           ) : (
             <div className={`flex flex-col gap-3 transition-opacity ${state.loading ? "opacity-60" : ""}`} aria-busy={state.loading}>
-              <div className="overflow-hidden rounded-2xl border border-guest-line bg-white max-md:border-0 max-md:bg-transparent">
+              <div className="overflow-hidden rounded-xl border border-guest-line bg-tablio-card max-md:border-0 max-md:bg-transparent">
                 <div
-                  className="hidden grid-cols-[110px_80px_70px_140px_minmax(0,1fr)_130px_100px] gap-3 border-b border-guest-line px-4 py-3 text-xs font-bold uppercase tracking-wider text-guest-muted md:grid"
+                  className="hidden grid-cols-[110px_80px_70px_140px_minmax(0,1fr)_130px_100px] gap-3 border-b border-guest-line px-4 py-3 text-xs font-semibold uppercase tracking-wider text-guest-muted md:grid"
                   aria-hidden="true"
                 >
                   <span>Ora</span>
@@ -205,13 +205,13 @@ function OrderRow({ o, waiter, withDate, expanded, onToggle }: { o: Order; waite
   const voided = o.status === "voided";
   const total = money(orderTotal(o));
   return (
-    <li className="border-guest-line md:border-b md:last:border-b-0 max-md:rounded-2xl max-md:border max-md:bg-white">
+    <li className="border-guest-line md:border-b md:last:border-b-0 max-md:rounded-xl max-md:border max-md:bg-white">
       <button
         aria-expanded={expanded}
         onClick={onToggle}
         className="grid w-full grid-cols-[1fr_auto] gap-x-3 gap-y-1.5 px-4 py-3 text-left text-[15px] hover:bg-guest-bg md:grid-cols-[110px_80px_70px_140px_minmax(0,1fr)_130px_100px] md:items-center"
       >
-        <span className="tabular-nums max-md:font-bold">
+        <span className="tabular-nums max-md:font-semibold">
           {hhmm(o.created_at)}
           {withDate && <span className="ml-1.5 text-sm text-guest-muted">{dateShort(o.created_at)}</span>}
           <span className="ml-2 text-sm font-normal text-guest-muted md:hidden">
@@ -219,14 +219,14 @@ function OrderRow({ o, waiter, withDate, expanded, onToggle }: { o: Order; waite
           </span>
         </span>
         <span className="hidden font-mono text-sm text-guest-muted md:block">{shortId(o.id)}</span>
-        <span className="hidden font-bold md:block">T{o.table_number ?? "–"}</span>
+        <span className="hidden font-semibold md:block">T{o.table_number ?? "–"}</span>
         <span className="hidden truncate md:block">{waiter}</span>
         <span className="col-span-2 truncate text-guest-muted md:col-span-1 md:text-guest-ink max-md:order-last">{itemsSummary(o)}</span>
         <span className="max-md:col-start-2 max-md:row-start-1 max-md:justify-self-end md:block">
           <Pill className={st.pill}>{st.label}</Pill>
         </span>
-        <span className={`text-right font-bold tabular-nums max-md:hidden ${voided ? "text-guest-faint line-through" : ""}`}>{total}</span>
-        <span className={`col-span-2 text-right font-bold tabular-nums md:hidden max-md:order-last ${voided ? "text-guest-faint line-through" : ""}`}>{total}</span>
+        <span className={`text-right font-semibold tabular-nums max-md:hidden ${voided ? "text-guest-faint line-through" : ""}`}>{total}</span>
+        <span className={`col-span-2 text-right font-semibold tabular-nums md:hidden max-md:order-last ${voided ? "text-guest-faint line-through" : ""}`}>{total}</span>
       </button>
       {expanded && <OrderDetail o={o} />}
     </li>
@@ -244,7 +244,7 @@ function OrderDetail({ o }: { o: Order }) {
   return (
     <div className="grid gap-4 border-t border-guest-line bg-guest-bg px-4 py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] max-md:rounded-b-2xl">
       <div>
-        <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-guest-muted">Artikujt</h3>
+        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-guest-muted">Artikujt</h3>
         <ul className="flex flex-col gap-2">
           {o.items.map((i) => (
             <li key={i.id} className="flex justify-between gap-3 text-[15px]">
@@ -263,7 +263,7 @@ function OrderDetail({ o }: { o: Order }) {
         {o.notes && <p className="mt-3 text-sm text-guest-muted">Shënim: {o.notes}</p>}
       </div>
       <div>
-        <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-guest-muted">Koha</h3>
+        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-guest-muted">Koha</h3>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[15px]">
           {times.map(([label, at]) => (
             <Fragment key={label}>
@@ -272,7 +272,7 @@ function OrderDetail({ o }: { o: Order }) {
             </Fragment>
           ))}
           <dt className="text-guest-muted">Koha e kuzhinës</dt>
-          <dd className="text-right font-bold tabular-nums">{km === null ? "–" : `${km} min`}</dd>
+          <dd className="text-right font-semibold tabular-nums">{km === null ? "–" : `${km} min`}</dd>
         </dl>
       </div>
     </div>

@@ -38,16 +38,16 @@ export default function TableCard({ table, onTransfer, onCloseOrder, onSplitBill
   };
 
   return (
-    <div className="flex flex-col gap-3 rounded-[20px] border border-guest-line bg-white p-4">
+    <div className="flex flex-col gap-3 rounded-[20px] border border-guest-line bg-tablio-card p-4">
       <div className="flex items-center justify-between">
         <div className="flex items-baseline gap-2">
-          <span className="font-display text-2xl font-extrabold">Tavolina {table.number}</span>
+          <span className="font-serif tracking-[-0.015em] text-2xl font-medium">Tavolina {table.number}</span>
           <span className="text-sm text-guest-muted">
             {table.seats} vende{table.assigned_waiter_name && ` · ${table.assigned_waiter_name}`}
           </span>
         </div>
         <span
-          className={`rounded-full px-2.5 py-1 text-xs font-bold ${
+          className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
             table.occupied ? "bg-guest-warn-tint text-guest-warn" : "bg-guest-chip text-guest-muted"
           }`}
         >
@@ -79,7 +79,7 @@ export default function TableCard({ table, onTransfer, onCloseOrder, onSplitBill
                 {order.status === "ready" && (
                   <button
                     onClick={() => onCloseOrder(order.id, false)}
-                    className="h-10 rounded-lg bg-guest-ink px-3 text-sm font-bold text-white"
+                    className="h-10 rounded-lg bg-guest-ink px-3 text-sm font-semibold text-white"
                   >
                     Shërbeje
                   </button>
@@ -87,13 +87,13 @@ export default function TableCard({ table, onTransfer, onCloseOrder, onSplitBill
                 {canManage && (
                   <button
                     onClick={() => onCloseOrder(order.id, true)}
-                    className="h-10 rounded-lg bg-guest-warn-tint px-3 text-sm font-bold text-guest-warn"
+                    className="h-10 rounded-lg bg-guest-warn-tint px-3 text-sm font-semibold text-guest-warn"
                   >
                     Anulo
                   </button>
                 )}
                 {order.items.length > 1 && (
-                  <button onClick={() => onSplitBill(order.id)} className="h-10 rounded-lg bg-guest-chip px-3 text-sm font-bold">
+                  <button onClick={() => onSplitBill(order.id)} className="h-10 rounded-lg bg-guest-chip px-3 text-sm font-semibold">
                     Ndaj
                   </button>
                 )}
@@ -114,7 +114,7 @@ export default function TableCard({ table, onTransfer, onCloseOrder, onSplitBill
         ) : (
           <div className="flex items-center gap-1">
             <select
-              className="h-9 w-40 rounded-lg border border-guest-line bg-white px-2 text-sm"
+              className="h-9 w-40 rounded-lg border border-guest-line bg-tablio-card px-2 text-sm"
               aria-label="Kujt t'ia kalojë tavolinën"
               value={targetWaiter}
               onChange={(e) => setTargetWaiter(e.target.value)}
@@ -128,7 +128,7 @@ export default function TableCard({ table, onTransfer, onCloseOrder, onSplitBill
                   </option>
                 ))}
             </select>
-            <button onClick={handleTransfer} className="px-2 text-xs font-bold text-guest-ink">
+            <button onClick={handleTransfer} className="px-2 text-xs font-semibold text-guest-ink">
               OK
             </button>
             <button onClick={() => setShowTransfer(false)} className="px-1 text-xs text-guest-faint" aria-label="Mbyll">

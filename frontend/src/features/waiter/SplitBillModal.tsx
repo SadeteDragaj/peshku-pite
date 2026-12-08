@@ -35,8 +35,8 @@ export default function SplitBillModal({ order, onConfirm, onCancel }: Props) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-3">
-      <div className="bg-white rounded-xl shadow-xl p-4 sm:p-6 w-full max-w-md max-h-[calc(100dvh-24px)] overflow-y-auto">
-        <h3 className="text-lg font-bold mb-4">
+      <div className="bg-tablio-card rounded-xl shadow-xl p-4 sm:p-6 w-full max-w-md max-h-[calc(100dvh-24px)] overflow-y-auto">
+        <h3 className="text-lg font-semibold mb-4">
           Split Bill – Order #{order.id.slice(0, 8)}
         </h3>
         <p className="text-sm text-gray-500 mb-3">Click items to move between groups.</p>

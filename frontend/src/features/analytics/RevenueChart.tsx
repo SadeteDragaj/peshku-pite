@@ -18,14 +18,14 @@ interface Props {
 
 export default function RevenueChart({ data }: Props) {
   return (
-    <div className="bg-white rounded-xl shadow-sm p-5 mb-6">
+    <div className="bg-tablio-card rounded-xl shadow-sm p-5 mb-6">
       <h3 className="text-lg font-semibold mb-4">Revenue per Day</h3>
       {data.length === 0 ? (
         <p className="text-gray-400 text-sm italic text-center py-8">No data for this period.</p>
       ) : (
         <ResponsiveContainer width="100%" height={320}>
           <BarChart data={data} margin={{ top: 5, right: 20, left: 10, bottom: 5 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+            <CartesianGrid strokeDasharray="3 3" stroke="#E4DDD3" />
             <XAxis
               dataKey="sale_date"
               tick={{ fontSize: 12 }}
@@ -37,7 +37,7 @@ export default function RevenueChart({ data }: Props) {
               labelFormatter={(label: any) => `Date: ${label}`}
             />
             <Legend />
-            <Bar dataKey="total_revenue" name="Revenue" fill="#4f46e5" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="total_revenue" name="Revenue" fill="#3F4A3A" radius={[4, 4, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       )}

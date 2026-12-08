@@ -48,7 +48,7 @@ function TenantGate() {
   if (status === "missing" || status === "inactive") {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-tablio-bg p-8 text-center text-tablio-ink">
-        <h1 className="font-display text-3xl font-bold">
+        <h1 className="font-serif tracking-[-0.015em] text-3xl font-medium">
           {status === "inactive" ? "Ky restorant nuk është aktiv" : "Restoranti nuk u gjet"}
         </h1>
         <p className="max-w-md text-tablio-muted">

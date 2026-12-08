@@ -52,7 +52,7 @@ export default function PairPage() {
           placeholder="ABCD-EFGH"
           value={code}
           onChange={(e) => setCode(e.target.value.toUpperCase())}
-          className={`${tablioInput} h-16 text-center font-display text-3xl font-extrabold tracking-[0.2em]`}
+          className={`${tablioInput} h-16 text-center font-serif text-3xl font-medium tracking-[0.2em]`}
         />
         <TablioError text={error} />
         <button type="submit" disabled={busy || code.replace(/[^A-Z0-9]/g, "").length < 8} className={tablioButton}>

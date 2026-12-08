@@ -74,10 +74,10 @@ export const HOME_BY_ROLE: Record<string, string> = {
 
 /** The restaurant's logo on the header; the Tablio dot until it has one. */
 function TenantLogo({ size, logo }: { size: number; logo?: string }) {
-  if (logo) return <img src={logo} alt="" width={size} height={size} className="flex-none rounded-lg bg-white object-contain" style={{ width: size, height: size }} />;
+  if (logo) return <img src={logo} alt="" width={size} height={size} className="flex-none rounded-full bg-tablio-card object-cover" style={{ width: size, height: size }} />;
   return (
-    <span className="flex flex-none items-center justify-center rounded-lg bg-white/10" style={{ width: size, height: size }} aria-hidden="true">
-      <span className="h-3 w-3 rounded-full bg-tablio-lime" />
+    <span className="flex flex-none items-center justify-center rounded-full bg-tablio-ink" style={{ width: size, height: size }} aria-hidden="true">
+      <span className="h-2.5 w-2.5 rounded-full bg-tablio-olive-tint" />
     </span>
   );
 }
@@ -103,8 +103,8 @@ const CONN_LABEL: Record<ConnState, string> = {
 /** Live / reconnecting / offline, always visible: a screen that isn't live may be missing orders. */
 export function ConnBadge({ conn }: { conn: ConnState }) {
   const live = conn === "live";
-  const tone = live ? "text-[#A7E3BE]" : conn === "offline" ? "text-[#F4A29A]" : "text-status-preparing";
-  const dot = live ? "bg-status-ready" : conn === "offline" ? "bg-[#E5534B]" : "animate-pulse bg-status-preparing";
+  const tone = live ? "text-status-ready" : conn === "offline" ? "text-status-alert" : "text-status-preparing";
+  const dot = live ? "bg-status-ready" : conn === "offline" ? "bg-status-alert" : "animate-pulse bg-status-preparing";
   return (
     <span
       role="status"
@@ -135,16 +135,16 @@ export function StaffHeader({ title, conn, children, large = false }: {
 
   return (
     <header
-      className={`flex flex-none flex-wrap items-center gap-x-3 gap-y-2 bg-tablio-ink px-3 py-2 text-white md:gap-x-5 md:px-6 lg:flex-nowrap lg:py-0 ${
-        large ? "lg:h-[92px]" : "lg:h-[72px]"
+      className={`flex flex-none flex-wrap items-center gap-x-3 gap-y-2 border-b border-tablio-line bg-tablio-card/80 px-3 py-2 text-tablio-ink backdrop-blur-md md:gap-x-5 md:px-6 lg:flex-nowrap lg:py-0 ${
+        large ? "lg:h-[80px]" : "lg:h-[60px]"
       }`}
     >
       <div className="flex flex-none items-center gap-2.5">
         <TenantLogo size={large ? 40 : 32} logo={tenant?.logo_url} />
-        <span className={`hidden font-display font-extrabold lg:inline ${large ? "text-[30px]" : "text-[22px]"}`}>{title}</span>
+        <span className={`hidden font-serif font-medium tracking-[-0.015em] lg:inline ${large ? "text-[28px]" : "text-[21px]"}`}>{title}</span>
       </div>
       {links.length > 1 && (
-      <nav className="scroll-thin order-last flex w-full min-w-0 gap-1 overflow-x-auto rounded-[14px] bg-[#2C2F32] p-1 md:order-none md:w-auto">
+      <nav className="scroll-thin order-last flex w-full min-w-0 gap-0.5 overflow-x-auto rounded-full bg-tablio-chip p-1 md:order-none md:w-auto">
         {links.map((n) => {
           const on = location.pathname.startsWith(n.to);
           return (
@@ -152,7 +152,7 @@ export function StaffHeader({ title, conn, children, large = false }: {
               key={n.to}
               to={n.to}
               aria-current={on ? "page" : undefined}
-              className={`flex h-11 flex-none items-center whitespace-nowrap rounded-[10px] px-3 text-[15px] font-bold md:h-12 md:px-5 md:text-base ${on ? "bg-white text-tablio-ink" : "text-[#C9CCCF]"}`}
+              className={`flex h-10 flex-none items-center whitespace-nowrap rounded-full px-3 text-[14px] font-semibold transition-colors duration-300 md:px-4 ${on ? "bg-tablio-card text-tablio-ink shadow-soft" : "text-tablio-muted hover:text-tablio-ink"}`}
             >
               {n.label}
             </Link>
@@ -166,14 +166,14 @@ export function StaffHeader({ title, conn, children, large = false }: {
       )}
       <div className="flex-1" />
       {conn !== undefined && <ConnBadge conn={conn} />}
-      <span className={`hidden flex-none font-display font-bold tabular-nums lg:inline ${large ? "text-[34px]" : "text-2xl"}`}>{clock(now)}</span>
+      <span className={`hidden flex-none font-semibold tabular-nums text-tablio-muted lg:inline ${large ? "text-[28px]" : "text-lg"}`}>{clock(now)}</span>
       <button
         onClick={() => {
           const device = isDevice();
           logout();
           navigate(device ? tenantPath(slug, "pair") : "/login");
         }}
-        className="h-11 flex-none rounded-xl px-3 text-sm font-semibold text-[#C9CCCF] hover:bg-white/10"
+        className="h-10 flex-none rounded-full px-4 text-sm font-semibold text-tablio-muted transition-colors hover:bg-tablio-chip hover:text-tablio-ink"
       >
         Dil
       </button>

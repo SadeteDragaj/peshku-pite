@@ -49,10 +49,10 @@ function useLoad<T>(path: string, deps: unknown[]) {
 
 export function Card({ title, aside, children, className = "" }: { title?: string; aside?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={`flex min-w-0 flex-col gap-3 rounded-[22px] border border-guest-line bg-white p-4 md:p-5 ${className}`}>
+    <section className={`flex min-w-0 flex-col gap-3 rounded-[22px] border border-guest-line bg-tablio-card p-4 md:p-5 ${className}`}>
       {title && (
         <div className="flex items-baseline justify-between gap-3">
-          <h2 className="font-display text-xl font-extrabold">{title}</h2>
+          <h2 className="font-serif tracking-[-0.015em] text-xl font-medium">{title}</h2>
           {aside}
         </div>
       )}
@@ -63,15 +63,15 @@ export function Card({ title, aside, children, className = "" }: { title?: strin
 
 export function ErrorNote({ text }: { text: string | null }) {
   if (!text) return null;
-  return <p role="alert" className="rounded-xl bg-[#FDECEA] px-4 py-3 text-sm font-semibold text-status-alert">{text}</p>;
+  return <p role="alert" className="rounded-xl bg-[#F3DED6] px-4 py-3 text-sm font-semibold text-status-alert">{text}</p>;
 }
 
 function Stat({ label, value, sub, hero = false }: { label: string; value: string; sub?: string; hero?: boolean }) {
   return (
-    <div className={`flex flex-col gap-1 rounded-[18px] p-4 ${hero ? "bg-guest-ink text-white" : "border border-guest-line bg-white"}`}>
-      <span className={`text-sm font-semibold ${hero ? "text-[#A5CFC8]" : "text-guest-muted"}`}>{label}</span>
-      <span className={`font-display font-extrabold tabular-nums ${hero ? "text-[36px] leading-none md:text-[44px]" : "text-[24px] leading-tight md:text-[28px]"}`}>{value}</span>
-      {sub && <span className={`text-sm ${hero ? "text-[#D2E4DF]" : "text-guest-muted"}`}>{sub}</span>}
+    <div className={`flex flex-col gap-1 rounded-[18px] p-4 ${hero ? "bg-guest-ink text-white" : "border border-guest-line bg-tablio-card"}`}>
+      <span className={`text-sm font-semibold ${hero ? "text-[#B8C9AE]" : "text-guest-muted"}`}>{label}</span>
+      <span className={`font-serif tracking-[-0.015em] font-medium tabular-nums ${hero ? "text-[36px] leading-none md:text-[44px]" : "text-[24px] leading-tight md:text-[28px]"}`}>{value}</span>
+      {sub && <span className={`text-sm ${hero ? "text-[#DFE6D5]" : "text-guest-muted"}`}>{sub}</span>}
     </div>
   );
 }
@@ -115,16 +115,16 @@ export function Staff({ tick }: { tick: number }) {
         <div className="flex flex-col">
           {list.map((m) => (
             <div key={m.id} className={`flex flex-wrap items-center gap-3 border-t border-guest-line py-3 first:border-t-0 ${m.active ? "" : "opacity-60"}`}>
-              <span className="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-[#DDF3E4] font-display text-lg font-extrabold text-[#17703F]">
+              <span className="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-[#E1E7D8] font-serif tracking-[-0.015em] text-lg font-medium text-[#4E6B45]">
                 {(m.full_name || m.email)[0]?.toUpperCase()}
               </span>
               <span className="flex min-w-[180px] flex-1 flex-col">
-                <span className="font-bold">
+                <span className="font-semibold">
                   {m.full_name || m.email.split("@")[0]} {m.id === me && <span className="text-sm font-semibold text-guest-muted">(ju)</span>}
                 </span>
                 <span className="text-sm text-guest-muted">{m.email}</span>
               </span>
-              <span className="rounded-full bg-guest-chip px-3 py-1 text-sm font-bold">{ROLE_LABEL[m.role] ?? m.role}</span>
+              <span className="rounded-full bg-guest-chip px-3 py-1 text-sm font-semibold">{ROLE_LABEL[m.role] ?? m.role}</span>
               <span className="text-sm text-guest-muted sm:w-40">
                 {m.role === "kitchen" ? "" : m.table_numbers.length ? `Tavolinat ${m.table_numbers.join(", ")}` : "Pa tavolina"}
               </span>
@@ -139,14 +139,14 @@ export function Staff({ tick }: { tick: number }) {
                         if (window.confirm(`Ta heq ${m.full_name || m.email}? Nuk do të mund të hyjë më; tavolinat e tij/saj lirohen.`))
                           void act(() => api.del(`/manager/staff/${m.id}`));
                       }}
-                      className="h-11 rounded-xl bg-[#FDECEA] px-4 font-semibold text-status-alert"
+                      className="h-11 rounded-xl bg-[#F3DED6] px-4 font-semibold text-status-alert"
                     >
                       Hiq
                     </button>
                   )}
                 </>
               ) : (
-                <button onClick={() => act(() => api.patch(`/manager/staff/${m.id}`, { active: true }))} className="h-11 rounded-xl bg-[#DDF3E4] px-4 font-semibold text-[#17703F]">
+                <button onClick={() => act(() => api.patch(`/manager/staff/${m.id}`, { active: true }))} className="h-11 rounded-xl bg-[#E1E7D8] px-4 font-semibold text-[#4E6B45]">
                   Rikthe
                 </button>
               )}
@@ -202,7 +202,7 @@ function AddStaff({ onAdd }: { onAdd: (body: { full_name: string; email: string;
             </option>
           ))}
         </select>
-        <button type="submit" className="h-12 rounded-xl bg-status-preparing px-6 font-extrabold text-guest-ink">
+        <button type="submit" className="h-12 rounded-xl bg-status-preparing px-6 font-semibold text-guest-ink">
           Shto
         </button>
       </form>
@@ -241,9 +241,9 @@ function EditStaff({
         aria-label={`Ndrysho ${member.full_name}`}
         onSubmit={submit}
         onClick={(e) => e.stopPropagation()}
-        className="flex w-full max-w-md flex-col gap-4 rounded-[24px] bg-white p-6 shadow-2xl"
+        className="flex w-full max-w-md flex-col gap-4 rounded-[24px] bg-tablio-card p-6 shadow-2xl"
       >
-        <h2 className="font-display text-2xl font-extrabold">Ndrysho: {member.full_name || member.email}</h2>
+        <h2 className="font-serif tracking-[-0.015em] text-2xl font-medium">Ndrysho: {member.full_name || member.email}</h2>
         <label className="flex flex-col gap-1.5 text-sm font-semibold">
           Emri
           <input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
@@ -266,7 +266,7 @@ function EditStaff({
           <button type="button" onClick={onClose} className="h-12 rounded-xl bg-guest-chip px-5 font-semibold">
             Anulo
           </button>
-          <button type="submit" className="h-12 rounded-xl bg-status-preparing px-6 font-extrabold text-guest-ink">
+          <button type="submit" className="h-12 rounded-xl bg-status-preparing px-6 font-semibold text-guest-ink">
             Ruaj
           </button>
         </div>
@@ -316,7 +316,7 @@ export function Tables({ tick }: { tick: number }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <h2 className="font-display text-xl font-bold">Tavolinat & kamarierët</h2>
+      <h2 className="font-serif tracking-[-0.015em] text-xl font-medium">Tavolinat & kamarierët</h2>
       <ErrorNote text={error} />
 
       <Card>
@@ -335,7 +335,7 @@ export function Tables({ tick }: { tick: number }) {
           <button
             disabled={picked.size === 0}
             onClick={() => assign([...picked], bulkWaiter || null)}
-            className="h-12 rounded-xl bg-status-preparing px-5 font-extrabold text-guest-ink disabled:opacity-40"
+            className="h-12 rounded-xl bg-status-preparing px-5 font-semibold text-guest-ink disabled:opacity-40"
           >
             Cakto
           </button>
@@ -363,10 +363,10 @@ export function Tables({ tick }: { tick: number }) {
         {(tables ?? []).map((t) => (
           <div
             key={t.id}
-            className={`flex flex-col gap-2.5 rounded-[18px] border-2 bg-white p-4 ${picked.has(t.id) ? "border-status-preparing" : "border-guest-line"}`}
+            className={`flex flex-col gap-2.5 rounded-[18px] border-2 bg-tablio-card p-4 ${picked.has(t.id) ? "border-status-preparing" : "border-guest-line"}`}
           >
             <div className="flex items-center justify-between">
-              <span className="font-display text-[28px] font-extrabold leading-none">{t.number}</span>
+              <span className="font-serif tracking-[-0.015em] text-[28px] font-medium leading-none">{t.number}</span>
               <label className="flex items-center gap-1.5 text-sm text-guest-muted">
                 <input type="checkbox" checked={picked.has(t.id)} onChange={() => toggle(t.id)} className="h-5 w-5" aria-label={`Zgjidh tavolinën ${t.number}`} />
               </label>
@@ -378,7 +378,7 @@ export function Tables({ tick }: { tick: number }) {
             <button
               onClick={() => pause(t)}
               aria-pressed={t.ordering_paused}
-              className={`h-10 rounded-xl text-sm font-bold ${t.ordering_paused ? "bg-[#FDECEA] text-status-alert" : "bg-guest-bg text-guest-muted"}`}
+              className={`h-10 rounded-xl text-sm font-semibold ${t.ordering_paused ? "bg-[#F3DED6] text-status-alert" : "bg-guest-bg text-guest-muted"}`}
             >
               {t.ordering_paused ? "Porositë të ndalura · Rihap" : "Ndal porositë"}
             </button>
@@ -421,13 +421,13 @@ export function Reviews() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
-        <h2 className="font-display text-xl font-bold">Vlerësimet e mysafirëve</h2>
+        <h2 className="font-serif tracking-[-0.015em] text-xl font-medium">Vlerësimet e mysafirëve</h2>
         <div className="flex gap-1 rounded-xl bg-guest-chip p-1">
           {[7, 30, 90].map((d) => (
             <button
               key={d}
               onClick={() => setDays(d)}
-              className={`h-10 rounded-lg px-3 text-sm font-bold ${days === d ? "bg-white" : "text-guest-muted"}`}
+              className={`h-10 rounded-lg px-3 text-sm font-semibold ${days === d ? "bg-tablio-card" : "text-guest-muted"}`}
             >
               {d} ditë
             </button>
@@ -461,7 +461,7 @@ export function Reviews() {
               ) : (
                 <div className="flex flex-wrap gap-2">
                   {r.top_tags.map((t) => (
-                    <span key={t.tag} className="rounded-full bg-[#DDF3E4] px-3 py-1.5 text-sm font-semibold text-guest-ink">
+                    <span key={t.tag} className="rounded-full bg-[#E1E7D8] px-3 py-1.5 text-sm font-semibold text-guest-ink">
                       {t.tag} <span className="text-guest-muted">· {t.count}</span>
                     </span>
                   ))}

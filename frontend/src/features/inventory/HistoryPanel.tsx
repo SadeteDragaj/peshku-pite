@@ -26,9 +26,9 @@ export default function HistoryPanel({ item, onClose }: Props) {
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/30">
-      <div className="bg-white w-full max-w-md h-full shadow-xl p-6 overflow-y-auto">
+      <div className="bg-tablio-card w-full max-w-md h-full shadow-xl p-6 overflow-y-auto">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-bold">{item.name} – History</h3>
+          <h3 className="text-lg font-semibold">{item.name} – History</h3>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-xl">✕</button>
         </div>
 

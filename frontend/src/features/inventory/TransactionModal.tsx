@@ -30,8 +30,8 @@ export default function TransactionModal({ item, type, onConfirm, onCancel }: Pr
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-      <div className="bg-white rounded-xl shadow-xl p-6 w-full max-w-sm space-y-4">
-        <h3 className="text-lg font-bold">{title}</h3>
+      <div className="bg-tablio-card rounded-xl shadow-xl p-6 w-full max-w-sm space-y-4">
+        <h3 className="text-lg font-semibold">{title}</h3>
         <p className="text-sm text-gray-500">
           Current stock: {item.quantity_on_hand} {item.unit}
         </p>

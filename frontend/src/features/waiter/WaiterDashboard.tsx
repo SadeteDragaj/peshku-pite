@@ -106,9 +106,9 @@ export default function WaiterDashboard() {
   const role = currentRole();
 
   const header = (
-    <header className="flex flex-none flex-wrap items-center gap-3 border-b border-guest-line bg-white px-4 py-3">
+    <header className="flex flex-none flex-wrap items-center gap-3 border-b border-guest-line bg-tablio-card px-4 py-3">
       <div className="min-w-0 flex-1">
-        <h1 className="truncate font-display text-xl font-bold">
+        <h1 className="truncate font-serif tracking-[-0.015em] text-xl font-medium">
           {greeting()}
           {firstName && `, ${firstName}`}
         </h1>
@@ -125,7 +125,7 @@ export default function WaiterDashboard() {
             key={k}
             onClick={() => setScope(k)}
             aria-pressed={effectiveScope === k}
-            className={`h-9 rounded-lg px-3 text-sm font-bold ${effectiveScope === k ? "bg-white shadow-sm" : "text-guest-muted"}`}
+            className={`h-9 rounded-lg px-3 text-sm font-semibold ${effectiveScope === k ? "bg-tablio-card shadow-sm" : "text-guest-muted"}`}
           >
             {label}
           </button>
@@ -187,13 +187,13 @@ export default function WaiterDashboard() {
       {/* Tablet / desktop: three panes */}
       <div className="hidden min-h-0 flex-1 gap-4 p-4 lg:grid lg:grid-cols-[320px_minmax(0,1fr)_400px]">
         <aside aria-label="Njoftimet" className="flex min-h-0 flex-col gap-2">
-          <h2 className="flex items-center gap-2 font-display text-lg font-bold">
+          <h2 className="flex items-center gap-2 font-serif tracking-[-0.015em] text-lg font-medium">
             Njoftimet {badge > 0 && <Badge n={badge} />}
           </h2>
           <div className="min-h-0 flex-1 overflow-y-auto">{tab === "shift" ? shift : feedList}</div>
         </aside>
         <main className="min-h-0 overflow-y-auto">{map}</main>
-        <aside aria-label="Detajet e tavolinës" className="min-h-0 overflow-hidden rounded-2xl border border-guest-line bg-white">
+        <aside aria-label="Detajet e tavolinës" className="min-h-0 overflow-hidden rounded-xl border border-guest-line bg-tablio-card">
           {selected ? (
             <TableDetail table={selected} floor={floor} meId={meId} can={perms} onChanged={floorState.reload} onClose={() => setSelectedId(null)} />
           ) : (
@@ -207,13 +207,13 @@ export default function WaiterDashboard() {
         {tab === "tables" && (
           <div className="flex flex-col gap-3">
             {hero && (
-              <div className="flex flex-col gap-3 rounded-2xl bg-status-ready p-4 text-white">
+              <div className="flex flex-col gap-3 rounded-xl bg-status-ready p-4 text-white">
                 <button onClick={() => setSelectedId(hero.table.id)} className="text-left">
-                  <span className="block font-display text-xl font-bold">Tavolina {hero.table.number} · ushqimi gati</span>
+                  <span className="block font-serif tracking-[-0.015em] text-xl font-medium">Tavolina {hero.table.number} · ushqimi gati</span>
                   <span className="block text-sm opacity-90">{hero.detail}</span>
                 </button>
                 <button
-                  className="h-12 rounded-xl bg-white font-bold text-guest-ink"
+                  className="h-12 rounded-xl bg-tablio-card font-semibold text-guest-ink"
                   onClick={() => void attempt(() => api.post(`/waiter/orders/${hero.ref}/pickup`, {})).then(() => floorState.reload())}
                 >
                   E mora, po e çoj
@@ -226,7 +226,7 @@ export default function WaiterDashboard() {
         {tab === "feed" && feedList}
         {tab === "shift" && shift}
       </div>
-      <nav aria-label="Seksionet" className="grid flex-none grid-cols-3 border-t border-guest-line bg-white lg:hidden">
+      <nav aria-label="Seksionet" className="grid flex-none grid-cols-3 border-t border-guest-line bg-tablio-card lg:hidden">
         {(
           [
             ["tables", "Tavolinat"],
@@ -234,8 +234,8 @@ export default function WaiterDashboard() {
             ["shift", "Turni im"],
           ] as const
         ).map(([k, label]) => (
-          <button key={k} onClick={() => setTab(k)} aria-current={tab === k ? "page" : undefined} className={`relative flex h-16 flex-col items-center justify-center gap-1 text-sm font-bold ${tab === k ? "text-guest-ink" : "text-guest-faint"}`}>
-            <span className={`h-1 w-8 rounded-full ${tab === k ? "bg-[#C8F135]" : "bg-transparent"}`} />
+          <button key={k} onClick={() => setTab(k)} aria-current={tab === k ? "page" : undefined} className={`relative flex h-16 flex-col items-center justify-center gap-1 text-sm font-semibold ${tab === k ? "text-guest-ink" : "text-guest-faint"}`}>
+            <span className={`h-1 w-8 rounded-full ${tab === k ? "bg-tablio-olive" : "bg-transparent"}`} />
             <span className="flex items-center gap-1.5">
               {label}
               {k === "feed" && badge > 0 && <Badge n={badge} />}
@@ -245,7 +245,7 @@ export default function WaiterDashboard() {
       </nav>
 
       {selected && (
-        <div className="fixed inset-0 z-40 bg-white lg:hidden">
+        <div className="fixed inset-0 z-40 bg-tablio-card lg:hidden">
           <TableDetail table={selected} floor={floor} meId={meId} can={perms} onChanged={floorState.reload} onClose={() => setSelectedId(null)} />
         </div>
       )}
@@ -256,7 +256,7 @@ export default function WaiterDashboard() {
 
 function Badge({ n }: { n: number }) {
   return (
-    <span aria-label={`${n} të reja`} className="flex h-6 min-w-6 items-center justify-center rounded-full bg-status-alert px-1.5 text-xs font-bold text-white">
+    <span aria-label={`${n} të reja`} className="flex h-6 min-w-6 items-center justify-center rounded-full bg-status-alert px-1.5 text-xs font-semibold text-white">
       {n}
     </span>
   );
@@ -281,7 +281,7 @@ function FloorMap({
 }) {
   if (!tables.length)
     return (
-      <p className="rounded-2xl border border-dashed border-guest-line p-8 text-center text-guest-muted">
+      <p className="rounded-xl border border-dashed border-guest-line p-8 text-center text-guest-muted">
         Nuk keni tavolina të caktuara. Shihni “Të gjitha”, ose kërkojini menaxherit t'ju caktojë.
       </p>
     );
@@ -289,7 +289,7 @@ function FloorMap({
     <div className="flex flex-col gap-4">
       {byZone(tables).map((z) => (
         <section key={z.name} aria-label={z.name}>
-          <h2 className="mb-2 font-display text-lg font-bold">{z.name}</h2>
+          <h2 className="mb-2 font-serif tracking-[-0.015em] text-lg font-medium">{z.name}</h2>
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
             {z.tables.map((t) => {
               const st = TABLE_STATE[t.state];
@@ -299,20 +299,20 @@ function FloorMap({
                   key={t.id}
                   onClick={() => onSelect(t.id)}
                   aria-label={`Tavolina ${t.number}: ${st.label}`}
-                  className={`flex h-28 flex-col justify-between rounded-2xl p-3 text-left ${st.tile} ${others ? "opacity-55" : ""} ${
+                  className={`flex h-28 flex-col justify-between rounded-xl p-3 text-left ${st.tile} ${others ? "opacity-55" : ""} ${
                     selectedId === t.id ? "outline outline-[3px] outline-offset-2 outline-guest-ink" : ""
                   }`}
                 >
                   <span className="flex items-start justify-between gap-1">
-                    <span className="font-display text-3xl font-bold leading-none">{t.number}</span>
+                    <span className="font-serif tracking-[-0.015em] text-3xl font-medium leading-none">{t.number}</span>
                     {t.waiter_initials && (
-                      <span title={t.waiter_name} className="rounded-full bg-black/10 px-2 py-0.5 text-xs font-bold">
+                      <span title={t.waiter_name} className="rounded-full bg-black/10 px-2 py-0.5 text-xs font-semibold">
                         {t.waiter_initials}
                       </span>
                     )}
                   </span>
                   <span className="flex items-end justify-between gap-1">
-                    <span className="text-[13px] font-bold leading-tight">{st.label}</span>
+                    <span className="text-[13px] font-semibold leading-tight">{st.label}</span>
                     <span className="text-xs font-semibold opacity-80">
                       {t.since && t.state !== "free" ? `${minutesSince(t.since, now)}′` : ""}
                       {t.total > 0 && ` · ${money(t.total)}`}
@@ -340,23 +340,23 @@ const KIND_CHIP: Record<string, string> = {
 function Feed({ list, now, meId, onOpen, onChanged }: { list: Notice[]; now: number; meId: string | null; onOpen: (id: string) => void; onChanged: () => void }) {
   const fresh = list.filter((n) => !n.takenBy);
   const taken = list.filter((n) => n.takenBy);
-  if (!list.length) return <p className="rounded-2xl bg-white p-6 text-center text-guest-muted">Asgjë në pritje. 👌</p>;
+  if (!list.length) return <p className="rounded-xl bg-tablio-card p-6 text-center text-guest-muted">Asgjë në pritje. 👌</p>;
   const run = (fn: () => Promise<unknown>, ok?: string) => void attempt(fn, ok).then(onChanged);
   const card = (n: Notice) => {
     const mineTaken = n.takenById === meId;
     return (
-      <li key={n.id} className={`flex flex-col gap-2.5 rounded-2xl bg-white p-3 ${n.takenBy ? "opacity-75" : "shadow-sm"}`}>
+      <li key={n.id} className={`flex flex-col gap-2.5 rounded-xl bg-tablio-card p-3 ${n.takenBy ? "opacity-75" : "shadow-sm"}`}>
         <button onClick={() => onOpen(n.table.id)} className="flex items-center gap-3 text-left">
-          <span className={`flex h-11 w-11 flex-none items-center justify-center rounded-xl font-display text-lg font-bold ${KIND_CHIP[n.kind]}`}>{n.table.number}</span>
+          <span className={`flex h-11 w-11 flex-none items-center justify-center rounded-xl font-serif tracking-[-0.015em] text-lg font-medium ${KIND_CHIP[n.kind]}`}>{n.table.number}</span>
           <span className="min-w-0 flex-1">
-            <span className="block font-bold">
+            <span className="block font-semibold">
               {NOTICE_TEXT[n.kind]}
               {n.detail && n.kind === "bill" && <span className="font-normal text-guest-muted"> · {n.detail}</span>}
             </span>
             {n.kind === "ready" && <span className="block truncate text-sm text-guest-muted">{n.detail}</span>}
             {n.takenBy && <span className="block text-sm text-guest-muted">{mineTaken ? "E more ju" : `E mori ${n.takenBy}`}</span>}
           </span>
-          <span className="text-sm font-bold text-guest-muted">{minutesSince(n.at, now)}′</span>
+          <span className="text-sm font-semibold text-guest-muted">{minutesSince(n.at, now)}′</span>
         </button>
         <div className="flex gap-2">
           {!n.takenBy && (
@@ -387,7 +387,7 @@ function Feed({ list, now, meId, onOpen, onChanged }: { list: Notice[]; now: num
       <ul className="flex flex-col gap-2">{fresh.map(card)}</ul>
       {taken.length > 0 && (
         <>
-          <h3 className="mt-2 text-xs font-bold uppercase tracking-wider text-guest-faint">Të marra</h3>
+          <h3 className="mt-2 text-xs font-semibold uppercase tracking-wider text-guest-faint">Të marra</h3>
           <ul className="flex flex-col gap-2">{taken.map(card)}</ul>
         </>
       )}
@@ -399,7 +399,7 @@ function Feed({ list, now, meId, onOpen, onChanged }: { list: Notice[]; now: num
 
 function Shift() {
   const s = useLoad<DaySummary>("/waiter/me/summary");
-  if (s.forbidden) return <p className="rounded-2xl bg-white p-6 text-center text-guest-muted">Përmbledhja e turnit është për kamarierët.</p>;
+  if (s.forbidden) return <p className="rounded-xl bg-tablio-card p-6 text-center text-guest-muted">Përmbledhja e turnit është për kamarierët.</p>;
   if (!s.data) return s.error ? <ErrorState text={s.error} onRetry={() => void s.reload()} /> : <Skeleton rows={2} />;
   const d = s.data;
   const facts: [string, string][] = [
@@ -409,13 +409,13 @@ function Shift() {
     ["Tavolina të shërbyera", String(d.tabs)],
   ];
   return (
-    <section aria-label="Turni im" className="flex flex-col gap-3 rounded-2xl bg-white p-4">
-      <h2 className="font-display text-lg font-bold">Turni im sot</h2>
+    <section aria-label="Turni im" className="flex flex-col gap-3 rounded-xl bg-tablio-card p-4">
+      <h2 className="font-serif tracking-[-0.015em] text-lg font-medium">Turni im sot</h2>
       <dl className="grid grid-cols-2 gap-2">
         {facts.map(([k, v]) => (
           <div key={k} className="rounded-xl bg-guest-bg p-3">
             <dt className="text-xs font-semibold text-guest-muted">{k}</dt>
-            <dd className="font-display text-xl font-bold tabular-nums">{v}</dd>
+            <dd className="font-serif tracking-[-0.015em] text-xl font-medium tabular-nums">{v}</dd>
           </div>
         ))}
       </dl>

@@ -207,7 +207,7 @@ export function StaffToast() {
   return (
     <div
       role="status"
-      className={`fixed bottom-6 left-1/2 z-[60] w-max max-w-[calc(100vw-32px)] -translate-x-1/2 animate-pip-in rounded-2xl px-5 py-3.5 text-[15px] font-semibold shadow-xl ${
+      className={`fixed bottom-6 left-1/2 z-[60] w-max max-w-[calc(100vw-32px)] -translate-x-1/2 animate-pip-in rounded-xl px-5 py-3.5 text-[15px] font-semibold shadow-xl ${
         tone === "error" ? "bg-status-alert text-white" : "bg-guest-ink text-white"
       }`}
     >
@@ -330,24 +330,24 @@ export function ImageField({
 
 export const btn = {
   primary:
-    "inline-flex items-center justify-center gap-2 rounded-xl bg-[#C8F135] px-4 font-bold text-guest-ink hover:brightness-95 active:scale-[0.99] disabled:opacity-50",
-  dark: "inline-flex items-center justify-center gap-2 rounded-xl bg-guest-ink px-4 font-bold text-white hover:bg-black active:scale-[0.99] disabled:opacity-50",
+    "inline-flex items-center justify-center gap-2 rounded-lg bg-tablio-olive px-4 font-semibold text-tablio-olive-ink transition-[filter,transform] duration-200 hover:brightness-110 active:scale-[0.99] disabled:opacity-50",
+  dark: "inline-flex items-center justify-center gap-2 rounded-lg bg-guest-ink px-4 font-semibold text-tablio-card transition-[filter,transform] duration-200 hover:brightness-125 active:scale-[0.99] disabled:opacity-50",
   outline:
-    "inline-flex items-center justify-center gap-2 rounded-xl border border-guest-line bg-white px-4 font-bold text-guest-ink hover:bg-guest-bg active:scale-[0.99] disabled:opacity-50",
+    "inline-flex items-center justify-center gap-2 rounded-lg border border-guest-line bg-tablio-card px-4 font-semibold text-guest-ink transition-colors duration-200 hover:bg-guest-bg active:scale-[0.99] disabled:opacity-50",
   danger:
-    "inline-flex items-center justify-center gap-2 rounded-xl border border-[#F3C2BD] bg-white px-4 font-bold text-status-alert hover:bg-[#FDECEA] disabled:opacity-50",
-  ghost: "inline-flex items-center justify-center gap-2 rounded-xl px-3 font-semibold text-guest-muted hover:bg-guest-chip disabled:opacity-50",
+    "inline-flex items-center justify-center gap-2 rounded-lg border border-[#E2B7A9] bg-tablio-card px-4 font-semibold text-status-alert transition-colors duration-200 hover:bg-[#F3DED6] disabled:opacity-50",
+  ghost: "inline-flex items-center justify-center gap-2 rounded-lg px-3 font-semibold text-guest-muted transition-colors duration-200 hover:bg-guest-chip hover:text-guest-ink disabled:opacity-50",
 };
 
 export const input =
-  "h-11 w-full rounded-xl border border-guest-line bg-white px-3 text-[15px] outline-none focus:border-guest-ink disabled:bg-guest-bg";
+  "h-11 w-full rounded-lg border border-guest-line bg-tablio-card px-3 text-[15px] outline-none transition-colors focus:border-guest-ink disabled:bg-guest-bg";
 
 export function Card({ title, aside, children, className = "" }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-2xl border border-guest-line bg-white p-4 md:p-5 ${className}`}>
+    <section className={`rounded-xl border border-guest-line bg-tablio-card p-4 md:p-5 ${className}`}>
       {(title || aside) && (
         <header className="mb-3 flex items-center justify-between gap-3">
-          {title && <h2 className="font-display text-lg font-bold md:text-xl">{title}</h2>}
+          {title && <h2 className="font-serif tracking-[-0.015em] text-lg font-medium md:text-xl">{title}</h2>}
           {aside}
         </header>
       )}
@@ -375,10 +375,10 @@ export function Toggle({ on, onChange, label, disabled }: { on: boolean; onChang
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!on)}
-      className={`relative h-8 w-14 flex-none rounded-full transition-colors disabled:opacity-50 ${on ? "bg-guest-ink" : "bg-guest-line"}`}
+      className={`relative h-8 w-14 flex-none rounded-full transition-colors disabled:opacity-50 ${on ? "bg-tablio-olive" : "bg-guest-line"}`}
     >
       <span
-        className={`absolute top-1 h-6 w-6 rounded-full transition-all ${on ? "left-7 bg-[#C8F135]" : "left-1 bg-white"}`}
+        className={`absolute top-1 h-6 w-6 rounded-full bg-tablio-card shadow-sm transition-all duration-300 ease-silk ${on ? "left-7" : "left-1"}`}
       />
     </button>
   );
@@ -389,25 +389,25 @@ export function Toggle({ on, onChange, label, disabled }: { on: boolean; onChang
 export type TableState = "free" | "seated" | "ordering" | "waiting" | "ready" | "bill" | "calling";
 
 export const TABLE_STATE: Record<TableState, { label: string; tile: string; pill: string }> = {
-  free: { label: "E lirë", tile: "border-2 border-guest-line bg-white text-guest-ink", pill: "bg-guest-chip text-guest-ink" },
-  seated: { label: "Duke ngrënë", tile: "bg-[#EFF0EE] text-guest-ink", pill: "bg-guest-chip text-guest-ink" },
-  ordering: { label: "Duke porositur", tile: "bg-[#E3ECFB] text-status-new", pill: "bg-[#E3ECFB] text-status-new" },
-  waiting: { label: "Pret ushqimin", tile: "bg-[#FCF0D6] text-[#9A5B00]", pill: "bg-[#FCF0D6] text-[#9A5B00]" },
-  ready: { label: "Ushqimi gati", tile: "bg-status-ready text-white", pill: "bg-[#DDF3E4] text-[#17703F]" },
-  bill: { label: "Kërkon llogarinë", tile: "border-2 border-status-bill bg-[#EFE9FB] text-[#5B3BB0]", pill: "bg-[#EFE9FB] text-[#5B3BB0]" },
-  calling: { label: "Thërret kamarierin", tile: "border-2 border-status-alert bg-[#FDECEA] text-[#B42318]", pill: "bg-[#FDECEA] text-[#B42318]" },
+  free: { label: "E lirë", tile: "border border-guest-line bg-tablio-card text-guest-ink", pill: "bg-guest-chip text-guest-ink" },
+  seated: { label: "Duke ngrënë", tile: "bg-[#E4DDD3] text-guest-ink", pill: "bg-guest-chip text-guest-ink" },
+  ordering: { label: "Duke porositur", tile: "bg-[#E2E7EC] text-status-new", pill: "bg-[#E2E7EC] text-status-new" },
+  waiting: { label: "Pret ushqimin", tile: "bg-[#F3E6CC] text-[#8A5A12]", pill: "bg-[#F3E6CC] text-[#8A5A12]" },
+  ready: { label: "Ushqimi gati", tile: "bg-status-ready text-white", pill: "bg-[#E1E7D8] text-[#4E6B45]" },
+  bill: { label: "Kërkon llogarinë", tile: "border-2 border-status-bill bg-[#ECE5EE] text-[#6E5378]", pill: "bg-[#ECE5EE] text-[#6E5378]" },
+  calling: { label: "Thërret kamarierin", tile: "border-2 border-status-alert bg-[#F3DED6] text-[#9E3B2A]", pill: "bg-[#F3DED6] text-[#9E3B2A]" },
 };
 
 export const ORDER_STATUS: Record<string, { label: string; pill: string }> = {
-  pending: { label: "E re", pill: "bg-[#E3ECFB] text-status-new" },
-  preparing: { label: "Në përgatitje", pill: "bg-[#FCF0D6] text-[#9A5B00]" },
-  ready: { label: "Gati", pill: "bg-[#DDF3E4] text-[#17703F]" },
+  pending: { label: "E re", pill: "bg-[#E2E7EC] text-status-new" },
+  preparing: { label: "Në përgatitje", pill: "bg-[#F3E6CC] text-[#8A5A12]" },
+  ready: { label: "Gati", pill: "bg-[#E1E7D8] text-[#4E6B45]" },
   served: { label: "Shërbyer", pill: "bg-guest-chip text-guest-ink" },
-  voided: { label: "Anuluar", pill: "bg-[#FDECEA] text-[#B42318]" },
+  voided: { label: "Anuluar", pill: "bg-[#F3DED6] text-[#9E3B2A]" },
 };
 
 export function Pill({ className, children }: { className: string; children: ReactNode }) {
-  return <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-[13px] font-bold ${className}`}>{children}</span>;
+  return <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-[13px] font-semibold ${className}`}>{children}</span>;
 }
 
 export function Avatar({ name, size = 36, dark = false }: { name: string; size?: number; dark?: boolean }) {
@@ -415,7 +415,7 @@ export function Avatar({ name, size = 36, dark = false }: { name: string; size?:
     <span
       aria-hidden="true"
       style={{ width: size, height: size, fontSize: Math.round(size * 0.36) }}
-      className={`flex flex-none items-center justify-center rounded-full font-bold ${dark ? "bg-guest-ink text-white" : "bg-guest-chip text-guest-ink"}`}
+      className={`flex flex-none items-center justify-center rounded-full font-semibold ${dark ? "bg-guest-ink text-white" : "bg-guest-chip text-guest-ink"}`}
     >
       {initialsOf(name)}
     </span>
@@ -436,11 +436,11 @@ export function LivePill({ conn, dark = false }: { conn: ConnState; dark?: boole
       role="status"
       data-testid="live-pill"
       data-state={conn}
-      className={`inline-flex flex-none items-center gap-2 rounded-full px-3 py-1.5 text-sm font-bold ${
-        live ? (dark ? "bg-status-ready text-white" : "bg-[#DDF3E4] text-[#17703F]") : conn === "offline" ? "bg-[#FDECEA] text-status-alert" : "bg-[#FCF0D6] text-[#9A5B00]"
+      className={`inline-flex flex-none items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold ${
+        live ? (dark ? "bg-status-ready text-white" : "bg-[#E1E7D8] text-[#4E6B45]") : conn === "offline" ? "bg-[#F3DED6] text-status-alert" : "bg-[#F3E6CC] text-[#8A5A12]"
       }`}
     >
-      <span className={`h-2.5 w-2.5 rounded-full ${live ? (dark ? "bg-white" : "bg-status-ready") : conn === "offline" ? "bg-status-alert" : "animate-pulse bg-status-preparing"}`} />
+      <span className={`h-2.5 w-2.5 rounded-full ${live ? (dark ? "bg-tablio-card" : "bg-status-ready") : conn === "offline" ? "bg-status-alert" : "animate-pulse bg-status-preparing"}`} />
       {CONN_TEXT[conn]}
     </span>
   );
@@ -450,7 +450,7 @@ export function LivePill({ conn, dark = false }: { conn: ConnState; dark?: boole
 export function ReconnectBar({ conn }: { conn: ConnState }) {
   if (conn === "live" || conn === "connecting") return null;
   return (
-    <div role="alert" className="flex flex-none items-center justify-center gap-2 bg-status-preparing px-4 py-2 text-[15px] font-bold text-guest-ink">
+    <div role="alert" className="flex flex-none items-center justify-center gap-2 bg-status-preparing px-4 py-2 text-[15px] font-semibold text-guest-ink">
       <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-guest-ink" />
       {conn === "offline" ? "Pa internet – " : "Po rilidhet – "}të dhënat mund të jenë të vjetra; gjithçka rifreskohet vetë kur kthehet lidhja.
     </div>
@@ -463,7 +463,7 @@ export function Skeleton({ rows = 3, className = "" }: { rows?: number; classNam
   return (
     <div className={`flex animate-pulse flex-col gap-3 ${className}`} aria-hidden="true" data-testid="skeleton">
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="h-16 rounded-2xl bg-guest-chip" />
+        <div key={i} className="h-16 rounded-xl bg-guest-chip" />
       ))}
     </div>
   );
@@ -471,8 +471,8 @@ export function Skeleton({ rows = 3, className = "" }: { rows?: number; classNam
 
 export function Empty({ title, body, action }: { title: string; body?: string; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-guest-line p-8 text-center">
-      <span className="font-display text-lg font-bold">{title}</span>
+    <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-guest-line p-8 text-center">
+      <span className="font-serif tracking-[-0.015em] text-lg font-medium">{title}</span>
       {body && <span className="max-w-sm text-[15px] text-guest-muted">{body}</span>}
       {action}
     </div>
@@ -481,8 +481,8 @@ export function Empty({ title, body, action }: { title: string; body?: string; a
 
 export function ErrorState({ text, onRetry }: { text: string; onRetry?: () => void }) {
   return (
-    <div role="alert" className="flex flex-col items-center gap-3 rounded-2xl border border-[#F3C2BD] bg-[#FDECEA] p-6 text-center">
-      <span className="font-bold text-status-alert">Nuk u ngarkua</span>
+    <div role="alert" className="flex flex-col items-center gap-3 rounded-xl border border-[#E2B7A9] bg-[#F3DED6] p-6 text-center">
+      <span className="font-semibold text-status-alert">Nuk u ngarkua</span>
       <span className="text-[15px] text-guest-ink">{text}</span>
       {onRetry && (
         <button onClick={onRetry} className={`${btn.outline} h-10`}>
@@ -495,8 +495,8 @@ export function ErrorState({ text, onRetry }: { text: string; onRetry?: () => vo
 
 export function NoAccess({ what = "këtë faqe" }: { what?: string }) {
   return (
-    <div role="alert" className="flex flex-col items-center gap-2 rounded-2xl border border-guest-line bg-white p-8 text-center">
-      <span className="font-display text-lg font-bold">Nuk keni qasje</span>
+    <div role="alert" className="flex flex-col items-center gap-2 rounded-xl border border-guest-line bg-tablio-card p-8 text-center">
+      <span className="font-serif tracking-[-0.015em] text-lg font-medium">Nuk keni qasje</span>
       <span className="max-w-sm text-[15px] text-guest-muted">Roli juaj nuk lejon {what}. Pyesni pronarin e restorantit.</span>
     </div>
   );

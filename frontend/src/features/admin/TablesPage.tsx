@@ -188,12 +188,12 @@ export default function TablesPage() {
                         onClick={() => setSelectedId(t.id)}
                         aria-pressed={on}
                         aria-label={`Tavolina ${t.number}`}
-                        className={`flex h-full w-full flex-col gap-1.5 rounded-2xl border p-3.5 text-left transition-colors ${
-                          on ? "border-2 border-guest-ink bg-[#F1FBD4]" : "border-guest-line bg-white hover:border-guest-faint"
+                        className={`flex h-full w-full flex-col gap-1.5 rounded-xl border p-3.5 text-left transition-colors ${
+                          on ? "border border-guest-ink bg-tablio-olive-tint" : "border-guest-line bg-tablio-card hover:border-guest-faint"
                         }`}
                       >
                         <span className="flex items-start justify-between gap-2">
-                          <span className="font-display text-2xl font-bold leading-none">T{t.number}</span>
+                          <span className="font-serif tracking-[-0.015em] text-2xl font-medium leading-none">T{t.number}</span>
                           <span className="text-[13px] text-guest-muted">{t.seats} vende</span>
                         </span>
                         <span className="truncate font-mono text-xs text-guest-muted">
@@ -202,7 +202,7 @@ export default function TablesPage() {
                         <span className="flex flex-wrap items-center gap-1.5">
                           {state && <Pill className={`${TABLE_STATE[state].pill} !py-0.5 !text-xs`}>{TABLE_STATE[state].label}</Pill>}
                           {tab === "all" && zoneName(t.zone_id) && <span className="text-xs text-guest-muted">{zoneName(t.zone_id)}</span>}
-                          {t.ordering_paused && <Pill className="!py-0.5 !text-xs bg-[#FCF0D6] text-[#9A5B00]">Pauzë</Pill>}
+                          {t.ordering_paused && <Pill className="!py-0.5 !text-xs bg-[#F3E6CC] text-[#8A5A12]">Pauzë</Pill>}
                         </span>
                       </button>
                     </li>
@@ -300,7 +300,7 @@ function ZoneTabs({
   };
 
   const tabCls = (on: boolean) =>
-    `h-10 flex-none rounded-xl px-3.5 text-[15px] font-semibold ${on ? "bg-guest-ink text-white" : "border border-guest-line bg-white hover:bg-guest-bg"}`;
+    `h-10 flex-none rounded-xl px-3.5 text-[15px] font-semibold ${on ? "bg-guest-ink text-white" : "border border-guest-line bg-tablio-card hover:bg-guest-bg"}`;
 
   return (
     <div className="mb-4 flex flex-col gap-3">
@@ -535,8 +535,8 @@ function TableDetail({
   return (
     <Card title={`Tavolina ${table.number}${zone ? ` · ${zone.name}` : ""}`} className="flex flex-col gap-4 lg:sticky lg:top-4">
       {/* QR card as printed */}
-      <div className="mx-auto flex w-full max-w-[280px] flex-col items-center gap-2 rounded-2xl border border-guest-line p-5 text-center shadow-sm">
-        <span className="font-bold">{me?.restaurant.name}</span>
+      <div className="mx-auto flex w-full max-w-[280px] flex-col items-center gap-2 rounded-xl border border-guest-line p-5 text-center shadow-sm">
+        <span className="font-semibold">{me?.restaurant.name}</span>
         <div className="flex h-[150px] w-[150px] items-center justify-center">
           {qr ? (
             <img src={qr} alt={`Kodi QR i tavolinës ${table.number}`} className="h-full w-full" />
@@ -551,7 +551,7 @@ function TableDetail({
             <span className="h-full w-full animate-pulse rounded-xl bg-guest-chip" aria-label="Po ngarkohet kodi QR" />
           )}
         </div>
-        <span className="font-display text-2xl font-bold">Tavolina {table.number}</span>
+        <span className="font-serif tracking-[-0.015em] text-2xl font-medium">Tavolina {table.number}</span>
         <span className="text-xs text-guest-muted">Skanoni për menynë dhe porositni nga telefoni</span>
       </div>
 
@@ -585,7 +585,7 @@ function TableDetail({
           <label
             key={v}
             className={`flex h-12 cursor-pointer items-center gap-3 rounded-xl border px-3.5 text-[15px] font-semibold ${
-              layout === v ? "border-2 border-guest-ink bg-[#F1FBD4]" : "border-guest-line"
+              layout === v ? "border border-guest-ink bg-tablio-olive-tint" : "border-guest-line"
             }`}
           >
             <input type="radio" name="qr-layout" value={v} checked={layout === v} onChange={() => setLayout(v)} className="h-4 w-4 accent-guest-ink" />
@@ -604,7 +604,7 @@ function TableDetail({
       </button>
 
       <div className="flex flex-col gap-3 border-t border-guest-line pt-4">
-        <span className="text-sm font-bold">Ndrysho tavolinën</span>
+        <span className="text-sm font-semibold">Ndrysho tavolinën</span>
         <div className="grid grid-cols-2 gap-2">
           <Field label="Numri">
             <input type="number" min={1} max={9999} value={number} onChange={(e) => setNumber(e.target.value)} className={input} />

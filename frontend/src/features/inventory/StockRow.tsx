@@ -16,7 +16,7 @@ export default function StockRow({ item, onPurchase, onWastage, onEdit, onViewHi
       <td className="px-4 py-3 font-medium">
         {item.name}
         {item.is_low_stock && (
-          <span className="ml-2 px-1.5 py-0.5 text-[10px] rounded bg-red-200 text-red-800 font-bold">LOW</span>
+          <span className="ml-2 px-1.5 py-0.5 text-[10px] rounded bg-red-200 text-red-800 font-semibold">LOW</span>
         )}
       </td>
       <td className="px-4 py-3 text-center">{item.quantity_on_hand}</td>

@@ -101,8 +101,8 @@ export default function LivePage() {
       ) : (
         <>
           {b.latest_closure && (
-            <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-guest-ink px-4 py-3 text-white">
-              <span className="rounded-full bg-[#C8F135] px-3 py-1 text-sm font-bold text-guest-ink">Sapo ndodhi</span>
+            <div className="flex flex-wrap items-center gap-3 rounded-xl bg-guest-ink px-4 py-3 text-white">
+              <span className="rounded-full bg-tablio-olive px-3 py-1 text-sm font-semibold text-tablio-olive-ink">Sapo ndodhi</span>
               <span className="flex-1 text-[15px] font-semibold md:text-base">
                 Tavolina {b.latest_closure.table_number ?? "?"} pagoi {money(b.latest_closure.total)}
                 {b.latest_closure.payment_method && ` me ${b.latest_closure.payment_method === "card" ? "kartë" : "para"}`}
@@ -143,14 +143,14 @@ export default function LivePage() {
                   <li key={s.id} className="flex items-center gap-3">
                     <Avatar name={s.name} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-bold">{s.name}</span>
+                      <span className="block truncate font-semibold">{s.name}</span>
                       <span className="block truncate text-sm text-guest-muted">
                         {ROLE[s.role] ?? s.role}
                         {s.table_numbers.length > 0 && ` · ${s.table_numbers.map((n) => `T${n}`).join(", ")}`}
                       </span>
                     </span>
                     {s.online ? (
-                      <Pill className="bg-[#DDF3E4] text-[#17703F]">{s.role === "kitchen" ? "Në punë" : "Në sallë"}</Pill>
+                      <Pill className="bg-[#E1E7D8] text-[#4E6B45]">{s.role === "kitchen" ? "Në punë" : "Në sallë"}</Pill>
                     ) : (
                       <span className="text-xs text-guest-faint">{s.last_seen_at ? `parë ${hhmm(s.last_seen_at)}` : "jo sot"}</span>
                     )}
@@ -194,9 +194,9 @@ export default function LivePage() {
               <ul className="flex flex-col">
                 {b.stations.map((s) => (
                   <li key={s.code} className="flex items-center gap-3 border-b border-guest-line py-2.5 last:border-0">
-                    <span className="flex-1 font-bold">{s.name}</span>
+                    <span className="flex-1 font-semibold">{s.name}</span>
                     <span className="text-sm text-guest-muted">{s.queue} në radhë</span>
-                    <Pill className={s.avg_min !== null && s.avg_min > b.ticket_target_min ? "bg-[#FCF0D6] text-[#9A5B00]" : "bg-[#DDF3E4] text-[#17703F]"}>
+                    <Pill className={s.avg_min !== null && s.avg_min > b.ticket_target_min ? "bg-[#F3E6CC] text-[#8A5A12]" : "bg-[#E1E7D8] text-[#4E6B45]"}>
                       {s.avg_min === null ? "–" : `${s.avg_min.toFixed(1).replace(".", ",")} min`}
                     </Pill>
                   </li>
@@ -238,20 +238,20 @@ function Kpi({
   warn?: boolean;
 }) {
   return (
-    <section className="flex flex-col gap-1.5 rounded-2xl border border-guest-line bg-white p-4 md:p-5">
-      <h2 className="text-xs font-bold uppercase tracking-wider text-guest-muted">{label}</h2>
-      <p className="font-display text-3xl font-bold tabular-nums md:text-[40px] md:leading-tight">{value}</p>
+    <section className="flex flex-col gap-1.5 rounded-xl border border-guest-line bg-tablio-card p-4 md:p-5">
+      <h2 className="text-xs font-semibold uppercase tracking-wider text-guest-muted">{label}</h2>
+      <p className="font-serif tracking-[-0.015em] text-3xl font-medium tabular-nums md:text-[40px] md:leading-tight">{value}</p>
       {meter !== undefined && meter !== null && (
         <div className="h-1.5 rounded-full bg-guest-chip" role="meter" aria-valuenow={Math.round(meter * 100)} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
           <div className={`h-full rounded-full ${meter >= 1 ? "bg-status-alert" : "bg-status-ready"}`} style={{ width: `${meter * 100}%` }} />
         </div>
       )}
       {delta !== undefined && delta !== null && (
-        <p className={`text-sm font-bold ${delta.up ? "text-[#17703F]" : "text-status-alert"}`}>
+        <p className={`text-sm font-semibold ${delta.up ? "text-[#4E6B45]" : "text-status-alert"}`}>
           {delta.up ? "▲" : "▼"} {delta.pct}% {versus}
         </p>
       )}
-      {foot && <p className={`text-sm ${warn ? "font-bold text-[#9A5B00]" : "text-guest-muted"}`}>{foot}</p>}
+      {foot && <p className={`text-sm ${warn ? "font-semibold text-[#8A5A12]" : "text-guest-muted"}`}>{foot}</p>}
     </section>
   );
 }
@@ -269,10 +269,10 @@ function FloorTiles({ tables, now }: { tables: FloorTable[] | null; now: number 
           return (
             <div key={t.id} title={`T${t.number}: ${st.label}`} className={`flex h-20 flex-col justify-between rounded-xl p-2.5 ${st.tile}`}>
               <span className="flex items-start justify-between">
-                <span className="font-display text-xl font-bold leading-none">T{t.number}</span>
-                <span className="text-[11px] font-bold opacity-70">{t.waiter_initials}</span>
+                <span className="font-serif tracking-[-0.015em] text-xl font-medium leading-none">T{t.number}</span>
+                <span className="text-[11px] font-semibold opacity-70">{t.waiter_initials}</span>
               </span>
-              <span className="truncate text-xs font-bold">
+              <span className="truncate text-xs font-semibold">
                 {st.label}
                 {mins !== null && (t.state === "waiting" || t.state === "calling" || t.state === "bill") && ` ${mins} min`}
               </span>
@@ -295,8 +295,8 @@ function HourBars({ points }: { points: SeriesPoint[] }) {
         {points.map((p) => (
           <div key={p.label} className="flex h-full flex-1 flex-col justify-end" title={`${p.label}:00 · sot ${money(p.revenue)} · java e kaluar ${money(p.compare ?? 0)}`}>
             <div className="flex h-full items-end gap-0.5">
-              <div className={`flex-1 rounded-t ${Number(p.label) === nowHour ? "bg-[#C8F135]" : "bg-guest-ink"}`} style={{ height: `${(p.revenue / max) * 100}%` }} />
-              <div className="flex-1 rounded-t bg-[#CFD1CD]" style={{ height: `${((p.compare ?? 0) / max) * 100}%` }} />
+              <div className={`flex-1 rounded-t ${Number(p.label) === nowHour ? "bg-tablio-olive" : "bg-guest-ink"}`} style={{ height: `${(p.revenue / max) * 100}%` }} />
+              <div className="flex-1 rounded-t bg-[#CFC5B8]" style={{ height: `${((p.compare ?? 0) / max) * 100}%` }} />
             </div>
             <span className="mt-1 text-center text-[11px] text-guest-muted">{p.label}</span>
           </div>
@@ -308,7 +308,7 @@ function HourBars({ points }: { points: SeriesPoint[] }) {
           Sot (€)
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-sm bg-[#CFD1CD]" />
+          <span className="h-2.5 w-2.5 rounded-sm bg-[#CFC5B8]" />
           Java e kaluar
         </span>
       </figcaption>
@@ -321,10 +321,10 @@ function HourBars({ points }: { points: SeriesPoint[] }) {
 function Modal({ title, sub, onClose, children }: { title: string; sub?: string; onClose: () => void; children: React.ReactNode }) {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={onClose}>
-      <div role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()} className="flex max-h-[88vh] w-full flex-col overflow-hidden rounded-t-3xl bg-white sm:max-w-xl sm:rounded-3xl">
+      <div role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()} className="flex max-h-[88vh] w-full flex-col overflow-hidden rounded-t-3xl bg-tablio-card sm:max-w-xl sm:rounded-xl">
         <header className="flex flex-none items-start gap-3 border-b border-guest-line px-5 py-4">
           <span className="flex-1">
-            <span className="block font-display text-xl font-bold">{title}</span>
+            <span className="block font-serif tracking-[-0.015em] text-xl font-medium">{title}</span>
             {sub && <span className="text-sm text-guest-muted">{sub}</span>}
           </span>
           <button onClick={onClose} className={`${btn.ghost} h-10`}>
@@ -374,7 +374,7 @@ function ReassignModal({ tables, staff, onClose, onDone }: { tables: FloorTable[
       <ul className="flex flex-col">
         {[...tables].sort((a, b) => a.number - b.number).map((t) => (
           <li key={t.id} className="flex items-center gap-3 border-b border-guest-line py-2">
-            <span className="w-12 font-display text-lg font-bold">T{t.number}</span>
+            <span className="w-12 font-serif tracking-[-0.015em] text-lg font-medium">T{t.number}</span>
             <span className="flex-1 text-sm text-guest-muted">{TABLE_STATE[t.state].label}</span>
             <select
               aria-label={`Kamarieri i T${t.number}`}
@@ -382,7 +382,7 @@ function ReassignModal({ tables, staff, onClose, onDone }: { tables: FloorTable[
               onChange={(e) =>
                 void attempt(() => api.put(`/manager/tables/${t.id}/waiter`, { waiter_id: e.target.value || null }), `T${t.number} u caktua`).then(onDone)
               }
-              className="h-10 rounded-xl border border-guest-line bg-white px-2 text-sm"
+              className="h-10 rounded-xl border border-guest-line bg-tablio-card px-2 text-sm"
             >
               <option value="">Pa kamarier</option>
               {people.map((p) => (
@@ -404,10 +404,10 @@ function PauseModal({ tables, onClose, onDone }: { tables: FloorTable[]; onClose
   const paused = tenant.settings.ordering_paused;
   return (
     <Modal title="Ndalo porositë" sub="Mysafirët shohin menunë, por nuk mund të porosisin derisa t'i rihapni." onClose={onClose}>
-      <h3 className="mb-2 text-sm font-bold uppercase tracking-wider text-guest-muted">Gjithë restoranti</h3>
+      <h3 className="mb-2 text-sm font-semibold uppercase tracking-wider text-guest-muted">Gjithë restoranti</h3>
       <div className="mb-2 flex items-center gap-3 rounded-xl bg-guest-bg p-3">
-        <span className="flex-1 font-bold">Të gjitha tavolinat</span>
-        <span className={`text-sm font-bold ${paused ? "text-status-alert" : "text-guest-muted"}`}>{paused ? "Të ndaluara" : "Hapur"}</span>
+        <span className="flex-1 font-semibold">Të gjitha tavolinat</span>
+        <span className={`text-sm font-semibold ${paused ? "text-status-alert" : "text-guest-muted"}`}>{paused ? "Të ndaluara" : "Hapur"}</span>
         <Toggle
           on={!paused}
           label="Porositë në gjithë restorantin"
@@ -422,11 +422,11 @@ function PauseModal({ tables, onClose, onDone }: { tables: FloorTable[]; onClose
           }
         />
       </div>
-      <h3 className="mb-2 mt-4 text-sm font-bold uppercase tracking-wider text-guest-muted">Tavolina</h3>
+      <h3 className="mb-2 mt-4 text-sm font-semibold uppercase tracking-wider text-guest-muted">Tavolina</h3>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {[...tables].sort((a, b) => a.number - b.number).map((t) => (
-          <div key={t.id} className={`flex items-center gap-2 rounded-xl border p-2.5 ${t.ordering_paused ? "border-status-alert bg-[#FDECEA]" : "border-guest-line"}`}>
-            <span className="flex-1 font-display font-bold">T{t.number}</span>
+          <div key={t.id} className={`flex items-center gap-2 rounded-xl border p-2.5 ${t.ordering_paused ? "border-status-alert bg-[#F3DED6]" : "border-guest-line"}`}>
+            <span className="flex-1 font-serif tracking-[-0.015em] font-medium">T{t.number}</span>
             <Toggle
               on={!t.ordering_paused}
               label={`Porositë në T${t.number}`}

@@ -98,15 +98,15 @@ export default function OrderPicker({ tableId, tableNumber, onClose, onSent }: P
 
   return (
     <div className="fixed inset-0 z-50 flex bg-black/40" role="dialog" aria-label={`Porosi për tavolinën ${tableNumber}`}>
-      <div className="m-auto flex h-full w-full flex-col overflow-hidden bg-guest-bg md:h-[92vh] md:max-w-5xl md:rounded-3xl lg:flex-row">
+      <div className="m-auto flex h-full w-full flex-col overflow-hidden bg-guest-bg md:h-[92vh] md:max-w-5xl md:rounded-xl lg:flex-row">
         <section className="flex min-h-0 flex-1 flex-col">
-          <header className="flex flex-none items-center gap-3 border-b border-guest-line bg-white px-4 py-3">
-            <span className="flex-1 font-display text-xl font-bold">Porosi për T{tableNumber}</span>
+          <header className="flex flex-none items-center gap-3 border-b border-guest-line bg-tablio-card px-4 py-3">
+            <span className="flex-1 font-serif tracking-[-0.015em] text-xl font-medium">Porosi për T{tableNumber}</span>
             <button onClick={onClose} className={`${btn.ghost} h-11`}>
               Anulo
             </button>
           </header>
-          <div className="flex flex-none flex-col gap-2 bg-white px-4 pb-3">
+          <div className="flex flex-none flex-col gap-2 bg-tablio-card px-4 pb-3">
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Kërko në menu…" aria-label="Kërko" className={input} />
             {!q && menu && (
               <div className="scroll-thin flex gap-1.5 overflow-x-auto">
@@ -115,7 +115,7 @@ export default function OrderPicker({ tableId, tableNumber, onClose, onSent }: P
                     key={c.id}
                     aria-pressed={cat === c.id}
                     onClick={() => setCat(c.id)}
-                    className={`h-10 flex-none rounded-full px-4 text-sm font-bold ${cat === c.id ? "bg-guest-ink text-white" : "bg-guest-chip"}`}
+                    className={`h-10 flex-none rounded-full px-4 text-sm font-semibold ${cat === c.id ? "bg-guest-ink text-white" : "bg-guest-chip"}`}
                   >
                     {c.name}
                   </button>
@@ -140,16 +140,16 @@ export default function OrderPicker({ tableId, tableNumber, onClose, onSent }: P
                   <button
                     disabled={!ok}
                     onClick={() => (needsOptions(item) ? setEditing(item) : add(item))}
-                    className="flex w-full items-center gap-3 rounded-2xl bg-white p-3 text-left disabled:opacity-50"
+                    className="flex w-full items-center gap-3 rounded-xl bg-tablio-card p-3 text-left disabled:opacity-50"
                   >
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-bold">{item.name}</span>
+                      <span className="block truncate font-semibold">{item.name}</span>
                       <span className="text-sm text-guest-muted">
                         {item.available ? money(item.sizes.length ? Math.min(...item.sizes.map((s) => s.price)) : item.price) : "Ka mbaruar"}
                         {needsOptions(item) && item.available && " · me opsione"}
                       </span>
                     </span>
-                    {ok && <span className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-[#C8F135] text-xl font-bold">+</span>}
+                    {ok && <span className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-tablio-olive text-xl font-semibold text-tablio-olive-ink">+</span>}
                   </button>
                 </li>
               );
@@ -157,8 +157,8 @@ export default function OrderPicker({ tableId, tableNumber, onClose, onSent }: P
           </ul>
         </section>
 
-        <aside aria-label="Porosia" className="flex max-h-[45vh] flex-none flex-col border-t border-guest-line bg-white lg:max-h-none lg:w-[340px] lg:border-l lg:border-t-0">
-          <h3 className="flex-none px-4 pt-3 font-display text-lg font-bold">Porosia · {lines.reduce((n, l) => n + l.qty, 0)}</h3>
+        <aside aria-label="Porosia" className="flex max-h-[45vh] flex-none flex-col border-t border-guest-line bg-tablio-card lg:max-h-none lg:w-[340px] lg:border-l lg:border-t-0">
+          <h3 className="flex-none px-4 pt-3 font-serif tracking-[-0.015em] text-lg font-medium">Porosia · {lines.reduce((n, l) => n + l.qty, 0)}</h3>
           <ul className="min-h-0 flex-1 overflow-y-auto px-4">
             {lines.map((l) => (
               <li key={l.uid} className="flex items-center gap-2 border-b border-guest-line py-2">
@@ -166,11 +166,11 @@ export default function OrderPicker({ tableId, tableNumber, onClose, onSent }: P
                   <span className="block truncate text-[15px] font-semibold">{l.item.name}</span>
                   <span className="block truncate text-xs text-guest-muted">{describe(l)}</span>
                 </span>
-                <button aria-label={`Një ${l.item.name} më pak`} onClick={() => changed(l.qty > 1 ? lines.map((x) => (x === l ? { ...x, qty: x.qty - 1 } : x)) : lines.filter((x) => x !== l))} className="h-9 w-9 rounded-full bg-guest-chip font-bold">
+                <button aria-label={`Një ${l.item.name} më pak`} onClick={() => changed(l.qty > 1 ? lines.map((x) => (x === l ? { ...x, qty: x.qty - 1 } : x)) : lines.filter((x) => x !== l))} className="h-9 w-9 rounded-full bg-guest-chip font-semibold">
                   −
                 </button>
-                <span className="w-5 text-center font-bold tabular-nums">{l.qty}</span>
-                <button aria-label={`Një ${l.item.name} më shumë`} onClick={() => changed(lines.map((x) => (x === l ? { ...x, qty: x.qty + 1 } : x)))} className="h-9 w-9 rounded-full bg-guest-chip font-bold">
+                <span className="w-5 text-center font-semibold tabular-nums">{l.qty}</span>
+                <button aria-label={`Një ${l.item.name} më shumë`} onClick={() => changed(lines.map((x) => (x === l ? { ...x, qty: x.qty + 1 } : x)))} className="h-9 w-9 rounded-full bg-guest-chip font-semibold">
                   +
                 </button>
                 <span className="w-16 text-right text-sm tabular-nums">{money(lineTotal(l))}</span>
@@ -181,7 +181,7 @@ export default function OrderPicker({ tableId, tableNumber, onClose, onSent }: P
           <div className="flex flex-none flex-col gap-2 p-4">
             <input value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={300} placeholder="Shënim për kuzhinën (opsional)" aria-label="Shënim" className={input} />
             {error && (
-              <p role="alert" className="rounded-xl bg-[#FDECEA] p-2.5 text-sm font-semibold text-status-alert">
+              <p role="alert" className="rounded-xl bg-[#F3DED6] p-2.5 text-sm font-semibold text-status-alert">
                 {error}
               </p>
             )}
@@ -232,12 +232,12 @@ export function ItemOptions({
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 sm:items-center" onClick={onCancel}>
-      <div role="dialog" aria-label={item.name} onClick={(e) => e.stopPropagation()} className="flex max-h-[90vh] w-full flex-col overflow-hidden rounded-t-3xl bg-white sm:max-w-md sm:rounded-3xl">
-        <h3 className="flex-none px-5 pt-5 font-display text-xl font-bold">{item.name}</h3>
+      <div role="dialog" aria-label={item.name} onClick={(e) => e.stopPropagation()} className="flex max-h-[90vh] w-full flex-col overflow-hidden rounded-t-3xl bg-tablio-card sm:max-w-md sm:rounded-xl">
+        <h3 className="flex-none px-5 pt-5 font-serif tracking-[-0.015em] text-xl font-medium">{item.name}</h3>
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
           {item.sizes.length > 0 && (
             <fieldset className="flex flex-col gap-1.5">
-              <legend className="mb-1 text-sm font-bold">Madhësia</legend>
+              <legend className="mb-1 text-sm font-semibold">Madhësia</legend>
               {item.sizes.map((s) => (
                 <label key={s.code} className="flex h-11 items-center gap-3 rounded-xl bg-guest-bg px-3">
                   <input type="radio" name="size" checked={size === s.code} onChange={() => setSize(s.code)} />
@@ -251,7 +251,7 @@ export function ItemOptions({
             const missing = problems.some((p) => p.group === g.id);
             return (
               <fieldset key={g.id} className="flex flex-col gap-1.5">
-                <legend className="mb-1 text-sm font-bold">
+                <legend className="mb-1 text-sm font-semibold">
                   {g.name}{" "}
                   <span className={`font-semibold ${missing ? "text-status-alert" : "text-guest-muted"}`}>
                     {g.required ? "· e detyrueshme" : "· opsionale"}
@@ -278,7 +278,7 @@ export function ItemOptions({
           })}
           {item.addons.length > 0 && (
             <fieldset className="flex flex-col gap-1.5">
-              <legend className="mb-1 text-sm font-bold">Shtesa</legend>
+              <legend className="mb-1 text-sm font-semibold">Shtesa</legend>
               {item.addons.map((a) => (
                 <label key={a.id} className="flex h-11 items-center gap-3 rounded-xl bg-guest-bg px-3">
                   <input type="checkbox" checked={addons.includes(a.id)} onChange={(e) => setAddons(e.target.checked ? [...addons, a.id] : addons.filter((x) => x !== a.id))} />

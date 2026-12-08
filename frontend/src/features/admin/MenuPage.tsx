@@ -152,7 +152,7 @@ export default function MenuPage() {
         menu.error ? <ErrorState text={menu.error} onRetry={() => void menu.reload()} /> : <Skeleton rows={6} />
       ) : (
         <div className="grid gap-4 lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)_420px]">
-          <aside aria-label="Kategoritë" className="flex flex-col gap-1 rounded-2xl border border-guest-line bg-white p-2 lg:self-start">
+          <aside aria-label="Kategoritë" className="flex flex-col gap-1 rounded-xl border border-guest-line bg-tablio-card p-2 lg:self-start">
             <div className="scroll-thin flex gap-1 overflow-x-auto lg:flex-col lg:overflow-visible">
               {cats.map((c, i) => {
                 const on = c.id === current?.id && !q;
@@ -194,7 +194,7 @@ export default function MenuPage() {
             ) : shown.length === 0 ? (
               <Empty title={q ? "Asgjë nuk u gjet" : "S'ka pjata në këtë kategori"} action={current && !q ? <button className={`${btn.primary} h-11`} onClick={() => setDraft(blank(current.id, stations[0]?.code))}>+ Pjatë</button> : undefined} />
             ) : (
-              <ul className="flex flex-col overflow-hidden rounded-2xl border border-guest-line bg-white">
+              <ul className="flex flex-col overflow-hidden rounded-xl border border-guest-line bg-tablio-card">
                 {shown.map((item) => (
                   <ItemRow
                     key={item.id}
@@ -213,7 +213,7 @@ export default function MenuPage() {
 
           {draft && (
             <div className="fixed inset-0 z-40 overflow-y-auto bg-black/40 xl:static xl:z-auto xl:bg-transparent">
-              <div className="ml-auto min-h-full w-full max-w-[520px] bg-white xl:min-h-0 xl:max-w-none xl:rounded-2xl xl:border xl:border-guest-line">
+              <div className="ml-auto min-h-full w-full max-w-[520px] bg-tablio-card xl:min-h-0 xl:max-w-none xl:rounded-xl xl:border xl:border-guest-line">
                 <ItemEditor
                   key={draft.id ?? "new"}
                   initial={draft}
@@ -260,11 +260,11 @@ function ItemRow({
   const diet = (item.allergens ?? []).filter((a) => (DIET_CODES as readonly string[]).includes(a)).map((a) => STRINGS.sq.allergen[a]);
   const meta = [station, groups && `${groups} ${groups === 1 ? "grup" : "grupe"} opsionesh`, ...diet, !item.available && "Ka mbaruar"].filter(Boolean).join(" · ");
   return (
-    <li className={`flex items-center gap-3 border-b border-guest-line px-3 py-2.5 last:border-0 ${selected ? "bg-[#F1FBD4]" : ""}`}>
+    <li className={`flex items-center gap-3 border-b border-guest-line px-3 py-2.5 last:border-0 ${selected ? "bg-tablio-olive-tint" : ""}`}>
       <button onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={`Ndrysho ${item.name}`}>
         <DishPhoto item={item} className="h-14 w-16 flex-none rounded-xl" />
         <span className="min-w-0">
-          <span className={`block truncate font-bold ${item.available ? "" : "text-guest-faint"}`}>{item.name}</span>
+          <span className={`block truncate font-semibold ${item.available ? "" : "text-guest-faint"}`}>{item.name}</span>
           <span className="block truncate text-sm text-guest-muted">{meta}</span>
         </span>
       </button>
@@ -297,7 +297,7 @@ function PriceInput({ value, onSave, label }: { value: number; onSave: (v: numbe
       onChange={(e) => setText(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-      className="h-10 w-24 rounded-xl border border-guest-line px-2 text-right font-bold tabular-nums"
+      className="h-10 w-24 rounded-xl border border-guest-line px-2 text-right font-semibold tabular-nums"
     />
   );
 }
@@ -356,7 +356,7 @@ function ItemEditor({
       className="flex flex-col gap-4 p-5"
     >
       <header className="flex items-center gap-3">
-        <h2 className="flex-1 font-display text-xl font-bold">{isNew ? "Pjatë e re" : d.name || "Pa emër"}</h2>
+        <h2 className="flex-1 font-serif tracking-[-0.015em] text-xl font-medium">{isNew ? "Pjatë e re" : d.name || "Pa emër"}</h2>
         <Toggle on={d.available} onChange={(v) => set({ available: v })} label="Në dispozicion" />
       </header>
 
@@ -371,7 +371,7 @@ function ItemEditor({
 
       <div role="tablist" aria-label="Gjuha" className="flex gap-1 self-start rounded-xl bg-guest-chip p-1">
         {(["sq", "en"] as const).map((l) => (
-          <button key={l} type="button" role="tab" aria-selected={lang === l} onClick={() => setLang(l)} className={`h-9 rounded-lg px-4 text-sm font-bold ${lang === l ? "bg-white shadow-sm" : "text-guest-muted"}`}>
+          <button key={l} type="button" role="tab" aria-selected={lang === l} onClick={() => setLang(l)} className={`h-9 rounded-lg px-4 text-sm font-semibold ${lang === l ? "bg-tablio-card shadow-sm" : "text-guest-muted"}`}>
             {l === "sq" ? "Shqip" : "English"}
           </button>
         ))}
@@ -432,7 +432,7 @@ function ItemEditor({
                 type="button"
                 aria-pressed={on}
                 onClick={() => toggleAllergen(code)}
-                className={`h-9 rounded-full border px-3 text-sm font-semibold ${on ? (isDiet ? "border-[#1F7A45] bg-[#DDF3E4] text-[#1F7A45]" : "border-guest-ink bg-guest-ink text-white") : "border-guest-line bg-white"}`}
+                className={`h-9 rounded-full border px-3 text-sm font-semibold ${on ? (isDiet ? "border-[#4E6B45] bg-[#E1E7D8] text-[#4E6B45]" : "border-guest-ink bg-guest-ink text-white") : "border-guest-line bg-tablio-card"}`}
               >
                 {STRINGS.sq.allergen[code]}
               </button>
@@ -460,7 +460,7 @@ function ItemEditor({
       </div>
 
       {problems.length > 0 && (
-        <ul className="rounded-xl bg-[#FCF0D6] p-3 text-sm font-semibold text-[#9A5B00]">
+        <ul className="rounded-xl bg-[#F3E6CC] p-3 text-sm font-semibold text-[#8A5A12]">
           {problems.map((p) => (
             <li key={p}>{p}</li>
           ))}
@@ -492,7 +492,7 @@ function Sizes({ d, set }: { d: Draft; set: (p: Partial<Draft>) => void }) {
       <legend className="mb-1 text-sm font-semibold">Çmimi</legend>
       {sizes.length === 0 ? (
         <div className="flex items-center gap-2">
-          <input aria-label="Çmimi (€)" inputMode="decimal" defaultValue={d.price ? d.price.toFixed(2) : ""} onChange={(e) => set({ price: num(e.target.value) })} placeholder="0,00" className={`${input} w-32 text-right font-bold`} />
+          <input aria-label="Çmimi (€)" inputMode="decimal" defaultValue={d.price ? d.price.toFixed(2) : ""} onChange={(e) => set({ price: num(e.target.value) })} placeholder="0,00" className={`${input} w-32 text-right font-semibold`} />
           <span className="text-sm text-guest-muted">€</span>
           <button type="button" className={`${btn.ghost} h-10 text-sm`} onClick={() => set({ sizes: [{ code: "M", price: d.price }, { code: "L", price: 0 }] })}>
             + Madhësi
@@ -503,7 +503,7 @@ function Sizes({ d, set }: { d: Draft; set: (p: Partial<Draft>) => void }) {
           {sizes.map((s, i) => (
             <div key={i} className="flex items-center gap-2">
               <input aria-label={`Madhësia ${i + 1}`} value={s.code} onChange={(e) => update(i, { code: e.target.value })} placeholder="p.sh. 0,5 L" className={`${input} flex-1`} />
-              <input aria-label={`Çmimi i madhësisë ${i + 1}`} inputMode="decimal" defaultValue={s.price ? s.price.toFixed(2) : ""} onChange={(e) => update(i, { price: num(e.target.value) })} placeholder="0,00" className={`${input} w-28 text-right font-bold`} />
+              <input aria-label={`Çmimi i madhësisë ${i + 1}`} inputMode="decimal" defaultValue={s.price ? s.price.toFixed(2) : ""} onChange={(e) => update(i, { price: num(e.target.value) })} placeholder="0,00" className={`${input} w-28 text-right font-semibold`} />
               <button type="button" aria-label="Hiq madhësinë" className={`${btn.ghost} h-10`} onClick={() => set({ sizes: sizes.filter((_, j) => j !== i), price: i === 0 ? sizes[1]?.price ?? d.price : d.price })}>
                 ×
               </button>
@@ -596,8 +596,8 @@ function KitchenSettings({ settings, usedStations, onClose, onSaved }: { setting
   );
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={onClose}>
-      <div role="dialog" aria-label="Kuzhina: kohët dhe stacionet" onClick={(e) => e.stopPropagation()} className="flex max-h-[90vh] w-full flex-col overflow-hidden rounded-t-3xl bg-white sm:max-w-lg sm:rounded-3xl">
-        <h2 className="px-5 pt-5 font-display text-xl font-bold">Kuzhina: kohët & stacionet</h2>
+      <div role="dialog" aria-label="Kuzhina: kohët dhe stacionet" onClick={(e) => e.stopPropagation()} className="flex max-h-[90vh] w-full flex-col overflow-hidden rounded-t-3xl bg-tablio-card sm:max-w-lg sm:rounded-xl">
+        <h2 className="px-5 pt-5 font-serif tracking-[-0.015em] text-xl font-medium">Kuzhina: kohët & stacionet</h2>
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5">
           <div className="grid grid-cols-3 gap-3">
             {numField("kitchen_warn_min", "Kujdes (min)", "Biletat bëhen portokalli")}
@@ -638,7 +638,7 @@ function KitchenSettings({ settings, usedStations, onClose, onSaved }: { setting
             </button>
           </fieldset>
           {problems.length > 0 && (
-            <ul className="rounded-xl bg-[#FCF0D6] p-3 text-sm font-semibold text-[#9A5B00]">
+            <ul className="rounded-xl bg-[#F3E6CC] p-3 text-sm font-semibold text-[#8A5A12]">
               {problems.map((p) => (
                 <li key={p}>{p}</li>
               ))}

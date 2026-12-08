@@ -40,7 +40,7 @@ export default function InventoryDashboard() {
   return (
     <div className="min-h-screen bg-gray-50 p-6">
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-gray-800">📦 Inventory</h1>
+        <h1 className="text-2xl font-semibold text-gray-800">📦 Inventory</h1>
         <button
           onClick={() => setShowAdd(true)}
           className="px-4 py-2 bg-indigo-600 text-white rounded text-sm hover:bg-indigo-700"
@@ -64,7 +64,7 @@ export default function InventoryDashboard() {
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-lg shadow overflow-x-auto">
+      <div className="bg-tablio-card rounded-lg shadow overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-gray-50 text-gray-600 text-xs uppercase">
             <tr>
@@ -97,8 +97,8 @@ export default function InventoryDashboard() {
       {/* Add item modal */}
       {showAdd && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="bg-white rounded-xl shadow-xl p-6 w-full max-w-sm space-y-3">
-            <h3 className="text-lg font-bold">Add Inventory Item</h3>
+          <div className="bg-tablio-card rounded-xl shadow-xl p-6 w-full max-w-sm space-y-3">
+            <h3 className="text-lg font-semibold">Add Inventory Item</h3>
             <input placeholder="Name" value={newItem.name} onChange={(e) => setNewItem({ ...newItem, name: e.target.value })} className="w-full border rounded px-3 py-2 text-sm" autoFocus />
             <div className="grid grid-cols-2 gap-2">
               <input placeholder="Unit (kg, unit…)" value={newItem.unit} onChange={(e) => setNewItem({ ...newItem, unit: e.target.value })} className="border rounded px-3 py-2 text-sm" />
