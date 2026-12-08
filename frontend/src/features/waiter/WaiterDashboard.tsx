@@ -133,7 +133,7 @@ export default function WaiterDashboard() {
     logout();
     navigate("/login");
   };
-  const panelLink = role && role !== "waiter" ? tenantPath(slug, HOME_BY_ROLE[role] === "manager" ? "admin" : (HOME_BY_ROLE[role] ?? "admin")) : null;
+  const panelLink = role && role !== "waiter" ? tenantPath(slug, HOME_BY_ROLE[role] ?? "manager") : null;
 
   const scopeSwitch = (
     <div role="group" aria-label="Cilat tavolina" className="flex flex-none gap-1 self-start rounded-full bg-tablio-chip p-1">

@@ -16,14 +16,12 @@ export interface Section {
   perm: string;
   icon: ReactNode;
   live?: boolean;
-  /** Only these roles see it in the menu (the page itself still checks perm) */
-  roles?: Me["role"][];
 }
 
 const I = (d: string) => <Icon d={d} />;
 
 export const SECTIONS: Section[] = [
-  { path: "overview", label: "Përmbledhje", perm: "reports", icon: I(ICON.overview), roles: ["owner"] },
+  { path: "overview", label: "Përmbledhje", perm: "reports", icon: I(ICON.overview) },
   { path: "live", label: "Salla live", perm: "reports", icon: I(ICON.live), live: true },
   { path: "menu", label: "Menyja", perm: "edit_menu", icon: I(ICON.menu) },
   { path: "tables", label: "Tavolinat & QR", perm: "manage_tables", icon: I(ICON.tables) },
@@ -33,7 +31,7 @@ export const SECTIONS: Section[] = [
   { path: "settings", label: "Cilësimet", perm: "edit_menu", icon: I(ICON.settings) },
 ];
 
-export const allowedSections = (me: Me | null) => SECTIONS.filter((s) => can(me, s.perm) && (!s.roles || (!!me && s.roles.includes(me.role))));
+export const allowedSections = (me: Me | null) => SECTIONS.filter((s) => can(me, s.perm));
 
 const ROLE_LABEL: Record<string, string> = { owner: "Pronar", manager: "Menaxher", waiter: "Kamarier", kitchen: "Kuzhinë" };
 
@@ -102,7 +100,7 @@ export function AdminLayout() {
       <nav aria-label="Paneli" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
         {!narrow && <p className="label-caps px-3 pb-2 text-tablio-faint">Paneli</p>}
         {sections.map((s) => (
-          <NavLink key={s.path} to={tenantPath(slug, `admin/${s.path}`)} className={item(narrow)} title={narrow ? s.label : undefined} aria-label={narrow ? s.label : undefined}>
+          <NavLink key={s.path} to={tenantPath(slug, `manager/${s.path}`)} className={item(narrow)} title={narrow ? s.label : undefined} aria-label={narrow ? s.label : undefined}>
             {({ isActive }) => (
               <>
                 <span className="relative">
@@ -171,13 +169,13 @@ export function AdminLayout() {
   );
 }
 
-/** /:slug/admin → the first section this role may open. */
+/** /:slug/manager → the first section this role may open. */
 export function AdminIndex() {
   const me = useMe();
   const slug = useSlug();
   if (!me) return null;
   const first = allowedSections(me)[0];
-  return first ? <Navigate to={tenantPath(slug, `admin/${first.path}`)} replace /> : null;
+  return first ? <Navigate to={tenantPath(slug, `manager/${first.path}`)} replace /> : null;
 }
 
 /** Wraps a section: if this role may not open it, say so instead of a broken page. */

@@ -1,7 +1,8 @@
 /* Admin panel: who lands where, live board numbers, menu editor rules, guest option groups. */
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { OldAdminRedirect } from "./App";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setCurrentSlug } from "./lib/tenant";
 import { AdminIndex, allowedSections } from "./features/admin/AdminShell";
@@ -10,6 +11,11 @@ import { draftProblems, itemBody } from "./features/admin/MenuPage";
 import DishSheet, { newDraft } from "./features/tablet/DishSheet";
 import type { MenuItem } from "./features/tablet/types";
 import type { Me } from "./features/staff/kit";
+
+function Where() {
+  const { pathname, search } = useLocation();
+  return <p data-testid="where">{pathname + search}</p>;
+}
 
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
@@ -61,10 +67,27 @@ describe("admin sections", () => {
     expect(owner.map((s) => s.path)).toContain("settings");
     expect(manager.map((s) => s.path)).toContain("settings");
     expect(manager.map((s) => s.path)).not.toContain("billing");
-    expect(manager[0].path).toBe("live");
-    // The owner lands on the month overview; managers don't get it in their menu
+    // Owners and managers get the very same panel, starting on the month overview
+    expect(manager.map((s) => s.path)).toEqual(owner.map((s) => s.path));
     expect(owner[0].path).toBe("overview");
-    expect(manager.map((s) => s.path)).not.toContain("overview");
+  });
+
+  it("sends the panel's old /admin addresses to /manager, keeping the section and query", async () => {
+    for (const [from, to] of [
+      ["/place/admin", "/place/manager"],
+      ["/place/admin/reports?period=month", "/place/manager/reports?period=month"],
+    ]) {
+      render(
+        <MemoryRouter initialEntries={[from]}>
+          <Routes>
+            <Route path="/:slug/admin/*" element={<OldAdminRedirect />} />
+            <Route path="/:slug/manager/*" element={<Where />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+      expect(screen.getByTestId("where").textContent).toBe(to);
+      cleanup();
+    }
   });
 
   it("opens the first section the role may see", async () => {
@@ -72,10 +95,10 @@ describe("admin sections", () => {
     localStorage.setItem("token", "landing-token");
     vi.stubGlobal("fetch", vi.fn(() => json(me("manager", ["orders_view", "edit_menu"]))));
     render(
-      <MemoryRouter initialEntries={["/place/admin"]}>
+      <MemoryRouter initialEntries={["/place/manager"]}>
         <Routes>
-          <Route path="/:slug/admin" element={<AdminIndex />} />
-          <Route path="/:slug/admin/menu" element={<p>menu page</p>} />
+          <Route path="/:slug/manager" element={<AdminIndex />} />
+          <Route path="/:slug/manager/menu" element={<p>menu page</p>} />
         </Routes>
       </MemoryRouter>,
     );

@@ -48,9 +48,9 @@ function stubApi(routes: Record<string, (c: Call) => Promise<Response>>) {
 
 function renderAt(sub: string, page: JSX.Element) {
   return render(
-    <MemoryRouter initialEntries={[`/place/admin/${sub}`]}>
+    <MemoryRouter initialEntries={[`/place/manager/${sub}`]}>
       <Routes>
-        <Route path={`/:slug/admin/${sub}`} element={<TenantProvider slug="place">{page}</TenantProvider>} />
+        <Route path={`/:slug/manager/${sub}`} element={<TenantProvider slug="place">{page}</TenantProvider>} />
       </Routes>
     </MemoryRouter>,
   );

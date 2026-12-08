@@ -210,7 +210,7 @@ It checks everything first (slug format and reserved words, colours, the accent'
 feature names, slug / subdomain / email not taken), then in one transaction inserts the tenants
 row and the owner, creates the uploads folder `MEDIA_ROOT/<tenant id>/` and prints the URLs and a
 **temporary password** (shown once – the owner signs in at `/login` and changes it). Then the owner
-adds the menu, tables and staff from `/{slug}/admin`. The logo goes into `MEDIA_ROOT/<tenant id>/`
+adds the menu, tables and staff from `/{slug}/manager`. The logo goes into `MEDIA_ROOT/<tenant id>/`
 and its path into `tenants.logo_url` – restaurants can't change their look themselves.
 
 Other commands: `set-active <slug> on|off`, `check-tenant <slug>`, `sync-assets` (copies
@@ -248,7 +248,7 @@ Roles per tenant: **owner, manager, waiter, kitchen**; platform operators are su
 check role names. `app/tests/unit/test_permissions.py` has one test per matrix row and fails if a
 route under `/api` has no policy.
 
-- **Landing after sign-in:** owner/manager → `/{slug}/admin`, waiter → `/{slug}/waiter`,
+- **Landing after sign-in:** owner/manager → `/{slug}/manager`, waiter → `/{slug}/waiter`,
   kitchen → `/{slug}/kitchen`, super-admin → `/admin`.
 - **Managers** add and manage waiters and kitchen staff only; the last owner can't be demoted.
   Staff accounts are created in Admin → Stafi (email + password).
@@ -455,12 +455,12 @@ Staff screens are in Albanian only for now (English for staff is a known gap).
   links, sign out.
 - Shift summary from `GET /api/waiter/me/summary`.
 
-**Owner / manager admin** – `/{slug}/admin/…` (`/manager` and `/menu-manager` redirect here).
+**Manager panel** (owners and managers see the same pages) – `/{slug}/manager/…` (the former `/{slug}/admin/…` and `/menu-manager` redirect here, section kept). The only difference between the two roles: a manager adds waiters and kitchen staff, an owner can also add managers and owners.
 Sections are shown by permission:
 
 | Section | What | API |
 |---|---|---|
-| Përmbledhje (owner only) | the month at a glance: revenue, orders, average and kitchen time against last month; revenue per day; best sellers with photos; busiest weekdays and the three best dates. Owners land here | `GET /api/manager/reports?period=month` |
+| Përmbledhje | the month at a glance: revenue, orders, average and kitchen time against last month; revenue per day; best sellers with photos; busiest weekdays and the three best dates. The panel opens here | `GET /api/manager/reports?period=month` |
 | Salla live | KPI strip (open tables, active orders, average ticket time vs target, today's revenue with a sparkline against the same weekday last week); mini floor map coloured by state (late tables glow); kitchen load per station against the target; staff on shift; hourly bars; **Kërkon vëmendje** – unanswered calls ("E mora"), late tickets ("Fillo"/"Gati") and sold-out dishes ("Rikthe"), each fixed in one click; quick actions: pause ordering, sold out, reassign tables | `GET /api/manager/live` |
 | Menyja | dishes as photo cards; **drag and drop** to reorder categories and dishes (or the grip's arrow keys) – saved in one request, all or nothing; price and availability change on the card; a side panel edits photo, SQ/EN name and description, sizes, category, station, allergens and option groups; kitchen timers and stations | `/api/menu/…`, `PUT /api/menu/order`, `/api/restaurant/settings` |
 | Tavolinat & QR | three views: **Lista** (zones, tables, QR, link copy, key rotation), **Plani i zonave** (zones as columns – drag a table into another zone, or pick it under the number; add zones there), **Kartat QR** (each printed card previewed); **Printo të gjitha QR** = PDF of cards with the restaurant's logo, name, table number and zone (A6 or 6 per A4); waiter assignment, devices | `/api/tables/…` |
@@ -500,7 +500,7 @@ copied into its uploads at start (never overwriting what the owner uploaded).
 | Table tablet | `/peshku-i-pite/t/7?key=…` (open the printed link once – the key is remembered) | none |
 | Kitchen display | `/peshku-i-pite/kitchen` | `kuzhina@example.com` |
 | Waiter floor view | `/peshku-i-pite/waiter` | `kamarieri@example.com` |
-| Owner / manager admin | `/peshku-i-pite/admin` (old `/manager`, `/menu-manager` redirect) | `admin@example.com` (owner) |
+| Manager panel | `/peshku-i-pite/manager` (old `/admin/…`, `/menu-manager` redirect) | `admin@example.com` (owner) |
 | Pair a tablet | `/peshku-i-pite/pair` | code from Admin → Tavolinat & QR → Pajisjet |
 
 Owners and managers can list or rotate tablet links via `GET /api/tables/tablets` and

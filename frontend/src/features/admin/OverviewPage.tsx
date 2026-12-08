@@ -48,7 +48,7 @@ export default function OverviewPage() {
       title="Përmbledhje"
       sub={`${month} · muaji deri sot, krahasuar me muajin e kaluar`}
       actions={
-        <Link to={tenantPath(slug, "admin/reports")} className="inline-flex h-11 items-center rounded-xl border border-tablio-line px-4 text-sm font-medium hover:bg-tablio-chip">
+        <Link to={tenantPath(slug, "manager/reports")} className="inline-flex h-11 items-center rounded-xl border border-tablio-line px-4 text-sm font-medium hover:bg-tablio-chip">
           Raporti i plotë →
         </Link>
       }

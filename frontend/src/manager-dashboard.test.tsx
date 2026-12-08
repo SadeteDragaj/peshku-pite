@@ -111,9 +111,9 @@ class FakeSocket {
 
 function renderAt(path: string, el: ReactElement) {
   return render(
-    <MemoryRouter initialEntries={[`/place/admin/${path}`]}>
+    <MemoryRouter initialEntries={[`/place/manager/${path}`]}>
       <Routes>
-        <Route path={`/:slug/admin/${path}`} element={el} />
+        <Route path={`/:slug/manager/${path}`} element={el} />
       </Routes>
     </MemoryRouter>,
   );

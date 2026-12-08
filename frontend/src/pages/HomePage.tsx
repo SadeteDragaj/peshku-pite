@@ -403,7 +403,7 @@ function TenantHome({ config }: { config: TenantConfig }) {
 
         <div className="flex animate-enter flex-wrap gap-2.5" style={{ animationDelay: "300ms" }}>
           {[
-            ["admin", "Paneli"],
+            ["manager", "Paneli"],
             ["waiter", "Kamarieri"],
             ["kitchen", "Kuzhina"],
           ].map(([sub, label]) => (

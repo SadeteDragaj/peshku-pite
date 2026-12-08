@@ -104,6 +104,13 @@ export function LegacyRedirect() {
   );
 }
 
+/** /:slug/admin/<section> (the panel's former address) → /:slug/manager/<section>, query kept. */
+export function OldAdminRedirect() {
+  const { slug = "", "*": rest = "" } = useParams();
+  const { search } = useLocation();
+  return <Navigate to={`/${slug}/manager${rest ? `/${rest}` : ""}${search}`} replace />;
+}
+
 const STAFF_SCREENS = ["kitchen", "waiter", "manager", "menu-manager", "inventory", "analytics"];
 
 export default function App() {
@@ -131,10 +138,10 @@ export default function App() {
       <Route path="/:slug" element={<TenantRoute />}>
         <Route path="kitchen" element={<KitchenPage />} />
         <Route path="waiter" element={<WaiterPage />} />
-        {/* Owners and managers: the admin panel. The old screens' URLs land in it. */}
+        {/* Owners and managers: one manager panel. Older URLs (/admin/…, /menu-manager) land in it. */}
         {adminRoutes}
-        <Route path="manager" element={<Navigate to="../admin" replace />} />
-        <Route path="menu-manager" element={<Navigate to="../admin/menu" replace />} />
+        <Route path="admin/*" element={<OldAdminRedirect />} />
+        <Route path="menu-manager" element={<Navigate to="../manager/menu" replace />} />
         <Route
           path="inventory"
           element={

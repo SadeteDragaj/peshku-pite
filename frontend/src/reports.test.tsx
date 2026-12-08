@@ -56,9 +56,9 @@ const urls = (f: ReturnType<typeof vi.fn>) => f.mock.calls.map((c) => String(c[0
 
 function renderAt(path: string, element: ReactElement) {
   return render(
-    <MemoryRouter initialEntries={[`/place/admin/${path}`]}>
+    <MemoryRouter initialEntries={[`/place/manager/${path}`]}>
       <Routes>
-        <Route path={`/:slug/admin/${path}`} element={element} />
+        <Route path={`/:slug/manager/${path}`} element={element} />
       </Routes>
     </MemoryRouter>,
   );

@@ -1,4 +1,5 @@
-/* Admin routes: /:slug/admin/<section>. Each section checks its permission (Guard). */
+/* Manager panel (owners and managers see the same one): /:slug/manager/<section>. Each section checks its
+ * permission (Guard). Old /:slug/admin/… links redirect here. */
 
 import { Route } from "react-router-dom";
 import { MANAGERS, RequireStaff } from "../staff/StaffShell";
@@ -25,7 +26,7 @@ const PAGES: [string, string, () => JSX.Element][] = [
 
 export const adminRoutes = (
   <Route
-    path="admin"
+    path="manager"
     element={
       <RequireStaff roles={MANAGERS}>
         <AdminLayout />

@@ -34,9 +34,9 @@ class FakeSocket {
 
 function renderShell() {
   return render(
-    <MemoryRouter initialEntries={["/place/admin/live"]}>
+    <MemoryRouter initialEntries={["/place/manager/live"]}>
       <Routes>
-        <Route path="/:slug/admin" element={<AdminLayout />}>
+        <Route path="/:slug/manager" element={<AdminLayout />}>
           <Route path="live" element={<p>live page</p>} />
         </Route>
       </Routes>
