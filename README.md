@@ -105,7 +105,7 @@ The frontend has no restaurant settings of its own: everything comes from `GET /
 | `is_active` | `true` | `false` locks guests and staff out (403 `tenant_inactive`); nothing is deleted |
 | `logo_url`, `favicon_url`, `cover_image_url` | `/media/<id>/brand/logo.png` | Favicon falls back to the logo |
 | `primary_color`, `secondary_color`, `accent_color` | `#183A3D`, `#2F8C83`, `#E9963F` | `#RRGGBB`; the accent must pass WCAG AA with ink or white text |
-| `font_family` | `outfit` | Heading font: `outfit`, `sora`, `inter`, `fraunces`, `lora`, `dm-serif-display` |
+| `font_family` | `fraunces` | Heading font: `outfit`, `sora`, `inter`, `fraunces`, `lora`, `dm-serif-display` |
 | `default_language`, `currency`, `time_zone` | `sq`, `EUR`, `Europe/Tirane` | |
 | `features` | JSON, see below | On/off switches |
 | `settings` | JSON, see below | Everything else |
@@ -327,6 +327,11 @@ tracker (Pranuar → Në përgatitje → Gati, live) → bill (receipt, split pr
 "Thirr kamarierin" (one tap, tap again to cancel) and "Kërko llogarinë" are on every screen;
 SQ/EN switch; "Powered by tablio" footer. Each of these disappears when its feature is off.
 
+Layout ("Modern Editorial", see [Design](#design-modern-editorial)): the menu leads each category with
+its featured dish – a large photo beside the category name set large – followed by rounded dish
+cards. The order is a pill in the header that opens a side panel (landscape tablet) or a floating
+bar (phone); adding a dish sends a small disc into it. Dishes without a photo show a drawn plate.
+
 States: loading skeleton, empty menu / category, offline banner with orders queued on the device
 (sent automatically, or "Dërgo tani"), refused order with the reason and "Provo sërish", and
 "Momentalisht jo në dispozicion" when the tenant is switched off (every guest endpoint answers
@@ -339,8 +344,10 @@ texts in `settings.guest` (`tagline`, `address`, `instagram`, and `{"sq": "…",
 `intro`, `about`, `hours`, `highlights`). All are optional; with no logo the tablet shows the
 name's initials. The owner edits them in Admin → Pamja e markës.
 
-Status colours (blue new, amber preparing, green ready, violet bill, red waiter/late) are fixed
-and not themeable.
+Main buttons use the tenant's **primary** colour (text colour picked for contrast), small
+highlights (counts, the called-waiter state) its **accent**, headings its **font**. Status colours
+(slate new, amber preparing, sage ready, plum bill, terracotta waiter/late) are fixed and not
+themeable.
 
 **Contrast (WCAG AA).** Text on the accent is picked automatically: the platform ink `#16181A` or
 white, whichever contrasts more. Some accents are too mid-tone for either; when the button text
@@ -348,8 +355,8 @@ would fall below 4.5:1, `PUT /api/restaurant/branding` answers `422` and names t
 and lighter shades that pass. The branding page runs the same check live and offers those shades.
 
 **Fonts** are self-hosted from `@fontsource` (OFL licence); no font CDN is used. Every screen loads
-Outfit (headings) and DM Sans (text). A guest screen loads only its restaurant's heading font
-(a separate chunk). Body text always stays DM Sans.
+Fraunces (headings) and Manrope (text). A guest screen also loads its restaurant's heading font
+(a separate chunk). Body text always stays Manrope.
 
 **Image uploads.** `POST /api/media/{kind}` (multipart field `file`):
 - **Permissions:** `logo` and `cover` need the branding permission (owners); `item` (dish photo)
@@ -371,6 +378,26 @@ the EU 14 – `gluten crustaceans eggs fish peanuts soy dairy nuts celery mustar
 lupin molluscs` – and diet tags `gluten_free lactose_free vegetarian vegan spicy`. An empty list
 means *not recorded*, and the guest app then shows nothing – never "allergen-free". Owners set
 them in Admin → Menyja (the item editor).
+
+## Design: Modern Editorial
+
+Chosen in December 2026 from three directions (see git history for the comparison).
+- **Palette** (`frontend/tailwind.config.js`): stone `#EDE8E1` background, sand `#D8CFC4` lines,
+  `#F8F5F0` cards, warm ink `#26291F`, deep olive `#3F4A3A` for Tablio's own main actions. New
+  tenants default to olive and Fraunces.
+- **Type:** Fraunces for headings (italic for the large category and page names), Manrope for
+  text; small uppercase labels with wide tracking (`label-caps`).
+- **Shape and motion:** 24px cards (`rounded-card`), pill buttons, soft shadows (`shadow-soft`,
+  `shadow-lift`), slow eased transitions (`ease-silk`, `animate-enter`, `animate-sheet-up`).
+- **Guest app:** tenant-themed as described above.
+- **Kitchen display:** its own dark palette (`kitchen-*`): warm near-black, sage = ready,
+  amber = preparing, terracotta = late, slate = new.
+- **Staff dashboards:** same palette and fonts but denser – smaller radii, hairlines, a frosted top
+  bar with a pill nav, and a sidebar with an inset panel in the owner panel. Always Tablio's look,
+  never the tenant's font or colours.
+- **Landing page** (`/`): a full-screen hero, serif headline and sections that fade in on scroll.
+  The hero shows `frontend/public/landing/hero.jpg` when that file exists, else a drawn table.
+  On a tenant's own subdomain `/` shows its cover photo, name and staff links.
 
 ## Role dashboards (Phase 5)
 
