@@ -31,6 +31,8 @@ export interface FloorTable {
   id: string;
   number: number;
   seats: number;
+  /** Guests seated now, when the waiter gave the number */
+  guests?: number | null;
   zone_id: string | null;
   zone_name: string;
   waiter_id: string | null;

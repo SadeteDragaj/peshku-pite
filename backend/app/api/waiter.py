@@ -25,6 +25,7 @@ from app.schemas.waiter import (
     FloorTable,
     MoveTableRequest,
     MoveTableResponse,
+    SeatRequest,
     SplitBillRequest,
     SplitBillResponse,
     TableOverview,
@@ -410,6 +411,7 @@ async def _reset_table(db: AsyncSession, table: Table) -> None:
         r.resolved_at = now
     table.session_id = new_session_id()
     table.occupied = False
+    table.party_size = None
     table.guest_active_at = None
     events.record(
         db,
@@ -506,6 +508,24 @@ async def my_summary(
         .scalars()
         .all()
     )
+    taken = (
+        (
+            await db.execute(
+                select(ServiceRequest).where(
+                    ServiceRequest.acknowledged_by == actor.id,
+                    ServiceRequest.acknowledged_at >= lo,
+                    ServiceRequest.acknowledged_at < hi,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    waits = [
+        (floor_svc.aware(r.acknowledged_at) - floor_svc.aware(r.created_at)).total_seconds()
+        for r in taken
+        if r.acknowledged_at and r.created_at
+    ]
     return WaiterDaySummary(
         day=day,
         revenue=round(revenue, 2),
@@ -515,6 +535,8 @@ async def my_summary(
         served=sum(1 for o in orders if o.status == OrderStatus.SERVED),
         table_numbers=list(tables),
         by_hour={h: round(v, 2) for h, v in sorted(by_hour.items())},
+        responses=len(waits),
+        avg_response_s=round(sum(waits) / len(waits), 1) if waits else None,
     )
 
 
@@ -534,15 +556,16 @@ async def _table(db: AsyncSession, table_id: str) -> Table:
 
 
 @router.post("/tables/{table_id}/seat", dependencies=_floor, summary="Guests sat down (walk-in without the tablet)")
-async def seat_table(table_id: str, db: AsyncSession = Depends(get_db)):
+async def seat_table(table_id: str, body: SeatRequest | None = None, db: AsyncSession = Depends(get_db)):
     table = await _table(db, table_id)
-    if not table.occupied:
+    guests = body.guests if body else None
+    if not table.occupied or (guests is not None and guests != table.party_size):
         table.occupied = True
-        events.record(
-            db, {"event": "table_activity", "table_id": table.id, "seated": True}
-        )
+        if guests is not None:
+            table.party_size = guests
+        events.record(db, {"event": "table_activity", "table_id": table.id, "seated": True})
         await events.commit_and_publish(db)
-    return {"table_id": table.id, "occupied": True}
+    return {"table_id": table.id, "occupied": True, "guests": table.party_size}
 
 
 @router.post(
@@ -689,6 +712,8 @@ async def move_table(table_id: str, body: MoveTableRequest, db: AsyncSession = D
         r.table_id = target.id
         r.session_id = target.session_id
     target.occupied = True
+    if source.party_size:  # the guests come along; merged tables add up
+        target.party_size = (target.party_size or 0) + source.party_size
     if target.assigned_waiter_id is None:
         target.assigned_waiter_id = source.assigned_waiter_id
     await db.flush()

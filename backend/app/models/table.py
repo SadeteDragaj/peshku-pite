@@ -34,6 +34,8 @@ class Table(TenantScoped, Base):
     zone_id: Mapped[str | None] = mapped_column(String(36), nullable=True, default=None)
     seats: Mapped[int] = mapped_column(Integer, default=4)
     occupied: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Guests seated now (the waiter says when seating); None = not known
+    party_size: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
     assigned_waiter_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("users.id"), nullable=True, default=None
     )

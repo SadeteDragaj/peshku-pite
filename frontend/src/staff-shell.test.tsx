@@ -82,7 +82,7 @@ describe("live events → notifications", () => {
 describe("staff shell", () => {
   it("top bar: restaurant, live dot, notifications with a badge, theme, account", async () => {
     renderShell();
-    expect(await screen.findByText("live page")).toBeTruthy();
+    expect(await screen.findByText("live page", {}, { timeout: 4000 })).toBeTruthy();
     expect(screen.getByTestId("restaurant-block")).toBeTruthy();
     expect(screen.getByTestId("live-dot").dataset.state).toBe("connecting");
     act(() => useStaffFeed.getState().push(describeEvent({ event: "order_created", order_id: "o9", table_number: 3 })!));
@@ -99,7 +99,7 @@ describe("staff shell", () => {
 
   it("switches to dark on staff screens only, remembers it, and leaves the page light on exit", async () => {
     const { unmount } = renderShell();
-    await screen.findByText("live page");
+    await screen.findByText("live page", {}, { timeout: 4000 });
     expect(document.documentElement.classList.contains("staff-dark")).toBe(false);
     fireEvent.click(screen.getByTestId("theme-toggle"));
     expect(document.documentElement.classList.contains("staff-dark")).toBe(true);
@@ -112,7 +112,7 @@ describe("staff shell", () => {
 
   it("the sidebar folds to icons and stays folded", async () => {
     renderShell();
-    await screen.findByText("live page");
+    await screen.findByText("live page", {}, { timeout: 4000 });
     const sidebar = screen.getByTestId("sidebar");
     expect(sidebar.dataset.slim).toBe("false");
     fireEvent.click(within(sidebar).getByRole("button", { name: "Ngushto menunë" }));

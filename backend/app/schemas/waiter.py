@@ -77,6 +77,9 @@ class WaiterDaySummary(BaseModel):
     served: int
     table_numbers: list[int]
     by_hour: dict[int, float]
+    # Guest calls I took today and how long, on average, they waited for me (seconds)
+    responses: int = 0
+    avg_response_s: float | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -96,6 +99,8 @@ class FloorTable(BaseModel):
     id: str
     number: int
     seats: int
+    # Guests seated now, when the waiter gave the number
+    guests: int | None = None
     zone_id: str | None = None
     zone_name: str = ""
     waiter_id: str | None = None
@@ -110,6 +115,10 @@ class FloorTable(BaseModel):
     requests: list[FloorRequest] = []
     ordering_paused: bool = False
     rating: int | None = None
+
+
+class SeatRequest(BaseModel):
+    guests: int | None = Field(default=None, ge=1, le=99)
 
 
 class MoveTableRequest(BaseModel):

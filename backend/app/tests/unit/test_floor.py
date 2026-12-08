@@ -251,3 +251,38 @@ async def test_staff_on_shift_is_tracked_at_most_once_a_minute(client: AsyncClie
                 await db.execute(select(User.last_seen_at).where(User.id == "u-ana"))
             ).scalar_one()
     assert again == seen
+
+
+# --------------------------------------------------------------------------- party size (S3)
+@pytest.mark.asyncio
+async def test_the_waiter_can_say_how_many_guests_sat_down(client: AsyncClient, place):
+    assert (await client.post("/api/waiter/tables/t9/seat", json={"guests": 3}, headers=ANA)).json()["guests"] == 3
+    assert (await _floor(client))[9]["guests"] == 3
+    assert (await client.post("/api/waiter/tables/t9/seat", json={"guests": 0}, headers=ANA)).status_code == 422
+    # Still works without a number (and keeps the one given)
+    assert (await client.post("/api/waiter/tables/t9/seat", headers=ANA)).status_code == 200
+    assert (await _floor(client))[9]["guests"] == 3
+    # Guests move along with their tab; merged tables add up
+    await client.post("/api/waiter/tables/t7/seat", json={"guests": 2}, headers=ANA)
+    await _guest_order(client)
+    assert (await client.post("/api/waiter/tables/t7/move", json={"to_table_id": "t9"}, headers=ANA)).status_code == 200
+    floor = await _floor(client)
+    assert floor[9]["guests"] == 5 and floor[7]["guests"] is None
+    # Clearing a table forgets them
+    await client.post("/api/waiter/tables/t8/seat", json={"guests": 2}, headers=DRITON)
+    assert (await client.post("/api/waiter/tables/t8/clear", headers=DRITON)).status_code == 200
+    assert (await _floor(client))[8]["guests"] is None
+
+
+@pytest.mark.asyncio
+async def test_shift_summary_has_my_average_response_time(client: AsyncClient, place):
+    s = (await client.get("/api/waiter/me/summary", headers=ANA)).json()
+    assert s["responses"] == 0 and s["avg_response_s"] is None
+    for _ in range(2):
+        req = (await client.post("/api/guest/tables/7/requests", json={"kind": "water"}, headers=KEY7)).json()
+        await client.post(f"/api/waiter/requests/{req['id']}/ack", headers=ANA)
+        await client.post(f"/api/waiter/requests/{req['id']}/done", headers=ANA)
+    s = (await client.get("/api/waiter/me/summary", headers=ANA)).json()
+    assert s["responses"] == 2 and 0 <= s["avg_response_s"] < 60
+    # Driton took none
+    assert (await client.get("/api/waiter/me/summary", headers=DRITON)).json()["responses"] == 0

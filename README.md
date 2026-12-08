@@ -429,22 +429,30 @@ Staff screens are in Albanian only for now (English for staff is a known gap).
 - New tickets chime and are highlighted; an amber bar shows while reconnecting.
 
 **Waiter** – `/{slug}/waiter`:
-- Phone layout: tabs Tavolinat / Njoftimet / Turni im. Tablet layout: feed, map and table detail
-  side by side.
-- Live table map by zone, from `GET /api/waiter/floor`. Each table is in one state, in this order of
-  precedence: calling > bill > ready > waiting > ordering (guest has items in the basket) >
-  seated > free.
+- Phone first. Bottom tabs: **Tavolinat**, **Njoftimet** (badge), **Porositë**, **Profili**. A
+  tablet in landscape shows notifications, floor and table side by side.
+- **Floor plan by zone** (`GET /api/waiter/floor`), with zone chips to filter. Each tile shows the
+  number, guests (or seats when free), time seated and a status glow: slate ordering, amber
+  waiting, sage ready, plum bill, terracotta calling or late (waiting past the kitchen's red
+  threshold). State precedence: calling > bill > ready > waiting > ordering > seated > free.
 - My tables / all tables filter.
-- Feed: food ready, waiter called, bill asked. "E mora" (`/requests/{id}/ack`, `/orders/{id}/pickup`)
-  shows every other waiter who took it, then "U krye" / "U shërbye".
+- **Notifications** (food ready, waiter called, water, bill): swipe right = **E mora**
+  (`/requests/{id}/ack`, `/orders/{id}/pickup`; every other waiter sees who took it), swipe left =
+  **Kryer**. Buttons do the same for keyboards and screen readers.
 - New items on my tables chime, vibrate and show a badge (also in the tab title).
-- Table detail: orders, time seated and total. Actions:
-  - order on behalf of the guest (with an Idempotency-Key, so a retry never doubles the order)
-  - mark served
-  - move / merge tables (`/tables/{id}/move`)
-  - seat guests
-  - close the table with cash/card (`/tables/{id}/close` records a `TabClosure`)
+- **Porositë:** open orders on my tables, ready first, late ones flagged.
+- **Table sheet** (bottom sheet on the phone): guests and time seated, guest requests, orders
+  grouped by round with their notes, the total, and four big buttons:
+  - **Shto porosi** – order on behalf of the guest (Idempotency-Key: a retry never doubles it)
+  - **Shërbyer** – mark everything ready as served
+  - **Zhvendos** – move / merge tables (`/tables/{id}/move`; the party size comes along)
+  - **Mbyll** – choose cash/card and close (`/tables/{id}/close` records a `TabClosure`)
+  - a free table asks how many guests sat down (`POST /tables/{id}/seat {"guests": n}`,
+    stored in `tables.party_size`, cleared when the table is cleared or closed)
   - managers can also void, split and reassign
+- **Profili:** shift card (tables served, average response to guest calls – from
+  `GET /api/waiter/me/summary` `responses` / `avg_response_s` – sales, orders, items), theme,
+  links, sign out.
 - Shift summary from `GET /api/waiter/me/summary`.
 
 **Owner / manager admin** – `/{slug}/admin/…` (`/manager` and `/menu-manager` redirect here).
