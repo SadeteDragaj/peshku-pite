@@ -2,7 +2,7 @@
 
     python -m app.cli add-tenant --slug kafe-terra --name "Kafe Terra" --primary "#7A3E2B" \\
         --owner-email owner@kafeterra.al [--owner-name "Arta"] [--subdomain kafeterra] \\
-        [--secondary "#…"] [--accent "#…"] [--font outfit] [--language sq] [--currency EUR] \\
+        [--secondary "#…"] [--accent "#…"] [--font fraunces] [--language sq] [--currency EUR] \\
         [--timezone Europe/Tirane] [--feature inventory=on --feature ratings=off]
     python -m app.cli set-active kafe-terra off
     python -m app.cli check-tenant kafe-terra
@@ -123,8 +123,8 @@ async def add_tenant(args: argparse.Namespace) -> None:
                 slug=slug,
                 name=args.name.strip(),
                 subdomain=args.subdomain or None,
-                primary_color=_color(args.primary, "primary") or "#16181A",
-                secondary_color=_color(args.secondary, "secondary") or "#5F6368",
+                primary_color=_color(args.primary, "primary") or "#3F4A3A",
+                secondary_color=_color(args.secondary, "secondary") or "#6B665D",
                 accent_color=accent,
                 font_family=font,
                 default_language=args.language,

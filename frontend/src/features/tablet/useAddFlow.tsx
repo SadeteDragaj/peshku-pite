@@ -96,14 +96,14 @@ function AgeCheck({ draft, onYes, onNo }: { draft: LineDraft; onYes: () => void;
   const lang = useTablet((s) => s.lang);
   return (
     <Modal label={t.ageTitle} onClose={onNo} className="flex flex-col items-center gap-5 p-6 text-center sm:w-[600px] md:p-10">
-      <div className="flex h-24 w-24 items-center justify-center rounded-full border-[3px] border-guest-ink font-display text-[34px] font-extrabold text-guest-ink">
+      <div className="flex h-24 w-24 items-center justify-center rounded-full border-2 border-guest-ink font-display tracking-[-0.02em] text-[34px] font-medium text-guest-ink">
         18+
       </div>
-      <h2 className="font-display text-[34px] font-extrabold tracking-tight">{t.ageTitle}</h2>
+      <h2 className="font-display text-[34px] font-medium tracking-[-0.02em]">{t.ageTitle}</h2>
       <p className="max-w-[440px] text-[17px] leading-normal text-guest-muted">{t.ageBody}</p>
-      <div className="flex items-center gap-3.5 self-stretch rounded-2xl border border-guest-line bg-guest-bg py-3 pl-3 pr-4">
-        <DishPhoto item={draft.item} className="h-14 w-14 flex-none rounded-xl" />
-        <span className="flex-1 text-left text-[17px] font-bold">
+      <div className="flex items-center gap-3.5 self-stretch rounded-[20px] border border-guest-line bg-guest-bg py-3 pl-3 pr-4">
+        <DishPhoto item={draft.item} className="h-14 w-14 flex-none rounded-[16px]" />
+        <span className="flex-1 text-left text-[17px] font-semibold">
           {draft.qty}× {itemName(draft.item, lang)}
         </span>
       </div>
@@ -136,10 +136,10 @@ function SoldOutSheet({ item, onPick, onClose }: { item: MenuItem; onPick: (i: M
       <div className="flex items-center gap-5">
         <DishPhoto item={item} dim className="h-28 w-28 flex-none rounded-[18px]" />
         <div className="flex flex-col gap-2">
-          <span className="self-start rounded-full bg-guest-chip px-3 py-1 text-[13px] font-bold text-guest-muted">
+          <span className="self-start rounded-full bg-guest-chip px-3 py-1 text-[13px] font-semibold text-guest-muted">
             {t.soldOutTonight}
           </span>
-          <h2 className="font-display text-[32px] font-extrabold tracking-tight">{itemName(item, lang)}</h2>
+          <h2 className="font-display text-[32px] font-medium tracking-[-0.02em]">{itemName(item, lang)}</h2>
           {suggestions.length > 0 && <p className="text-[17px] text-guest-muted">{t.soldOutBody}</p>}
         </div>
       </div>
@@ -151,10 +151,10 @@ function SoldOutSheet({ item, onPick, onClose }: { item: MenuItem; onPick: (i: M
               onClick={() => onPick(s)}
               className="flex items-center gap-3.5 rounded-[18px] border border-guest-line bg-guest-bg p-3 text-left"
             >
-              <DishPhoto item={s} className="h-[72px] w-[72px] flex-none rounded-xl" />
+              <DishPhoto item={s} className="h-[72px] w-[72px] flex-none rounded-[16px]" />
               <span className="flex flex-1 flex-col gap-1">
-                <span className="text-base font-bold leading-tight">{itemName(s, lang)}</span>
-                <span className="font-display text-lg font-bold">
+                <span className="text-base font-semibold leading-tight">{itemName(s, lang)}</span>
+                <span className="font-display tracking-[-0.02em] text-lg font-medium">
                   {s.sizes.length > 1 ? `${t.from} ` : ""}
                   {eur(fromPrice(s))}
                 </span>

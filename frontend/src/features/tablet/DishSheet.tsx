@@ -51,38 +51,38 @@ export default function DishSheet({
     <Modal
       label={name}
       onClose={onClose}
-      className="flex h-[94dvh] flex-col !overflow-hidden sm:h-[min(740px,calc(100dvh-48px))] sm:w-[min(1060px,calc(100vw-48px))] md:flex-row"
+      className="flex h-[94dvh] flex-col !overflow-hidden sm:h-[min(740px,calc(100dvh-48px))] sm:w-[min(1080px,calc(100vw-48px))] md:flex-row md:gap-2 md:p-3"
     >
-      <div className="relative h-48 w-full flex-none sm:h-56 md:h-auto md:w-[36%]">
-        <DishPhoto item={item} className="h-full w-full" />
-        <CloseButton onClick={onClose} className="absolute left-4 top-4 md:left-5 md:top-5" />
+      <div className="relative h-56 w-full flex-none sm:h-64 md:h-auto md:w-[40%]">
+        <DishPhoto item={item} eager className="h-full w-full md:rounded-[24px]" />
+        <CloseButton onClick={onClose} className="absolute left-4 top-4 md:left-4 md:top-4" />
       </div>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="scroll-thin flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 py-5 md:gap-6 md:px-9 md:py-7">
+        <div className="scroll-thin flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 py-6 md:gap-7 md:px-8 md:py-6">
           <div className="flex flex-col gap-2.5">
             {(item.is_signature || item.is_popular || item.is_alcoholic) && (
               <div className="flex flex-wrap gap-2">
                 {(item.is_signature || item.is_popular) && (
-                  <span className="rounded-full bg-guest-accent px-3 py-1 text-sm font-bold text-guest-accent-ink">
+                  <span className="label-caps rounded-full bg-guest-bg px-3 py-1.5 !text-[10px] text-guest-ink">
                     {item.is_signature ? t.signature : t.popular}
                   </span>
                 )}
-                {item.is_alcoholic && <span className="rounded-full bg-guest-chip px-3 py-1 text-sm font-bold">{t.adults}</span>}
+                {item.is_alcoholic && <span className="label-caps rounded-full bg-guest-bg px-3 py-1.5 !text-[10px]">{t.adults}</span>}
               </div>
             )}
             <div className="flex items-start justify-between gap-4">
-              <h2 className="font-display text-[26px] font-bold leading-[1.1] tracking-tight md:text-[32px]">{name}</h2>
-              <span className="whitespace-nowrap font-display text-2xl font-bold md:text-[28px]">{eur(unitPrice(item, line.size, []))}</span>
+              <h2 className="font-display text-[32px] font-medium leading-[0.98] tracking-[-0.03em] md:text-[44px]">{name}</h2>
+              <span className="whitespace-nowrap pt-1 text-2xl font-semibold tabular-nums md:text-[26px]">{eur(unitPrice(item, line.size, []))}</span>
             </div>
-            {desc && <p className="text-base leading-normal text-guest-muted md:text-lg">{desc}</p>}
+            {desc && <p className="text-base leading-[1.7] text-guest-muted md:text-[17px]">{desc}</p>}
             <AllergenTags codes={item.allergens} large />
           </div>
 
           {item.sizes.length > 1 && (
             <fieldset className="flex flex-col gap-3">
-              <legend className="mb-3 flex items-center gap-2.5 text-lg font-bold md:text-xl">
+              <legend className="mb-3 flex items-center gap-2.5 text-[17px] font-semibold md:text-lg">
                 {t.size}
-                <span className="rounded-lg bg-guest-ink px-2 py-0.5 text-[13px] font-bold text-white">{t.required}</span>
+                <span className="label-caps rounded-full bg-guest-ink px-2.5 py-1 !text-[9px] text-guest-card">{t.required}</span>
               </legend>
               <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3">
                 {item.sizes.map((s) => {
@@ -93,8 +93,8 @@ export default function DishSheet({
                       role="radio"
                       aria-checked={on}
                       onClick={() => set({ size: s.code })}
-                      className={`flex min-h-[60px] items-center gap-3 rounded-2xl border-2 px-4 text-left ${
-                        on ? "border-guest-ink bg-guest-accent-tint" : "border-guest-line bg-guest-card"
+                      className={`flex min-h-[60px] items-center gap-3 rounded-[18px] border px-4 transition-colors duration-300 ease-silk text-left ${
+                        on ? "border-guest-ink bg-guest-bg" : "border-guest-line bg-guest-card"
                       }`}
                     >
                       <span className={`flex h-6 w-6 flex-none items-center justify-center rounded-full border-2 ${on ? "border-guest-ink" : "border-guest-faint"}`}>
@@ -114,10 +114,10 @@ export default function DishSheet({
             const unmet = missing.some((m) => m.group === g.id);
             return (
               <fieldset key={g.id} className="flex flex-col">
-                <legend className="mb-3 flex flex-wrap items-center gap-2.5 text-lg font-bold md:text-xl">
+                <legend className="mb-3 flex flex-wrap items-center gap-2.5 text-[17px] font-semibold md:text-lg">
                   {itemName(g, lang)}
                   {g.required ? (
-                    <span className={`rounded-lg px-2 py-0.5 text-[13px] font-bold text-white ${unmet ? "bg-status-alert" : "bg-guest-ink"}`}>{t.required}</span>
+                    <span className={`label-caps rounded-full px-2.5 py-1 !text-[9px] text-guest-card ${unmet ? "bg-status-alert" : "bg-guest-ink"}`}>{t.required}</span>
                   ) : (
                     <span className="text-base font-normal text-guest-muted">{t.optionalTag}</span>
                   )}
@@ -132,8 +132,8 @@ export default function DishSheet({
                         role={single ? "radio" : "checkbox"}
                         aria-checked={on}
                         onClick={() => set({ optionIds: toggleOption(item, optionIds, g.id, o.id) })}
-                        className={`flex min-h-[60px] items-center gap-3 rounded-2xl border-2 px-4 ${
-                          on ? "border-guest-ink bg-guest-accent-tint" : "border-guest-line bg-guest-card"
+                        className={`flex min-h-[60px] items-center gap-3 rounded-[18px] border px-4 transition-colors duration-300 ease-silk ${
+                          on ? "border-guest-ink bg-guest-bg" : "border-guest-line bg-guest-card"
                         }`}
                       >
                         <span
@@ -144,7 +144,7 @@ export default function DishSheet({
                           {on && (single ? <span className="h-3 w-3 rounded-full bg-guest-ink" /> : <Icon.Check size={15} />)}
                         </span>
                         <span className="flex-1 text-left text-lg font-semibold">{itemName(o, lang)}</span>
-                        {o.price > 0 && <span className="text-base text-guest-muted">+{eur(o.price)}</span>}
+                        {o.price > 0 && <span className="whitespace-nowrap text-base text-guest-muted">+{eur(o.price)}</span>}
                       </button>
                     );
                   })}
@@ -155,7 +155,7 @@ export default function DishSheet({
 
           {item.addons.length > 0 && (
             <fieldset className="flex flex-col">
-              <legend className="mb-3 flex items-baseline gap-2.5 text-lg font-bold md:text-xl">
+              <legend className="mb-3 flex items-baseline gap-2.5 text-[17px] font-semibold md:text-lg">
                 {t.addons} <span className="text-base font-normal text-guest-muted">{t.optionalTag}</span>
               </legend>
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -167,15 +167,15 @@ export default function DishSheet({
                       role="checkbox"
                       aria-checked={on}
                       onClick={() => set({ addonIds: toggle(line.addonIds, a.id) })}
-                      className={`flex min-h-[60px] items-center gap-3 rounded-2xl border-2 px-4 ${
-                        on ? "border-guest-ink bg-guest-accent-tint" : "border-guest-line bg-guest-card"
+                      className={`flex min-h-[60px] items-center gap-3 rounded-[18px] border px-4 transition-colors duration-300 ease-silk ${
+                        on ? "border-guest-ink bg-guest-bg" : "border-guest-line bg-guest-card"
                       }`}
                     >
                       <span className={`flex h-6 w-6 flex-none items-center justify-center rounded-md border-2 ${on ? "border-guest-ink bg-guest-ink text-white" : "border-guest-faint"}`}>
                         {on && <Icon.Check size={15} />}
                       </span>
                       <span className="flex-1 text-left text-lg font-semibold">{itemName(a, lang)}</span>
-                      <span className="text-base text-guest-muted">{a.price > 0 ? `+${eur(a.price)}` : t.free}</span>
+                      <span className="whitespace-nowrap text-base text-guest-muted">{a.price > 0 ? `+${eur(a.price)}` : t.free}</span>
                     </button>
                   );
                 })}
@@ -184,7 +184,7 @@ export default function DishSheet({
           )}
 
           <div className="flex flex-col gap-3">
-            <label htmlFor="dish-note" className="text-lg font-bold md:text-xl">
+            <label htmlFor="dish-note" className="text-[17px] font-semibold md:text-lg">
               {t.noteLabel} <span className="text-base font-normal text-guest-muted">{t.optionalTag}</span>
             </label>
             <div className="flex flex-wrap gap-2">
@@ -196,7 +196,7 @@ export default function DishSheet({
                     onClick={() => set({ chips: toggle(line.chips, c.id) })}
                     aria-pressed={on}
                     className={`h-11 rounded-full border px-4 text-[15px] font-semibold ${
-                      on ? "border-guest-ink bg-guest-ink text-white" : "border-guest-line bg-guest-card"
+                      on ? "border-guest-ink bg-guest-ink text-guest-card" : "border-guest-line bg-guest-card"
                     }`}
                   >
                     {c[lang]}
@@ -211,13 +211,13 @@ export default function DishSheet({
               value={line.note}
               onChange={(e) => set({ note: e.target.value })}
               placeholder={t.notePlaceholder}
-              className="h-14 rounded-2xl border border-guest-line bg-guest-card px-4 text-lg outline-none focus:border-guest-ink"
+              className="h-14 rounded-full border border-guest-line bg-guest-card px-5 text-[17px] outline-none transition-colors focus:border-guest-ink"
             />
           </div>
         </div>
 
         <div
-          className="flex flex-none items-center gap-3 border-t border-guest-line px-5 pt-3 md:gap-4 md:px-9 md:pb-6 md:pt-5"
+          className="flex flex-none items-center gap-3 px-5 pt-3 md:gap-4 md:px-8 md:pb-4 md:pt-4"
           style={{ paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}
         >
           <Stepper value={line.qty} onChange={(qty) => set({ qty: Math.max(1, qty) })} />
@@ -226,8 +226,8 @@ export default function DishSheet({
             disabled={(item.sizes.length > 0 && !line.size) || missing.length > 0}
             className={`${primaryBtn} h-16 min-w-0 flex-1 justify-between px-5 md:px-7`}
           >
-            <span className="truncate text-lg md:text-[22px]">{editing ? t.saveChanges : t.addToOrder}</span>
-            <span className="font-display text-xl md:text-[22px]">{eur(total)}</span>
+            <span className="truncate text-[17px] md:text-lg">{editing ? t.saveChanges : t.addToOrder}</span>
+            <span className="text-xl tabular-nums md:text-[21px]">{eur(total)}</span>
           </button>
         </div>
       </div>

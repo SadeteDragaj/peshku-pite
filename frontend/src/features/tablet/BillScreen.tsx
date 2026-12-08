@@ -12,9 +12,9 @@ type Mode = "whole" | "even" | "items";
 const LETTERS = "ABCDEF";
 // Distinguishable by lightness as well as hue
 const PERSON_STYLES = [
-  "border-guest-ink bg-guest-ink text-white",
+  "border-guest-ink bg-guest-ink text-guest-card",
   "border-guest-ink bg-guest-accent text-guest-accent-ink",
-  "border-[#2F6FDE] bg-[#E3ECFB] text-[#1D4FA8]",
+  "border-status-new bg-[#E2E7EC] text-[#3E5670]",
   "border-guest-warn bg-guest-warn-tint text-guest-warn",
   "border-guest-ok bg-guest-ok-tint text-guest-ok",
   "border-guest-muted bg-guest-chip text-guest-ink",
@@ -48,9 +48,9 @@ export default function BillScreen() {
 
   return (
     <div className="flex h-full flex-col bg-guest-bg">
-      <header className="flex h-[64px] flex-none items-center gap-3 border-b border-guest-line bg-guest-card px-3 md:h-[85px] md:gap-4 md:px-6">
+      <header className="flex h-[68px] flex-none items-center gap-3 px-4 md:h-[88px] md:gap-4 md:px-10">
         <BackButton to={path("status")} label={t.back} />
-        <h1 className="min-w-0 flex-1 truncate font-display text-xl font-bold tracking-tight md:text-[26px]">{t.billTitle}</h1>
+        <h1 className="min-w-0 flex-1 truncate font-display text-[26px] font-medium italic tracking-[-0.025em] md:text-[36px]">{t.billTitle}</h1>
         {orders[0] && (
           <span className="hidden text-[15px] text-guest-muted lg:inline">
             {t.openSince} {hhmm(orders[0].created_at)}
@@ -58,13 +58,13 @@ export default function BillScreen() {
         )}
         <TableChip />
       </header>
-      <div className="scroll-thin flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3 md:p-6 lg:flex-row lg:gap-6 lg:overflow-hidden">
+      <div className="scroll-thin flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4 md:px-10 md:pb-8 lg:flex-row lg:gap-6 lg:overflow-hidden">
         {/* Receipt */}
-        <section className="scroll-thin flex min-w-0 flex-none flex-col rounded-3xl border border-guest-line bg-guest-card px-5 py-5 md:px-7 lg:flex-1 lg:overflow-y-auto">
+        <section className="scroll-thin flex min-w-0 flex-none flex-col rounded-card bg-guest-card shadow-soft px-5 py-5 md:px-7 lg:flex-1 lg:overflow-y-auto">
           <div className="flex items-center gap-3 border-b border-dashed border-guest-line pb-4">
             <RestaurantMark size={44} />
             <span className="flex flex-col">
-              <span className="font-display text-lg font-bold">{restaurant?.name}</span>
+              <span className="font-display tracking-[-0.02em] text-lg font-medium">{restaurant?.name}</span>
               <span className="text-sm text-guest-muted">
                 {t.billTitle} · {t.table} {n}
               </span>
@@ -74,7 +74,7 @@ export default function BillScreen() {
           {orders.map((o) =>
             o.items.map((l) => (
               <div key={l.id} className="flex min-h-[52px] items-center gap-2.5 border-b border-guest-line py-1.5 md:gap-3.5">
-                <span className="w-[30px] flex-none text-base font-bold text-guest-muted">{l.quantity}×</span>
+                <span className="w-[30px] flex-none text-base font-semibold text-guest-muted">{l.quantity}×</span>
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="text-base font-semibold">
                     {sentName(l)}
@@ -86,28 +86,28 @@ export default function BillScreen() {
                   <button
                     onClick={() => setWho({ ...who, [l.id]: (personOf(l.id) + 1) % people })}
                     aria-label={`${t.person} ${LETTERS[personOf(l.id)]}`}
-                    className={`h-11 w-11 flex-none rounded-xl border-2 text-base font-extrabold ${PERSON_STYLES[personOf(l.id)]}`}
+                    className={`h-11 w-11 flex-none rounded-[16px] border-2 text-base font-semibold ${PERSON_STYLES[personOf(l.id)]}`}
                   >
                     {LETTERS[personOf(l.id)]}
                   </button>
                 )}
-                <span className="w-[72px] flex-none text-right text-base font-bold">{eur(l.subtotal)}</span>
+                <span className="w-[72px] flex-none text-right text-base font-semibold">{eur(l.subtotal)}</span>
               </div>
             )),
           )}
           <div className="flex items-baseline justify-between pt-4">
-            <span className="text-lg font-bold">{t.total}</span>
-            <span className="font-display text-[36px] font-bold tracking-tight md:text-[44px]">{eur(total)}</span>
+            <span className="text-lg font-semibold">{t.total}</span>
+            <span className="tabular-nums text-[36px] font-semibold tracking-tight md:text-[44px]">{eur(total)}</span>
           </div>
           <p className="pt-1 text-sm text-guest-muted">{t.vatIncluded}</p>
         </section>
 
         <aside className="scroll-thin flex flex-none flex-col gap-4 lg:w-[400px] lg:overflow-y-auto">
           {billRequested ? (
-            <div data-testid="bill-requested" className="flex flex-col gap-2.5 rounded-3xl bg-guest-ink p-5 text-white md:p-6">
-              <span className="self-start rounded-full bg-guest-accent px-3 py-1 text-sm font-bold text-guest-accent-ink">{t.billRequestedTag}</span>
-              <span className="font-display text-2xl font-bold leading-tight">{t.billComing}</span>
-              <span className="text-[15px] leading-snug text-white/70">{t.billPayInfo}</span>
+            <div data-testid="bill-requested" className="flex flex-col gap-2.5 rounded-card bg-guest-ink p-5 text-guest-card md:p-6">
+              <span className="self-start rounded-full bg-guest-accent px-3 py-1 text-sm font-semibold text-guest-accent-ink">{t.billRequestedTag}</span>
+              <span className="font-display tracking-[-0.02em] text-2xl font-medium leading-tight">{t.billComing}</span>
+              <span className="text-[15px] leading-snug text-guest-card/70">{t.billPayInfo}</span>
             </div>
           ) : features.request_bill ? (
             <button onClick={() => setPanel("service")} disabled={total <= 0} className={`${primaryBtn} h-16 text-xl md:h-[72px]`}>
@@ -115,9 +115,9 @@ export default function BillScreen() {
             </button>
           ) : null}
 
-          <div className="flex flex-col gap-3.5 rounded-3xl border border-guest-line bg-guest-card p-4 md:p-5">
-            <span className="font-bold">{t.splitTitle}</span>
-            <div role="group" className="grid grid-cols-3 gap-1 rounded-2xl bg-guest-chip p-1">
+          <div className="flex flex-col gap-3.5 rounded-card bg-guest-card shadow-soft p-4 md:p-5">
+            <span className="font-semibold">{t.splitTitle}</span>
+            <div role="group" className="grid grid-cols-3 gap-1 rounded-[20px] bg-guest-chip p-1">
               {(
                 [
                   ["whole", t.splitWhole],
@@ -129,7 +129,7 @@ export default function BillScreen() {
                   key={m}
                   onClick={() => setMode(m)}
                   aria-pressed={mode === m}
-                  className={`h-12 rounded-xl text-[15px] font-bold ${mode === m ? "bg-guest-ink text-white" : "text-guest-ink"}`}
+                  className={`h-12 rounded-[16px] text-[15px] font-semibold ${mode === m ? "bg-guest-ink text-guest-card" : "text-guest-ink"}`}
                 >
                   {label}
                 </button>
@@ -141,11 +141,11 @@ export default function BillScreen() {
                 <div className="flex items-center justify-between">
                   <span className="text-base font-semibold">{t.people}</span>
                   <div className="flex items-center gap-1.5">
-                    <button onClick={() => setPeople(Math.max(2, people - 1))} aria-label={t.less} className="flex h-11 w-11 items-center justify-center rounded-xl bg-guest-chip">
+                    <button onClick={() => setPeople(Math.max(2, people - 1))} aria-label={t.less} className="flex h-11 w-11 items-center justify-center rounded-[16px] bg-guest-chip">
                       <Icon.Minus size={20} />
                     </button>
-                    <span className="w-10 text-center font-display text-2xl font-bold">{people}</span>
-                    <button onClick={() => setPeople(Math.min(6, people + 1))} aria-label={t.more} className="flex h-11 w-11 items-center justify-center rounded-xl bg-guest-chip">
+                    <span className="w-10 text-center font-display tracking-[-0.02em] text-2xl font-medium">{people}</span>
+                    <button onClick={() => setPeople(Math.min(6, people + 1))} aria-label={t.more} className="flex h-11 w-11 items-center justify-center rounded-[16px] bg-guest-chip">
                       <Icon.Plus size={20} />
                     </button>
                   </div>
@@ -153,18 +153,18 @@ export default function BillScreen() {
                 {mode === "even" ? (
                   <div className="flex items-baseline justify-between border-t border-guest-line pt-3">
                     <span className="text-base text-guest-muted">{t.eachPays}</span>
-                    <span className="font-display text-[28px] font-bold">{eur(each)}</span>
+                    <span className="tabular-nums text-[28px] font-semibold">{eur(each)}</span>
                   </div>
                 ) : (
                   <>
                     <span className="text-sm text-guest-muted">{t.tapToAssign}</span>
                     {perPerson.map((amount, p) => (
                       <div key={p} className="flex items-center justify-between">
-                        <span className="flex items-center gap-2.5 text-base font-bold">
+                        <span className="flex items-center gap-2.5 text-base font-semibold">
                           <span className={`flex h-8 w-8 items-center justify-center rounded-lg border-2 text-sm ${PERSON_STYLES[p]}`}>{LETTERS[p]}</span>
                           {t.person} {LETTERS[p]}
                         </span>
-                        <span className="font-display text-xl font-bold">{eur(amount)}</span>
+                        <span className="tabular-nums text-xl font-semibold">{eur(amount)}</span>
                       </div>
                     ))}
                   </>
@@ -174,8 +174,8 @@ export default function BillScreen() {
           </div>
 
           {ratings && (
-          <Link to={path("rating")} className="flex flex-col gap-2 rounded-3xl border border-guest-line bg-guest-card p-4 md:p-5">
-            <span className="font-bold">{t.howWasIt}</span>
+          <Link to={path("rating")} className="flex flex-col gap-2 rounded-card bg-guest-card shadow-soft p-4 md:p-5">
+            <span className="font-semibold">{t.howWasIt}</span>
             <span className="flex gap-1.5" aria-hidden="true">
               {[1, 2, 3, 4, 5].map((i) => (
                 <Icon.Star key={i} size={32} className="text-guest-line" />

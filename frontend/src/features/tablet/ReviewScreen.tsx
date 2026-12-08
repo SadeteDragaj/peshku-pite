@@ -48,23 +48,23 @@ export default function ReviewScreen() {
 
   return (
     <div className="flex h-full flex-col bg-guest-bg">
-      <header className="flex h-[64px] flex-none items-center gap-3 border-b border-guest-line bg-guest-card px-3 md:h-[85px] md:gap-4 md:px-6">
+      <header className="flex h-[68px] flex-none items-center gap-3 px-4 md:h-[88px] md:gap-4 md:px-10">
         <BackButton to={path("menu")} label={t.backToMenu} />
-        <h1 className="min-w-0 flex-1 truncate font-display text-xl font-bold tracking-tight md:text-[26px]">{t.reviewTitle}</h1>
+        <h1 className="min-w-0 flex-1 truncate font-display text-[26px] font-medium italic tracking-[-0.025em] md:text-[36px]">{t.reviewTitle}</h1>
         <TableChip />
       </header>
 
-      <div className="scroll-thin flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3 md:p-6 lg:flex-row lg:gap-6 lg:overflow-hidden">
+      <div className="scroll-thin flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4 md:px-10 md:pb-8 lg:flex-row lg:gap-6 lg:overflow-hidden">
         <section className="scroll-thin flex min-w-0 flex-none flex-col gap-3 lg:flex-1 lg:overflow-y-auto lg:pr-1">
           {cart.map((l) => (
             <article
               key={l.uid}
               data-testid="review-line"
-              className="flex flex-wrap gap-3 rounded-[20px] border border-guest-line bg-guest-card p-3 sm:flex-nowrap sm:gap-4 sm:p-4"
+              className="flex flex-wrap gap-3 rounded-card bg-guest-card shadow-soft p-3 sm:flex-nowrap sm:gap-4 sm:p-4"
             >
               <DishPhoto item={l.item} className="h-[72px] w-[72px] flex-none rounded-[14px] sm:h-[88px] sm:w-[88px]" />
               <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                <span className="font-display text-[17px] font-bold sm:text-[19px]">{itemName(l.item, lang)}</span>
+                <span className="font-display tracking-[-0.02em] text-[17px] font-medium sm:text-[19px]">{itemName(l.item, lang)}</span>
                 <LineDetails line={l} />
                 <div className="flex gap-4 pt-1 text-sm font-semibold">
                   <button onClick={() => editLine(l)} className="flex items-center gap-1.5 text-guest-muted underline-offset-2 hover:underline">
@@ -77,43 +77,43 @@ export default function ReviewScreen() {
               </div>
               <div className="flex w-full items-center justify-between gap-4 sm:w-auto sm:justify-end">
                 <Stepper value={l.qty} min={0} size="sm" onChange={(q) => setQty(l.uid, q)} />
-                <span className="min-w-[84px] text-right font-display text-xl font-bold">{eur(lineTotal(l))}</span>
+                <span className="min-w-[84px] text-right tabular-nums text-xl font-semibold">{eur(lineTotal(l))}</span>
               </div>
             </article>
           ))}
 
-          <label className="flex flex-col gap-2 rounded-[20px] border border-guest-line bg-guest-card p-4">
-            <span className="text-[15px] font-bold">{t.orderNoteLabel}</span>
+          <label className="flex flex-col gap-2 rounded-card bg-guest-card shadow-soft p-4">
+            <span className="text-[15px] font-semibold">{t.orderNoteLabel}</span>
             <input
               value={orderNote}
               onChange={(e) => setOrderNote(e.target.value)}
               placeholder={t.orderNotePh}
               maxLength={300}
-              className="h-12 rounded-xl border border-guest-line bg-guest-bg px-4 text-base outline-none focus:border-guest-ink"
+              className="h-12 rounded-[16px] border border-guest-line bg-guest-bg px-4 text-base outline-none focus:border-guest-ink"
             />
           </label>
         </section>
 
         <aside className="flex flex-none flex-col gap-4 lg:w-[380px]">
-          <div className="flex flex-col gap-4 rounded-3xl border border-guest-line bg-guest-card p-5 md:p-6">
+          <div className="flex flex-col gap-4 rounded-card bg-guest-card shadow-soft p-5 md:p-6">
             <div className="flex justify-between text-[17px] text-guest-muted">
               <span>{t.items(cartCount(cart))}</span>
               <span>{eur(total)}</span>
             </div>
             <div className="h-px bg-guest-line" />
             <div className="flex items-baseline justify-between">
-              <span className="text-lg font-bold">{t.total}</span>
-              <span className="font-display text-[32px] font-bold tracking-tight md:text-[36px]">{eur(total)}</span>
+              <span className="text-lg font-semibold">{t.total}</span>
+              <span className="tabular-nums text-[32px] font-semibold tracking-tight md:text-[36px]">{eur(total)}</span>
             </div>
-            <p className="flex gap-2.5 rounded-xl bg-guest-chip p-3.5 text-[15px] leading-snug text-guest-muted">
+            <p className="flex gap-2.5 rounded-[16px] bg-guest-chip p-3.5 text-[15px] leading-snug text-guest-muted">
               <Icon.Info size={20} className="mt-px flex-none" />
               <span>{t.goesToKitchen}</span>
             </p>
           </div>
 
           {error && (
-            <div role="alert" className="flex flex-col gap-2 rounded-[20px] border border-guest-error/30 bg-guest-error-tint p-4">
-              <span className="font-bold text-guest-error">{t.orderFailedTitle}</span>
+            <div role="alert" className="flex flex-col gap-2 rounded-card border border-guest-error/30 bg-guest-error-tint p-4">
+              <span className="font-semibold text-guest-error">{t.orderFailedTitle}</span>
               <span className="text-[15px] text-guest-ink">{error}</span>
             </div>
           )}

@@ -1,14 +1,15 @@
-/* Welcome / idle screen: the restaurant, the table number, and one way in.
- * Landscape tablet: cover photo left, text right. Phone portrait: photo on top. */
+/* Welcome / idle screen – an editorial cover: a large rounded photograph (the cover, then the
+ * signature and popular dishes, slowly cross-fading) beside the restaurant's name set large, the
+ * table number and one way in. Phone portrait: the photo on top. */
 
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTablet } from "./store";
 import { localized } from "./theme";
 import type { MenuItem } from "./types";
-import { CallWaiterButton, DishPhoto, Icon, LangToggle, PoweredBy, RestaurantMark, primaryBtn, useGuestTexts, useRestaurant, useT } from "./ui";
+import { CallWaiterButton, DishPhoto, Icon, LangToggle, PlatedPlaceholder, PoweredBy, RestaurantMark, primaryBtn, useGuestTexts, useRestaurant, useT } from "./ui";
 
-const ROTATE_MS = 5000;
+const ROTATE_MS = 6000;
 
 export default function AttractScreen() {
   const t = useT();
@@ -39,13 +40,13 @@ export default function AttractScreen() {
   }, [slides]);
 
   return (
-    <div className="flex h-full flex-col bg-guest-bg md:flex-row">
-      {/* Photo side */}
-      <div className="relative h-[30dvh] flex-none overflow-hidden bg-[#ECE7DF] md:h-full md:w-[47.5%]">
-        {slides === 0 && <div className="photo-stripes absolute inset-0" />}
+    <div className="flex h-full flex-col gap-3 bg-guest-bg p-3 md:flex-row md:gap-0 md:p-4">
+      {/* Photograph */}
+      <div className="relative h-[34dvh] flex-none overflow-hidden rounded-[28px] bg-guest-chip shadow-soft md:h-full md:w-[52%]">
+        {slides === 0 && <PlatedPlaceholder seed={restaurant?.slug ?? "tablio"} />}
         {cover && (
           <div
-            className={`absolute inset-0 bg-cover bg-center transition-opacity duration-1000 ${slide === 0 ? "opacity-100" : "opacity-0"}`}
+            className={`absolute inset-0 bg-cover bg-center transition-[opacity,transform] duration-[1600ms] ease-silk ${slide === 0 ? "scale-100 opacity-100" : "scale-[1.04] opacity-0"}`}
             style={{ backgroundImage: `url(${cover})` }}
           />
         )}
@@ -53,47 +54,62 @@ export default function AttractScreen() {
           <DishPhoto
             key={d.id}
             item={d}
-            className={`!absolute inset-0 transition-opacity duration-1000 ${slide === i + (cover ? 1 : 0) ? "opacity-100" : "opacity-0"}`}
+            eager={i === 0}
+            className={`!absolute inset-0 transition-[opacity,transform] duration-[1600ms] ease-silk ${
+              slide === i + (cover ? 1 : 0) ? "scale-100 opacity-100" : "scale-[1.04] opacity-0"
+            }`}
           />
         ))}
         {slides > 1 && (
-          <span className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-2" aria-hidden="true">
+          <span className="absolute bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-2" aria-hidden="true">
             {Array.from({ length: slides }, (_, i) => (
-              <span key={i} className={`h-1.5 rounded-full ${i === slide ? "w-7 bg-white" : "w-1.5 bg-white/60"}`} />
+              <span key={i} className={`h-1 rounded-full transition-all duration-700 ease-silk ${i === slide ? "w-8 bg-white" : "w-2 bg-white/60"}`} />
             ))}
           </span>
         )}
       </div>
 
-      {/* Text side */}
-      <div className="scroll-thin flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 pb-6 pt-5 md:gap-6 md:px-12 md:py-8 lg:px-[52px]">
-        <div className="flex justify-end">
+      {/* Words */}
+      <div className="scroll-thin flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pb-3 pt-1 md:gap-6 md:px-12 md:py-6 lg:px-14">
+        <div className="flex items-center justify-between gap-3">
+          <RestaurantMark size={48} />
           <LangToggle />
         </div>
-        <div className="flex flex-1 flex-col justify-center gap-4 md:gap-6">
-          <RestaurantMark size={64} className="md:hidden" />
-          <RestaurantMark size={88} className="hidden md:flex" />
-          <div className="flex flex-col gap-2 md:gap-3">
-            <span className="text-sm font-bold uppercase tracking-[0.12em] text-guest-muted md:text-base">{t.welcomeTo}</span>
-            <h1 className="font-display text-[36px] font-bold leading-[1.04] tracking-tight md:text-[52px]">
+        <div className="flex flex-1 flex-col justify-center gap-6 md:gap-8">
+          <div className="flex flex-col gap-3 md:gap-4">
+            <span className="label-caps animate-enter text-guest-muted">{t.welcomeTo}</span>
+            <h1
+              className="animate-enter font-display text-[44px] font-medium italic leading-[0.92] tracking-[-0.035em] md:text-[68px] lg:text-[80px]"
+              style={{ animationDelay: "100ms" }}
+            >
               {restaurant?.name}
             </h1>
-            {intro && <p className="max-w-[520px] text-[17px] leading-normal text-guest-muted md:text-xl">{intro}</p>}
+            {intro && (
+              <p className="max-w-[460px] animate-enter text-[17px] leading-relaxed text-guest-muted md:text-[19px]" style={{ animationDelay: "180ms" }}>
+                {intro}
+              </p>
+            )}
           </div>
-          <span className="flex items-baseline gap-4 self-start rounded-2xl border border-guest-line bg-guest-card px-6 py-2.5 md:py-3.5">
-            <span className="text-lg text-guest-muted md:text-xl">{t.table}</span>
-            <span className="font-display text-[40px] font-bold leading-none md:text-[44px]">{tableNumber}</span>
-          </span>
+          <div className="flex animate-enter items-center gap-5" style={{ animationDelay: "240ms" }}>
+            <span className="flex items-baseline gap-3 rounded-full bg-guest-card px-6 py-3 shadow-soft">
+              <span className="label-caps text-guest-muted">{t.table}</span>
+              <span className="font-display text-[34px] font-medium leading-none tabular-nums md:text-[40px]">{tableNumber}</span>
+            </span>
+          </div>
           <button
             onClick={() => navigate("menu")}
-            className={`${primaryBtn} h-16 self-stretch px-8 text-xl md:h-[72px] md:max-w-[400px] md:text-[22px]`}
+            className={`${primaryBtn} h-16 animate-enter justify-between self-stretch pl-8 pr-3 text-lg md:h-[72px] md:max-w-[420px] md:text-xl`}
+            style={{ animationDelay: "300ms" }}
           >
-            {t.seeMenu} <Icon.Arrow size={24} />
+            {t.seeMenu}
+            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-guest-accent text-guest-accent-ink md:h-12 md:w-12">
+              <Icon.Arrow size={22} />
+            </span>
           </button>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <CallWaiterButton className="h-14 px-5 text-lg md:h-[58px] md:px-6" />
-          <PoweredBy className="md:text-base" />
+          <CallWaiterButton className="h-12 px-5 text-[15px] md:h-14 md:px-6 md:text-base" />
+          <PoweredBy className="md:text-[15px]" />
         </div>
       </div>
     </div>

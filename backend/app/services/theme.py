@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-DEFAULT_ACCENT = "#C8F135"  # Tablio lime
+DEFAULT_ACCENT = "#3F4A3A"  # Tablio olive
 INK = "#16181A"
 WHITE = "#FFFFFF"
 AA = 4.5
@@ -25,7 +25,7 @@ FONTS: dict[str, tuple[str, str]] = {
     "lora": ("Lora", "'Lora Variable', 'Lora', Georgia, serif"),
     "dm-serif-display": ("DM Serif Display", "'DM Serif Display', Georgia, serif"),
 }
-DEFAULT_FONT = "outfit"
+DEFAULT_FONT = "fraunces"
 
 
 def _rgb(hex_: str) -> tuple[int, int, int]:

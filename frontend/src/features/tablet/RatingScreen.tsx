@@ -40,7 +40,7 @@ export default function RatingScreen() {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-5 bg-guest-bg text-center">
         <RestaurantMark size={160} />
-        <h1 className="font-display text-5xl font-extrabold tracking-tight">{t.ratingThanks}</h1>
+        <h1 className="font-display text-5xl font-medium tracking-[-0.02em]">{t.ratingThanks}</h1>
       </div>
     );
   }
@@ -50,10 +50,10 @@ export default function RatingScreen() {
       <div className="flex flex-none flex-col justify-between gap-4 lg:w-[420px]">
         <div className="flex items-center gap-2.5">
           <RestaurantMark size={48} />
-          <span className="font-display text-2xl font-bold">{restaurant?.name}</span>
+          <span className="font-display tracking-[-0.02em] text-2xl font-medium">{restaurant?.name}</span>
         </div>
         <div className="flex flex-col gap-4">
-          <h1 className="font-display text-[38px] font-extrabold leading-[.98] tracking-tight md:text-[52px] lg:text-[64px]">{t.thanksTitle}</h1>
+          <h1 className="font-display text-[38px] font-medium leading-[.98] tracking-[-0.02em] md:text-[52px] lg:text-[64px]">{t.thanksTitle}</h1>
           <p className="text-[17px] leading-normal text-guest-muted md:text-xl">{t.thanksBody}</p>
         </div>
         <span className="hidden flex-col gap-2 text-base text-guest-muted lg:flex">
@@ -68,7 +68,7 @@ export default function RatingScreen() {
 
       <div className="flex flex-none flex-col gap-6 rounded-[28px] bg-guest-card p-5 md:gap-7 md:p-10 lg:flex-1">
         <div className="flex flex-col gap-3.5">
-          <span className="text-lg font-bold">{t.yourRating}</span>
+          <span className="text-lg font-semibold">{t.yourRating}</span>
           <div role="group" aria-label={t.yourRating} className="flex gap-2 md:gap-3">
             {[1, 2, 3, 4, 5].map((n) => {
               const on = n <= rating;
@@ -91,7 +91,7 @@ export default function RatingScreen() {
         </div>
 
         <div className="flex flex-col gap-3">
-          <span className="text-lg font-bold">
+          <span className="text-lg font-semibold">
             {t.liked} <span className="font-normal text-guest-muted">{t.optional}</span>
           </span>
           <div className="flex flex-wrap gap-2.5">
@@ -114,7 +114,7 @@ export default function RatingScreen() {
         </div>
 
         <div className="flex flex-col gap-2.5">
-          <label htmlFor="rating-comment" className="text-lg font-bold">
+          <label htmlFor="rating-comment" className="text-lg font-semibold">
             {t.comment} <span className="font-normal text-guest-muted">{t.optional}</span>
           </label>
           <textarea
@@ -124,7 +124,7 @@ export default function RatingScreen() {
             value={comment}
             onChange={(e) => setComment(e.target.value)}
             placeholder={t.commentPh}
-            className="resize-none rounded-2xl border border-guest-line bg-guest-bg p-4 text-[17px] outline-none focus:border-guest-ink"
+            className="resize-none rounded-[20px] border border-guest-line bg-guest-bg p-4 text-[17px] outline-none focus:border-guest-ink"
           />
         </div>
 

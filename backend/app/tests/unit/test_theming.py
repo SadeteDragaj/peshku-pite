@@ -85,7 +85,7 @@ async def test_branding_rejects_low_contrast_accents_and_unknown_fonts(client: A
 @pytest.mark.asyncio
 async def test_the_public_config_carries_a_ready_theme(client: AsyncClient, crew):
     t = (await client.get("/api/guest/restaurant")).json()
-    assert (t["accent_color"], t["accent_ink"], t["font_family"]) == ("#C8F135", theme.INK, "outfit")  # defaults
+    assert (t["accent_color"], t["accent_ink"], t["font_family"]) == ("#3F4A3A", "#FFFFFF", "fraunces")  # defaults
     await client.put(
         "/api/restaurant/branding", json={"accent_color": "#1B4D8C", "font_family": "lora"}, headers=OWNER
     )

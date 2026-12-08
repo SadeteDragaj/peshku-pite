@@ -1,6 +1,6 @@
 /* Heading fonts a restaurant may pick (mirror of backend app/services/theme.py FONTS).
  * Self-hosted from @fontsource (OFL), so tablets never call a font CDN; only the chosen font
- * is downloaded – each one is its own chunk. Body text stays the platform font (DM Sans). */
+ * is downloaded – each one is its own chunk. Body text stays the platform font (Manrope). */
 
 export const FONTS = [
   { key: "outfit", name: "Outfit", family: "'Outfit Variable', 'Outfit', system-ui, sans-serif" },
@@ -12,7 +12,7 @@ export const FONTS = [
 ] as const;
 
 export type FontKey = (typeof FONTS)[number]["key"];
-export const DEFAULT_FONT: FontKey = "outfit";
+export const DEFAULT_FONT: FontKey = "fraunces";
 
 const LOADERS: Record<FontKey, () => Promise<unknown>> = {
   outfit: () => import("@fontsource-variable/outfit"),
@@ -25,7 +25,7 @@ const LOADERS: Record<FontKey, () => Promise<unknown>> = {
 
 const loaded = new Set<string>();
 
-export const fontOf = (key: string | undefined | null) => FONTS.find((f) => f.key === key) ?? FONTS[0];
+export const fontOf = (key: string | undefined | null) => FONTS.find((f) => f.key === key) ?? FONTS.find((f) => f.key === DEFAULT_FONT)!;
 
 /** Make sure the font's files are on the page (once). Unknown keys load nothing. */
 export function loadFont(key: string | undefined | null): void {

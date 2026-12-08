@@ -32,7 +32,7 @@ export default function AboutSheet() {
           <div className="flex items-center gap-3.5">
             <RestaurantMark size={56} />
             <div className="flex flex-col gap-0.5">
-              <h2 className="font-display text-[28px] font-bold leading-none tracking-tight md:text-[36px]">{restaurant?.name}</h2>
+              <h2 className="font-display text-[28px] font-medium leading-none tracking-[-0.02em] md:text-[36px]">{restaurant?.name}</h2>
               {b.tagline && <span className="text-lg text-guest-muted">{b.tagline}</span>}
             </div>
           </div>
@@ -60,7 +60,7 @@ function Fact({ icon, label, value }: { icon: ReactNode; label: string; value: s
     <div className="flex flex-col gap-1.5 rounded-[18px] bg-guest-bg p-4">
       <span className="text-guest-muted">{icon}</span>
       <span className="text-sm text-guest-muted">{label}</span>
-      <span className="whitespace-pre-line text-[17px] font-bold leading-snug">{value}</span>
+      <span className="whitespace-pre-line text-[17px] font-semibold leading-snug">{value}</span>
     </div>
   );
 }

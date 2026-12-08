@@ -16,6 +16,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, api } from "./api";
 import { loadFont } from "../features/tablet/fonts";
+import { textOn } from "../features/tablet/theme";
 
 export type Lang = "sq" | "en";
 export type Localized = Partial<Record<Lang, string>>;
@@ -165,13 +166,13 @@ function remember(config: TenantConfig) {
   }
 }
 
-/** Platform look for pages outside any tenant (sign-in, platform console): charcoal and lime. */
-const PLATFORM = { primary: "#1D1F21", secondary: "#62676C", accent: "#C8F135", accentInk: "#16181A", title: "Tablio" };
-const PLATFORM_FONT = "'Outfit Variable', 'Outfit', system-ui, sans-serif";
+/** Platform look for pages outside any tenant (sign-in, platform console): stone and olive. */
+const PLATFORM = { primary: "#3F4A3A", secondary: "#6B665D", accent: "#3F4A3A", accentInk: "#FFFFFF", title: "Tablio" };
+const PLATFORM_FONT = "'Fraunces Variable', 'Fraunces', Georgia, serif";
 
 function tint(hex: string, amount = 0.2): string {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex);
-  if (!m) return "#F1FBD4";
+  if (!m) return "#DFE3D6";
   const n = parseInt(m[1], 16);
   const mix = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(255 - (255 - v) * amount));
   return `#${mix.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
@@ -184,6 +185,8 @@ export function applyToDocument(config: TenantConfig | null) {
   const font = config?.font_stack || PLATFORM_FONT;
   const vars: Record<string, string> = {
     "--color-primary": config?.primary_color ?? PLATFORM.primary,
+    // Text on the primary colour (the guest app's main buttons): ink or white, whichever reads
+    "--color-primary-ink": textOn(config?.primary_color ?? PLATFORM.primary),
     "--color-secondary": config?.secondary_color ?? PLATFORM.secondary,
     "--color-accent": accent,
     "--color-accent-ink": config?.accent_ink ?? PLATFORM.accentInk,

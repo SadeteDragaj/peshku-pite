@@ -226,8 +226,8 @@ describe("theme", () => {
     }
   });
   it("falls back to lime for a missing or broken accent", () => {
-    expect(themeVars()).toMatchObject({ "--g-accent": "#C8F135" });
-    expect(themeVars("orange")).toMatchObject({ "--g-accent": "#C8F135" });
+    expect(themeVars()).toMatchObject({ "--g-accent": "#3F4A3A" });
+    expect(themeVars("orange")).toMatchObject({ "--g-accent": "#3F4A3A" });
     expect(themeVars("#e9963f")).toMatchObject({ "--g-accent": "#E9963F" });
   });
 });

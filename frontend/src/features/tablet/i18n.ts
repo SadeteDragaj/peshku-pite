@@ -48,6 +48,7 @@ const sq = {
   loadingMenu: "Po ngarkohet menyja…",
 
   yourOrder: "Porosia juaj",
+  orderShort: "Porosia",
   round: "Raundi",
   emptyTitle: "Porosia është bosh",
   emptyBody: "Prekni + te një pjatë për ta shtuar këtu.",
@@ -240,6 +241,7 @@ const en: Strings = {
   loadingMenu: "Loading the menu…",
 
   yourOrder: "Your order",
+  orderShort: "Order",
   round: "Round",
   emptyTitle: "Your order is empty",
   emptyBody: "Tap + on any dish to add it here.",

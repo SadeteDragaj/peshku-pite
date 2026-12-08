@@ -134,7 +134,7 @@ export default function TabletLayout() {
     return (
       <Fullscreen>
         {restaurant && <RestaurantMark size={72} />}
-        <h1 className="font-display text-[32px] font-bold tracking-tight md:text-[40px]">{t.unavailableTitle}</h1>
+        <h1 className="font-display text-[32px] font-medium tracking-[-0.02em] md:text-[40px]">{t.unavailableTitle}</h1>
         <p className="max-w-md text-lg text-guest-muted">{t.unavailableBody}</p>
         <button onClick={() => void init(slug, tableNumber, null)} className={`${outlineBtn} h-14 px-6 text-lg`}>
           {t.retry}
@@ -147,7 +147,7 @@ export default function TabletLayout() {
     return (
       <Fullscreen>
         <RestaurantMark size={72} />
-        <h1 className="font-display text-[32px] font-bold">{t.keyInvalid}</h1>
+        <h1 className="font-display tracking-[-0.02em] text-[32px] font-medium">{t.keyInvalid}</h1>
         <p className="max-w-md text-lg text-guest-muted">{t.keyInvalidBody}</p>
       </Fullscreen>
     );
@@ -155,7 +155,7 @@ export default function TabletLayout() {
   if (phase === "loading" || !table) {
     return (
       <Fullscreen>
-        {restaurant ? <RestaurantMark size={72} /> : <span className="h-[72px] w-[72px] animate-pulse rounded-[20px] bg-guest-chip" />}
+        {restaurant ? <RestaurantMark size={72} /> : <span className="h-[72px] w-[72px] animate-pulse rounded-card bg-guest-chip" />}
         <p role="status" className="text-lg text-guest-muted">
           {phase === "offline" ? t.offline : t.loadingMenu}
         </p>
@@ -172,14 +172,14 @@ export default function TabletLayout() {
         <div
           role="status"
           data-testid="conn-banner"
-          className="fixed left-1/2 top-4 z-50 flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2 rounded-full bg-guest-ink px-5 py-2.5 text-[15px] font-semibold text-white"
+          className="fixed left-1/2 top-4 z-50 flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2 rounded-full bg-guest-ink px-5 py-2.5 text-[15px] font-semibold text-guest-card"
         >
           <span className="h-2.5 w-2.5 flex-none animate-pulse rounded-full bg-status-preparing" />
           {conn === "live" ? t.queuedTitle : t.reconnecting}
         </div>
       )}
       {phase === "offline" && (
-        <div className="fixed left-1/2 top-4 z-50 flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2 rounded-full bg-guest-ink px-5 py-2.5 text-[15px] font-semibold text-white">
+        <div className="fixed left-1/2 top-4 z-50 flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2 rounded-full bg-guest-ink px-5 py-2.5 text-[15px] font-semibold text-guest-card">
           <Icon.Info size={18} /> {t.offline}
         </div>
       )}

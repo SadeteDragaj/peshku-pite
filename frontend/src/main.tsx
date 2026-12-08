@@ -4,9 +4,11 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
-// Platform fonts, self-hosted (no font CDN): Outfit for headings, DM Sans for text
-import "@fontsource-variable/outfit";
-import "@fontsource-variable/dm-sans";
+// Platform fonts, self-hosted (no font CDN): Fraunces for headings, Manrope for text.
+// A restaurant's own heading font is loaded on demand (features/tablet/fonts.ts).
+import "@fontsource-variable/fraunces";
+import "@fontsource-variable/fraunces/wght-italic.css";
+import "@fontsource-variable/manrope";
 import "./index.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(

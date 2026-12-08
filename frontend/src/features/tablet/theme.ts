@@ -7,7 +7,7 @@ import type { CSSProperties } from "react";
 import { fontOf } from "./fonts";
 import type { Lang, Localized } from "./types";
 
-export const DEFAULT_ACCENT = "#C8F135"; // Tablio lime
+export const DEFAULT_ACCENT = "#3F4A3A"; // Tablio olive
 export const INK = "#16181A";
 export const WHITE = "#FFFFFF";
 /** WCAG AA for normal-size text */
@@ -41,7 +41,7 @@ export function textOn(accent: string): string {
 
 function tint(hex: string, amount = 0.2): string {
   const c = rgb(hex);
-  if (!c) return "#F1FBD4";
+  if (!c) return "#DFE3D6";
   const mix = c.map((v) => Math.round(255 - (255 - v) * amount));
   return `#${mix.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 }

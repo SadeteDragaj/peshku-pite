@@ -4,59 +4,90 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Tablio platform (screens that aren't a restaurant's own): white, charcoal, lime as a fill only
+        // Tablio platform – "Modern Editorial": stone and sand paper, warm ink, a deep olive.
+        // Staff screens use these; nothing restaurant-specific is written here.
         tablio: {
-          bg: "#F5F5F2",
-          card: "#FFFFFF",
-          ink: "#1D1F21",
-          muted: "#62676C",
-          line: "#E3E4E1",
-          lime: "#C8F135",
-          error: "#B42318",
-          "error-tint": "#FDECEA",
+          bg: "#EDE8E1",
+          card: "#F8F5F0",
+          chip: "#E4DDD3",
+          ink: "#26291F",
+          muted: "#6B665D",
+          faint: "#958D81",
+          line: "#D8CFC4",
+          olive: "#3F4A3A",
+          "olive-ink": "#F8F5F0",
+          "olive-tint": "#DFE3D6",
+          error: "#9E3B2A",
+          "error-tint": "#F3DED6",
+          // Kitchen display (dark, high-contrast)
+          night: "#141513",
+          "night-card": "#1D1F1B",
+          "night-raised": "#262823",
+          "night-line": "#33362F",
+          "night-ink": "#F1ECE3",
+          "night-muted": "#A7A093",
         },
-        // Guest app (Tablio design). The accent is the restaurant's (CSS variables set by
-        // GuestTheme), lime by default; everything else is platform-fixed.
+        // Guest app. The accent and the main action are the restaurant's (CSS variables set by
+        // TenantProvider), olive by default; everything else is platform-fixed.
         guest: {
-          bg: "#F5F5F2",
-          card: "#FFFFFF",
-          chip: "#EEEFEC",
-          line: "#E3E4E1",
-          ink: "#16181A",
-          muted: "#5E6368",
-          faint: "#8D9196",
-          accent: "var(--g-accent, #C8F135)",
-          "accent-ink": "var(--g-accent-ink, #16181A)",
-          "accent-tint": "var(--g-accent-tint, #F1FBD4)",
-          // allergen labels: "contains" (amber) and "free from / diet" (green)
-          warn: "#8A5300",
-          "warn-tint": "#FDF0CF",
-          ok: "#1F7A45",
-          "ok-tint": "#DDF3E4",
-          error: "#B42318",
-          "error-tint": "#FDECEA",
+          bg: "#EDE8E1",
+          card: "#F8F5F0",
+          chip: "#E4DDD3",
+          line: "#D8CFC4",
+          ink: "#26291F",
+          muted: "#6B665D",
+          faint: "#958D81",
+          accent: "var(--g-accent, #3F4A3A)",
+          "accent-ink": "var(--g-accent-ink, #F8F5F0)",
+          "accent-tint": "var(--g-accent-tint, #DFE3D6)",
+          // The one main action per screen: the restaurant's primary colour (olive by default)
+          action: "var(--color-primary, #3F4A3A)",
+          "action-ink": "var(--color-primary-ink, #F8F5F0)",
+          // allergen labels: "contains" (amber) and "free from / diet" (sage)
+          warn: "#7F5514",
+          "warn-tint": "#F1E4C8",
+          ok: "#466140",
+          "ok-tint": "#DFE6D5",
+          error: "#9E3B2A",
+          "error-tint": "#F3DED6",
         },
-        // Order status colours: platform-fixed, never themeable
+        // Order status colours: muted, platform-fixed, never themeable.
+        // sage = ready, warm amber = preparing, soft terracotta = late / needs attention.
         status: {
-          new: "#2F6FDE",
-          preparing: "#E39B12",
-          ready: "#23955A",
-          bill: "#7A55D6",
-          alert: "#D93D3D",
+          new: "#5B7490",
+          preparing: "#B9862F",
+          ready: "#5F8257",
+          bill: "#866A8E",
+          alert: "#B0573F",
         },
         // The tenant's own colours (GET /api/tenant/config → CSS variables, lib/tenantConfig.tsx).
-        // Nothing restaurant-specific is written here; the fallbacks are the Tablio platform look.
         tenant: {
-          primary: "var(--color-primary, #1D1F21)",
-          secondary: "var(--color-secondary, #62676C)",
-          accent: "var(--color-accent, #C8F135)",
-          "accent-ink": "var(--color-accent-ink, #16181A)",
+          primary: "var(--color-primary, #3F4A3A)",
+          secondary: "var(--color-secondary, #6B665D)",
+          accent: "var(--color-accent, #3F4A3A)",
+          "accent-ink": "var(--color-accent-ink, #F8F5F0)",
         },
       },
       fontFamily: {
-        // TenantProvider sets --font-family / --g-font-display to the restaurant's heading font
-        display: ["var(--font-family, var(--g-font-display, 'Outfit Variable'))", "system-ui", "sans-serif"],
-        sans: ["'DM Sans Variable'", "system-ui", "sans-serif"],
+        // Guest headings: the restaurant's font (TenantProvider sets --font-family), Fraunces by default
+        display: ["var(--font-family, var(--g-font-display, 'Fraunces Variable'))", "Georgia", "serif"],
+        // Tablio's own headings (staff screens, landing, sign-in): always Fraunces
+        serif: ["'Fraunces Variable'", "Georgia", "serif"],
+        sans: ["'Manrope Variable'", "system-ui", "sans-serif"],
+      },
+      borderRadius: {
+        card: "24px",
+        sheet: "32px",
+      },
+      boxShadow: {
+        soft: "0 1px 2px rgba(38,41,31,.04), 0 14px 34px -18px rgba(38,41,31,.28)",
+        lift: "0 2px 4px rgba(38,41,31,.05), 0 30px 70px -28px rgba(38,41,31,.45)",
+      },
+      transitionTimingFunction: {
+        silk: "cubic-bezier(.22,1,.36,1)",
+      },
+      letterSpacing: {
+        label: "0.2em",
       },
       keyframes: {
         "pip-ring": {
@@ -64,18 +95,39 @@ export default {
           "100%": { transform: "scale(1.35)", opacity: "0" },
         },
         "pip-in": {
-          "0%": { transform: "translateY(12px)", opacity: "0" },
-          "100%": { transform: "translateY(0)", opacity: "1" },
+          "0%": { transform: "translateY(24px) scale(.985)", opacity: "0" },
+          "100%": { transform: "none", opacity: "1" },
         },
         "pip-fade": {
           "0%": { opacity: "0" },
           "100%": { opacity: "1" },
         },
+        "sheet-up": {
+          "0%": { transform: "translateY(100%)" },
+          "100%": { transform: "translateY(0)" },
+        },
+        "slide-in": {
+          "0%": { transform: "translateX(100%)" },
+          "100%": { transform: "translateX(0)" },
+        },
+        enter: {
+          "0%": { transform: "translateY(14px)", opacity: "0" },
+          "100%": { transform: "none", opacity: "1" },
+        },
+        bump: {
+          "0%": { transform: "scale(1)" },
+          "35%": { transform: "scale(1.12)" },
+          "100%": { transform: "scale(1)" },
+        },
       },
       animation: {
         "pip-ring": "pip-ring 2.2s ease-out infinite",
-        "pip-in": "pip-in 220ms ease-out",
-        "pip-fade": "pip-fade 200ms ease-out",
+        "pip-in": "pip-in 520ms cubic-bezier(.22,1,.36,1)",
+        "pip-fade": "pip-fade 420ms cubic-bezier(.22,1,.36,1)",
+        "sheet-up": "sheet-up 560ms cubic-bezier(.22,1,.36,1)",
+        "slide-in": "slide-in 520ms cubic-bezier(.22,1,.36,1)",
+        enter: "enter 700ms cubic-bezier(.22,1,.36,1) both",
+        bump: "bump 520ms cubic-bezier(.22,1,.36,1)",
       },
     },
   },

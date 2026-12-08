@@ -5,6 +5,7 @@
 @layer base {
   body {
     @apply bg-tablio-bg font-sans text-tablio-ink antialiased;
+    font-feature-settings: "ss01", "cv11";
     /* iPhone landscape: keep content clear of the notch (viewport-fit=cover) */
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
@@ -26,13 +27,27 @@
     user-select: text;
   }
 
-  /* Placeholder for dishes without a photo yet */
-  .photo-stripes {
-    background-image: repeating-linear-gradient(135deg, rgba(120, 100, 70, 0.09) 0 14px, transparent 14px 28px);
-  }
-
   .scroll-thin {
     scrollbar-width: thin;
-    scrollbar-color: #c9cccf transparent;
+    scrollbar-color: #cfc5b8 transparent;
+  }
+  .scroll-none {
+    scrollbar-width: none;
+  }
+  .scroll-none::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Small uppercase labels with wide tracking ("TAVOLINA 7", "E SHTËPISË") */
+  .label-caps {
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  /* Kitchen display: fine grain on the night background */
+  .night-grain {
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)' opacity='.035'/></svg>");
   }
 }
