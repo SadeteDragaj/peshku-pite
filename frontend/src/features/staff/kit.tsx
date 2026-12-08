@@ -25,6 +25,15 @@ export const hhmm = (iso: string | Date) =>
 /** Whole minutes from *iso* to now (never negative). */
 export const minutesSince = (iso: string, now = Date.now()) => Math.max(0, Math.floor((now - toMs(iso)) / 60000));
 
+/** Albanian day and month names: browsers often ship without "sq" and fall back to English. */
+export const SQ_WEEKDAYS = ["e diel", "e hënë", "e martë", "e mërkurë", "e enjte", "e premte", "e shtunë"];
+export const SQ_MONTHS = ["janar", "shkurt", "mars", "prill", "maj", "qershor", "korrik", "gusht", "shtator", "tetor", "nëntor", "dhjetor"];
+/** "E martë, 8 dhjetor" */
+export const sqDay = (d: Date) => {
+  const w = SQ_WEEKDAYS[d.getDay()];
+  return `${w[0].toUpperCase()}${w.slice(1)}, ${d.getDate()} ${SQ_MONTHS[d.getMonth()]}`;
+};
+
 export const shortId = (id: string) => `#${id.replace(/-/g, "").slice(-4).toUpperCase()}`;
 
 export function initialsOf(name: string) {
@@ -208,7 +217,7 @@ export function StaffToast() {
     <div
       role="status"
       className={`fixed bottom-6 left-1/2 z-[60] w-max max-w-[calc(100vw-32px)] -translate-x-1/2 animate-pip-in rounded-xl px-5 py-3.5 text-[15px] font-semibold shadow-xl ${
-        tone === "error" ? "bg-status-alert text-white" : "bg-guest-ink text-white"
+        tone === "error" ? "bg-status-alert text-tablio-on" : "bg-guest-ink text-tablio-on"
       }`}
     >
       {text}
@@ -335,7 +344,7 @@ export const btn = {
   outline:
     "inline-flex items-center justify-center gap-2 rounded-lg border border-guest-line bg-tablio-card px-4 font-semibold text-guest-ink transition-colors duration-200 hover:bg-guest-bg active:scale-[0.99] disabled:opacity-50",
   danger:
-    "inline-flex items-center justify-center gap-2 rounded-lg border border-[#E2B7A9] bg-tablio-card px-4 font-semibold text-status-alert transition-colors duration-200 hover:bg-[#F3DED6] disabled:opacity-50",
+    "inline-flex items-center justify-center gap-2 rounded-lg border border-status-alert/40 bg-tablio-card px-4 font-semibold text-status-alert transition-colors duration-200 hover:bg-status-alert-tint disabled:opacity-50",
   ghost: "inline-flex items-center justify-center gap-2 rounded-lg px-3 font-semibold text-guest-muted transition-colors duration-200 hover:bg-guest-chip hover:text-guest-ink disabled:opacity-50",
 };
 
@@ -344,7 +353,7 @@ export const input =
 
 export function Card({ title, aside, children, className = "" }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-xl border border-guest-line bg-tablio-card p-4 md:p-5 ${className}`}>
+    <section className={`animate-enter rounded-[18px] border border-tablio-line/70 bg-tablio-card p-4 shadow-[0_1px_2px_rgb(var(--t-shadow)/.04)] md:p-5 ${className}`}>
       {(title || aside) && (
         <header className="mb-3 flex items-center justify-between gap-3">
           {title && <h2 className="font-serif tracking-[-0.015em] text-lg font-medium md:text-xl">{title}</h2>}
@@ -378,7 +387,7 @@ export function Toggle({ on, onChange, label, disabled }: { on: boolean; onChang
       className={`relative h-8 w-14 flex-none rounded-full transition-colors disabled:opacity-50 ${on ? "bg-tablio-olive" : "bg-guest-line"}`}
     >
       <span
-        className={`absolute top-1 h-6 w-6 rounded-full bg-tablio-card shadow-sm transition-all duration-300 ease-silk ${on ? "left-7" : "left-1"}`}
+        className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow-sm transition-all duration-300 ease-silk ${on ? "left-7" : "left-1"}`}
       />
     </button>
   );
@@ -390,20 +399,20 @@ export type TableState = "free" | "seated" | "ordering" | "waiting" | "ready" | 
 
 export const TABLE_STATE: Record<TableState, { label: string; tile: string; pill: string }> = {
   free: { label: "E lirë", tile: "border border-guest-line bg-tablio-card text-guest-ink", pill: "bg-guest-chip text-guest-ink" },
-  seated: { label: "Duke ngrënë", tile: "bg-[#E4DDD3] text-guest-ink", pill: "bg-guest-chip text-guest-ink" },
-  ordering: { label: "Duke porositur", tile: "bg-[#E2E7EC] text-status-new", pill: "bg-[#E2E7EC] text-status-new" },
-  waiting: { label: "Pret ushqimin", tile: "bg-[#F3E6CC] text-[#8A5A12]", pill: "bg-[#F3E6CC] text-[#8A5A12]" },
-  ready: { label: "Ushqimi gati", tile: "bg-status-ready text-white", pill: "bg-[#E1E7D8] text-[#4E6B45]" },
-  bill: { label: "Kërkon llogarinë", tile: "border-2 border-status-bill bg-[#ECE5EE] text-[#6E5378]", pill: "bg-[#ECE5EE] text-[#6E5378]" },
-  calling: { label: "Thërret kamarierin", tile: "border-2 border-status-alert bg-[#F3DED6] text-[#9E3B2A]", pill: "bg-[#F3DED6] text-[#9E3B2A]" },
+  seated: { label: "Duke ngrënë", tile: "bg-tablio-chip text-guest-ink", pill: "bg-guest-chip text-guest-ink" },
+  ordering: { label: "Duke porositur", tile: "bg-status-new-tint text-status-new", pill: "bg-status-new-tint text-status-new" },
+  waiting: { label: "Pret ushqimin", tile: "bg-status-preparing-tint text-status-preparing-deep", pill: "bg-status-preparing-tint text-status-preparing-deep" },
+  ready: { label: "Ushqimi gati", tile: "bg-status-ready text-tablio-on", pill: "bg-status-ready-tint text-status-ready-deep" },
+  bill: { label: "Kërkon llogarinë", tile: "border-2 border-status-bill bg-status-bill-tint text-status-bill-deep", pill: "bg-status-bill-tint text-status-bill-deep" },
+  calling: { label: "Thërret kamarierin", tile: "border-2 border-status-alert bg-status-alert-tint text-status-alert-deep", pill: "bg-status-alert-tint text-status-alert-deep" },
 };
 
 export const ORDER_STATUS: Record<string, { label: string; pill: string }> = {
-  pending: { label: "E re", pill: "bg-[#E2E7EC] text-status-new" },
-  preparing: { label: "Në përgatitje", pill: "bg-[#F3E6CC] text-[#8A5A12]" },
-  ready: { label: "Gati", pill: "bg-[#E1E7D8] text-[#4E6B45]" },
+  pending: { label: "E re", pill: "bg-status-new-tint text-status-new" },
+  preparing: { label: "Në përgatitje", pill: "bg-status-preparing-tint text-status-preparing-deep" },
+  ready: { label: "Gati", pill: "bg-status-ready-tint text-status-ready-deep" },
   served: { label: "Shërbyer", pill: "bg-guest-chip text-guest-ink" },
-  voided: { label: "Anuluar", pill: "bg-[#F3DED6] text-[#9E3B2A]" },
+  voided: { label: "Anuluar", pill: "bg-status-alert-tint text-status-alert-deep" },
 };
 
 export function Pill({ className, children }: { className: string; children: ReactNode }) {
@@ -415,7 +424,7 @@ export function Avatar({ name, size = 36, dark = false }: { name: string; size?:
     <span
       aria-hidden="true"
       style={{ width: size, height: size, fontSize: Math.round(size * 0.36) }}
-      className={`flex flex-none items-center justify-center rounded-full font-semibold ${dark ? "bg-guest-ink text-white" : "bg-guest-chip text-guest-ink"}`}
+      className={`flex flex-none items-center justify-center rounded-full font-semibold ${dark ? "bg-guest-ink text-tablio-on" : "bg-guest-chip text-guest-ink"}`}
     >
       {initialsOf(name)}
     </span>
@@ -437,7 +446,7 @@ export function LivePill({ conn, dark = false }: { conn: ConnState; dark?: boole
       data-testid="live-pill"
       data-state={conn}
       className={`inline-flex flex-none items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold ${
-        live ? (dark ? "bg-status-ready text-white" : "bg-[#E1E7D8] text-[#4E6B45]") : conn === "offline" ? "bg-[#F3DED6] text-status-alert" : "bg-[#F3E6CC] text-[#8A5A12]"
+        live ? (dark ? "bg-status-ready text-tablio-on" : "bg-status-ready-tint text-status-ready-deep") : conn === "offline" ? "bg-status-alert-tint text-status-alert" : "bg-status-preparing-tint text-status-preparing-deep"
       }`}
     >
       <span className={`h-2.5 w-2.5 rounded-full ${live ? (dark ? "bg-tablio-card" : "bg-status-ready") : conn === "offline" ? "bg-status-alert" : "animate-pulse bg-status-preparing"}`} />
@@ -481,7 +490,7 @@ export function Empty({ title, body, action }: { title: string; body?: string; a
 
 export function ErrorState({ text, onRetry }: { text: string; onRetry?: () => void }) {
   return (
-    <div role="alert" className="flex flex-col items-center gap-3 rounded-xl border border-[#E2B7A9] bg-[#F3DED6] p-6 text-center">
+    <div role="alert" className="flex flex-col items-center gap-3 rounded-xl border border-status-alert/40 bg-status-alert-tint p-6 text-center">
       <span className="font-semibold text-status-alert">Nuk u ngarkua</span>
       <span className="text-[15px] text-guest-ink">{text}</span>
       {onRetry && (

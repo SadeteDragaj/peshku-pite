@@ -394,9 +394,19 @@ Chosen in December 2026 from three directions (see git history for the compariso
 - **Guest app:** tenant-themed as described above.
 - **Kitchen display:** its own dark palette (`kitchen-*`): warm near-black, sage = ready,
   amber = preparing, terracotta = late, slate = new.
-- **Staff dashboards:** same palette and fonts but denser – smaller radii, hairlines, a frosted top
-  bar with a pill nav, and a sidebar with an inset panel in the owner panel. Always Tablio's look,
-  never the tenant's font or colours.
+- **Staff dashboards:** same palette and fonts but denser – 18px cards with hairlines and a barely
+  visible shadow, cards that slide in, numbers that roll to new values (`CountUp`). Always
+  Tablio's look, never the tenant's font or colours.
+  - **Light and dark:** platform colours are CSS variables (`--t-*` in `src/index.css`, RGB
+    channels so Tailwind opacity works). Staff shells add `.staff-dark` to `<html>` while mounted
+    (`lib/staffTheme.ts`); the choice – light, dark or "si pajisja" (follow the device) – is kept in
+    `localStorage`. The guest app never mounts a staff shell, so it is always light. Status pills
+    use `status-*-tint` backgrounds with `status-*-deep` text, both defined for each mode; write
+    no hex colours in staff code.
+  - **Admin frame:** a sidebar that folds to thin line icons (remembered), and a top bar with the
+    restaurant's logo, name and address, a live dot, notifications (new orders, guests calling,
+    bills, food ready – from the live socket, with a toast for each), the theme switch and the
+    person's menu.
 - **Landing page** (`/`): a full-screen hero, serif headline and sections that fade in on scroll.
   The hero shows `frontend/public/landing/hero.jpg` when that file exists, else a drawn table.
   On a tenant's own subdomain `/` shows its cover photo, name and staff links.

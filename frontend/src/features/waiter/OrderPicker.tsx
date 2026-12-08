@@ -115,7 +115,7 @@ export default function OrderPicker({ tableId, tableNumber, onClose, onSent }: P
                     key={c.id}
                     aria-pressed={cat === c.id}
                     onClick={() => setCat(c.id)}
-                    className={`h-10 flex-none rounded-full px-4 text-sm font-semibold ${cat === c.id ? "bg-guest-ink text-white" : "bg-guest-chip"}`}
+                    className={`h-10 flex-none rounded-full px-4 text-sm font-semibold ${cat === c.id ? "bg-guest-ink text-tablio-on" : "bg-guest-chip"}`}
                   >
                     {c.name}
                   </button>
@@ -181,7 +181,7 @@ export default function OrderPicker({ tableId, tableNumber, onClose, onSent }: P
           <div className="flex flex-none flex-col gap-2 p-4">
             <input value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={300} placeholder="Shënim për kuzhinën (opsional)" aria-label="Shënim" className={input} />
             {error && (
-              <p role="alert" className="rounded-xl bg-[#F3DED6] p-2.5 text-sm font-semibold text-status-alert">
+              <p role="alert" className="rounded-xl bg-status-alert-tint p-2.5 text-sm font-semibold text-status-alert">
                 {error}
               </p>
             )}
@@ -266,7 +266,7 @@ export function ItemOptions({
                       role={g.max === 1 ? "radio" : "checkbox"}
                       aria-checked={on}
                       onClick={() => setOptions(toggleOption(item, options, g.id, o.id))}
-                      className={`flex h-11 items-center gap-3 rounded-xl px-3 text-left ${on ? "bg-guest-ink text-white" : "bg-guest-bg"}`}
+                      className={`flex h-11 items-center gap-3 rounded-xl px-3 text-left ${on ? "bg-guest-ink text-tablio-on" : "bg-guest-bg"}`}
                     >
                       <span className="flex-1 font-semibold">{o.name}</span>
                       {o.price > 0 && <span className="text-sm">+{money(o.price)}</span>}

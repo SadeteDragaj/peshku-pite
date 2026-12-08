@@ -157,10 +157,10 @@ export default function MenuPage() {
               {cats.map((c, i) => {
                 const on = c.id === current?.id && !q;
                 return (
-                  <div key={c.id} className={`group flex flex-none items-center rounded-xl ${on ? "bg-guest-ink text-white" : "hover:bg-guest-bg"}`}>
+                  <div key={c.id} className={`group flex flex-none items-center rounded-xl ${on ? "bg-guest-ink text-tablio-on" : "hover:bg-guest-bg"}`}>
                     <button onClick={() => (setCatId(c.id), setQ(""))} aria-current={on ? "true" : undefined} className="flex h-11 min-w-0 flex-1 items-center gap-2 px-3 text-left font-semibold">
                       <span className="truncate">{c.name}</span>
-                      <span className={`ml-auto text-xs ${on ? "text-white/70" : "text-guest-muted"}`}>{c.items.length}</span>
+                      <span className={`ml-auto text-xs ${on ? "text-tablio-on/70" : "text-guest-muted"}`}>{c.items.length}</span>
                     </button>
                     {on && (
                       <span className="hidden flex-none items-center pr-1 lg:flex">
@@ -432,7 +432,7 @@ function ItemEditor({
                 type="button"
                 aria-pressed={on}
                 onClick={() => toggleAllergen(code)}
-                className={`h-9 rounded-full border px-3 text-sm font-semibold ${on ? (isDiet ? "border-[#4E6B45] bg-[#E1E7D8] text-[#4E6B45]" : "border-guest-ink bg-guest-ink text-white") : "border-guest-line bg-tablio-card"}`}
+                className={`h-9 rounded-full border px-3 text-sm font-semibold ${on ? (isDiet ? "border-status-ready-deep bg-status-ready-tint text-status-ready-deep" : "border-guest-ink bg-guest-ink text-tablio-on") : "border-guest-line bg-tablio-card"}`}
               >
                 {STRINGS.sq.allergen[code]}
               </button>
@@ -460,7 +460,7 @@ function ItemEditor({
       </div>
 
       {problems.length > 0 && (
-        <ul className="rounded-xl bg-[#F3E6CC] p-3 text-sm font-semibold text-[#8A5A12]">
+        <ul className="rounded-xl bg-status-preparing-tint p-3 text-sm font-semibold text-status-preparing-deep">
           {problems.map((p) => (
             <li key={p}>{p}</li>
           ))}
@@ -638,7 +638,7 @@ function KitchenSettings({ settings, usedStations, onClose, onSaved }: { setting
             </button>
           </fieldset>
           {problems.length > 0 && (
-            <ul className="rounded-xl bg-[#F3E6CC] p-3 text-sm font-semibold text-[#8A5A12]">
+            <ul className="rounded-xl bg-status-preparing-tint p-3 text-sm font-semibold text-status-preparing-deep">
               {problems.map((p) => (
                 <li key={p}>{p}</li>
               ))}

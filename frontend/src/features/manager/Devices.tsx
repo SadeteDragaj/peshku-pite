@@ -87,7 +87,7 @@ function DeviceList() {
           </button>
         </form>
         {code && (
-          <div className="flex flex-col items-center gap-1 rounded-xl bg-guest-ink p-5 text-white" role="status">
+          <div className="flex flex-col items-center gap-1 rounded-xl bg-guest-ink p-5 text-tablio-on" role="status">
             <span className="text-sm">Kodi i lidhjes · skadon {shortDate(code.expires_at)}</span>
             <span className="font-serif text-5xl font-medium tracking-[0.15em] tabular-nums">{code.code}</span>
           </div>
@@ -114,7 +114,7 @@ function DeviceList() {
                   if (window.confirm("Ta shkëpus këtë pajisje? Do të duhet lidhur përsëri me kod."))
                     void act(() => api.del(`/devices/${d.id}`));
                 }}
-                className="h-11 rounded-xl bg-[#F3DED6] px-4 font-semibold text-status-alert"
+                className="h-11 rounded-xl bg-status-alert-tint px-4 font-semibold text-status-alert"
               >
                 Shkëput
               </button>

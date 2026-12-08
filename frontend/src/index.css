@@ -3,6 +3,84 @@
 @tailwind utilities;
 
 @layer base {
+  /* Platform colours as RGB channels (Tailwind adds the alpha). Light by default – the guest app
+   * always is; staff screens switch to the dark set with .staff-dark on <html> (lib/staffTheme). */
+  :root {
+    --t-bg: 237 232 225;
+    --t-card: 248 245 240;
+    --t-chip: 228 221 211;
+    --t-line: 216 207 196;
+    --t-line-strong: 207 197 184;
+    --t-ink: 38 41 31;
+    --t-muted: 107 102 93;
+    --t-faint: 149 141 129;
+    --t-on: 255 255 255;
+    --t-olive: 63 74 58;
+    --t-olive-ink: 248 245 240;
+    --t-olive-tint: 223 227 214;
+    --t-error: 158 59 42;
+    --t-error-tint: 243 222 214;
+    --t-warn: 127 85 20;
+    --t-warn-tint: 241 228 200;
+    --t-ok: 70 97 64;
+    --t-ok-tint: 223 230 213;
+    --t-s-new: 91 116 144;
+    --t-s-new-tint: 226 231 236;
+    --t-s-new-deep: 70 96 124;
+    --t-s-preparing: 185 134 47;
+    --t-s-preparing-tint: 243 230 204;
+    --t-s-preparing-deep: 138 90 18;
+    --t-s-ready: 95 130 87;
+    --t-s-ready-tint: 225 231 216;
+    --t-s-ready-deep: 78 107 69;
+    --t-s-bill: 134 106 142;
+    --t-s-bill-tint: 236 229 238;
+    --t-s-bill-deep: 110 83 120;
+    --t-s-alert: 176 87 63;
+    --t-s-alert-tint: 243 222 214;
+    --t-s-alert-deep: 158 59 42;
+    --t-shadow: 38 41 31;
+  }
+  .staff-dark {
+    --t-bg: 20 21 18;
+    --t-card: 29 31 27;
+    --t-chip: 41 43 38;
+    --t-line: 51 54 47;
+    --t-line-strong: 69 72 63;
+    --t-ink: 241 236 226;
+    --t-muted: 169 163 151;
+    --t-faint: 123 118 108;
+    --t-on: 20 21 18;
+    --t-olive: 197 209 178;
+    --t-olive-ink: 22 24 19;
+    --t-olive-tint: 43 50 38;
+    --t-error: 229 148 121;
+    --t-error-tint: 58 36 30;
+    --t-warn: 226 183 110;
+    --t-warn-tint: 54 44 26;
+    --t-ok: 169 197 154;
+    --t-ok-tint: 35 46 32;
+    --t-s-new: 147 169 194;
+    --t-s-new-tint: 30 38 48;
+    --t-s-new-deep: 180 198 218;
+    --t-s-preparing: 216 165 79;
+    --t-s-preparing-tint: 51 41 26;
+    --t-s-preparing-deep: 232 192 122;
+    --t-s-ready: 147 180 135;
+    --t-s-ready-tint: 34 45 31;
+    --t-s-ready-deep: 179 205 168;
+    --t-s-bill: 183 155 192;
+    --t-s-bill-tint: 43 35 48;
+    --t-s-bill-deep: 210 189 218;
+    --t-s-alert: 220 124 97;
+    --t-s-alert-tint: 56 35 29;
+    --t-s-alert-deep: 237 164 139;
+    --t-shadow: 0 0 0;
+    color-scheme: dark;
+  }
+}
+
+@layer base {
   body {
     @apply bg-tablio-bg font-sans text-tablio-ink antialiased;
     font-feature-settings: "ss01", "cv11";
@@ -29,7 +107,7 @@
 
   .scroll-thin {
     scrollbar-width: thin;
-    scrollbar-color: #cfc5b8 transparent;
+    scrollbar-color: rgb(var(--t-line-strong)) transparent;
   }
   .scroll-none {
     scrollbar-width: none;

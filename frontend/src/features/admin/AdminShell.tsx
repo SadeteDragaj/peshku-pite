@@ -4,9 +4,11 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { logout } from "../../lib/api";
+import { useStaffThemeRoot } from "../../lib/staffTheme";
 import { tenantPath, useSlug } from "../../lib/tenant";
-import { Avatar, Skeleton, StaffToast, can, useMe, type Me } from "../staff/kit";
-import { useTenant } from "../../lib/tenantConfig";
+import { ICON, Icon, LiveDot, Notifications, RestaurantBlock, ThemeToggle, UserMenu } from "../staff/chrome";
+import { Skeleton, StaffToast, can, useMe, type Me } from "../staff/kit";
+import { EventToasts, useStaffFeedSocket } from "../staff/live";
 
 export interface Section {
   path: string;
@@ -16,20 +18,16 @@ export interface Section {
   live?: boolean;
 }
 
-const I = (d: string) => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d={d} />
-  </svg>
-);
+const I = (d: string) => <Icon d={d} />;
 
 export const SECTIONS: Section[] = [
-  { path: "live", label: "Salla live", perm: "reports", icon: I("M3 12h4l3-8 4 16 3-8h4"), live: true },
-  { path: "menu", label: "Menyja", perm: "edit_menu", icon: I("M4 6h16M4 12h16M4 18h10") },
-  { path: "tables", label: "Tavolinat & QR", perm: "manage_tables", icon: I("M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2z") },
-  { path: "orders", label: "Porositë", perm: "orders_view", icon: I("M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6") },
-  { path: "staff", label: "Stafi", perm: "staff_manage", icon: I("M16 19v-1a4 4 0 0 0-8 0v1M12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM20 19v-1a3 3 0 0 0-2-2.8M17 5.2a3 3 0 0 1 0 5.6") },
-  { path: "reports", label: "Raportet", perm: "reports", icon: I("M4 20V10M10 20V4M16 20v-7M22 20H2") },
-  { path: "settings", label: "Cilësimet", perm: "edit_menu", icon: I("M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z") },
+  { path: "live", label: "Salla live", perm: "reports", icon: I(ICON.live), live: true },
+  { path: "menu", label: "Menyja", perm: "edit_menu", icon: I(ICON.menu) },
+  { path: "tables", label: "Tavolinat & QR", perm: "manage_tables", icon: I(ICON.tables) },
+  { path: "orders", label: "Porositë", perm: "orders_view", icon: I(ICON.orders) },
+  { path: "staff", label: "Stafi", perm: "staff_manage", icon: I(ICON.staff) },
+  { path: "reports", label: "Raportet", perm: "reports", icon: I(ICON.reports) },
+  { path: "settings", label: "Cilësimet", perm: "edit_menu", icon: I(ICON.settings) },
 ];
 
 export const allowedSections = (me: Me | null) => SECTIONS.filter((s) => can(me, s.perm));
@@ -57,112 +55,114 @@ export function Page({ title, sub, actions, children, badge }: { title: string; 
   );
 }
 
+const RAIL_KEY = "tablio-sidebar";
+
 export function AdminLayout() {
   const me = useMe();
   const slug = useSlug();
   const navigate = useNavigate();
   const location = useLocation();
   const [open, setOpen] = useState(false);
-  const logo = useTenant().config?.logo_url;
+  const [slim, setSlim] = useState(() => localStorage.getItem(RAIL_KEY) === "slim");
+  useStaffThemeRoot();
+  const conn = useStaffFeedSocket(!!me);
   useEffect(() => setOpen(false), [location.pathname]);
+  useEffect(() => localStorage.setItem(RAIL_KEY, slim ? "slim" : "wide"), [slim]);
 
   if (!me) {
     return (
-      <div className="flex h-dvh bg-guest-bg p-8">
+      <div className="flex h-dvh bg-tablio-bg p-8">
         <Skeleton rows={4} className="w-full" />
       </div>
     );
   }
   const sections = allowedSections(me);
-  const nav = (
-    <nav aria-label="Paneli" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
-      {sections.map((s) => (
-        <NavLink
-          key={s.path}
-          to={tenantPath(slug, `admin/${s.path}`)}
-          className={({ isActive }) =>
-            `flex h-10 items-center gap-3 rounded-[10px] px-3 text-[14px] font-semibold transition-colors duration-200 ${isActive ? "bg-tablio-card text-tablio-ink shadow-soft" : "text-tablio-muted hover:bg-tablio-chip hover:text-tablio-ink"}`
-          }
-        >
-          {({ isActive }) => (
-            <>
-              {s.icon}
-              <span className="flex-1">{s.label}</span>
-              {s.live && <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${isActive ? "bg-tablio-olive text-tablio-olive-ink" : "bg-tablio-chip"}`}>live</span>}
-            </>
-          )}
-        </NavLink>
-      ))}
-      <div className="my-2 border-t border-tablio-line" />
-      <Link to={tenantPath(slug, "waiter")} className="flex h-10 items-center gap-3 rounded-[10px] px-3 text-[14px] font-semibold text-tablio-muted hover:bg-tablio-chip hover:text-tablio-ink">
-        Kamarieri ↗
-      </Link>
-      <Link to={tenantPath(slug, "kitchen")} className="flex h-10 items-center gap-3 rounded-[10px] px-3 text-[14px] font-semibold text-tablio-muted hover:bg-tablio-chip hover:text-tablio-ink">
-        Kuzhina ↗
-      </Link>
-    </nav>
-  );
+  const signOut = () => {
+    logout();
+    navigate("/login");
+  };
 
-  const sidebar = (
-    <div className="flex h-full flex-col gap-4 p-4">
-      <div className="flex items-center gap-2.5 px-1">
-        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-tablio-ink" aria-hidden="true">
+  const item = (narrow: boolean) =>
+    ({ isActive }: { isActive: boolean }) =>
+      `group flex h-10 items-center gap-3 rounded-[12px] text-[14px] font-semibold transition-colors duration-200 ${narrow ? "justify-center px-0" : "px-3"} ${
+        isActive ? "bg-tablio-card text-tablio-ink shadow-soft" : "text-tablio-muted hover:bg-tablio-chip/70 hover:text-tablio-ink"
+      }`;
+
+  const sidebar = (narrow: boolean) => (
+    <div className="flex h-full flex-col gap-5 px-3 py-4">
+      <div className={`flex h-9 items-center gap-2.5 ${narrow ? "justify-center" : "px-2"}`}>
+        <span className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-tablio-ink" aria-hidden="true">
           <span className="h-2.5 w-2.5 rounded-full bg-tablio-olive-tint" />
         </span>
-        <span className="font-serif text-[22px] font-medium italic tracking-[-0.02em]">tablio</span>
+        {!narrow && <span className="font-serif text-[22px] font-medium italic tracking-[-0.02em]">tablio</span>}
       </div>
-      <div className="flex items-center gap-3 rounded-xl bg-tablio-chip/60 p-2.5">
-        {logo ? (
-          <img src={logo} alt="" className="h-9 w-9 flex-none rounded-full bg-tablio-card object-cover" />
-        ) : (
-          <Avatar name={me.restaurant.name} size={40} dark />
-        )}
-        <span className="min-w-0">
-          <span className="block truncate font-semibold leading-tight">{me.restaurant.name}</span>
-          <span className="block text-xs text-guest-muted">/{me.restaurant.slug}</span>
-        </span>
-      </div>
-      {nav}
-      <div className="flex items-center gap-3 border-t border-tablio-line pt-3">
-        <Avatar name={me.full_name || me.email} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold">{me.full_name || me.email}</span>
-          <span className="block text-xs text-guest-muted">{ROLE_LABEL[me.role] ?? me.role}</span>
-        </span>
-        <button
-          onClick={() => {
-            logout();
-            navigate("/login");
-          }}
-          className="h-10 rounded-lg px-2 text-sm font-semibold text-guest-muted hover:bg-guest-chip"
-        >
-          Dil
-        </button>
-      </div>
+      <nav aria-label="Paneli" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
+        {!narrow && <p className="label-caps px-3 pb-2 text-tablio-faint">Paneli</p>}
+        {sections.map((s) => (
+          <NavLink key={s.path} to={tenantPath(slug, `admin/${s.path}`)} className={item(narrow)} title={narrow ? s.label : undefined} aria-label={narrow ? s.label : undefined}>
+            {({ isActive }) => (
+              <>
+                <span className="relative">
+                  {s.icon}
+                  {narrow && s.live && <span className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-status-ready" />}
+                </span>
+                {!narrow && <span className="flex-1 truncate">{s.label}</span>}
+                {!narrow && s.live && <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] ${isActive ? "bg-tablio-olive text-tablio-olive-ink" : "bg-tablio-chip text-tablio-muted"}`}>live</span>}
+              </>
+            )}
+          </NavLink>
+        ))}
+        <div className="my-3 border-t border-tablio-line/70" />
+        {!narrow && <p className="label-caps px-3 pb-2 text-tablio-faint">Ekranet</p>}
+        <Link to={tenantPath(slug, "waiter")} className={item(narrow)({ isActive: false })} title={narrow ? "Kamarieri" : undefined} aria-label={narrow ? "Kamarieri" : undefined}>
+          <Icon d={ICON.waiter} />
+          {!narrow && <span className="flex-1">Kamarieri</span>}
+        </Link>
+        <Link to={tenantPath(slug, "kitchen")} className={item(narrow)({ isActive: false })} title={narrow ? "Kuzhina" : undefined} aria-label={narrow ? "Kuzhina" : undefined}>
+          <Icon d={ICON.kitchen} />
+          {!narrow && <span className="flex-1">Kuzhina</span>}
+        </Link>
+      </nav>
+      <button
+        onClick={() => setSlim(!narrow)}
+        aria-label={narrow ? "Zgjero menunë" : "Ngushto menunë"}
+        className={`hidden h-10 items-center gap-3 rounded-[12px] text-[13px] font-semibold text-tablio-faint transition-colors hover:bg-tablio-chip/70 hover:text-tablio-ink lg:flex ${narrow ? "justify-center" : "px-3"}`}
+      >
+        <Icon d={narrow ? ICON.expand : ICON.collapse} size={18} />
+        {!narrow && "Ngushto"}
+      </button>
     </div>
   );
 
   return (
     <div className="flex h-dvh overflow-hidden bg-tablio-bg text-tablio-ink">
-      <aside className="hidden w-[240px] flex-none lg:block">{sidebar}</aside>
-      <div className="flex min-w-0 flex-1 flex-col lg:my-2 lg:mr-2 lg:overflow-hidden lg:rounded-2xl lg:border lg:border-tablio-line lg:bg-tablio-card lg:shadow-soft">
-        <header className="flex h-14 flex-none items-center gap-3 border-b border-tablio-line bg-tablio-card px-3 lg:hidden">
-          <button onClick={() => setOpen(true)} aria-label="Hap menunë" className="flex h-11 w-11 items-center justify-center rounded-xl hover:bg-guest-chip">
-            {I("M4 7h16M4 12h16M4 17h16")}
+      <aside data-testid="sidebar" data-slim={slim} className={`hidden flex-none transition-[width] duration-300 ease-silk lg:block ${slim ? "w-[76px]" : "w-[236px]"}`}>
+        {sidebar(slim)}
+      </aside>
+      <div className="flex min-w-0 flex-1 flex-col lg:my-2 lg:mr-2 lg:overflow-hidden lg:rounded-[20px] lg:border lg:border-tablio-line/70 lg:bg-tablio-card lg:shadow-soft">
+        <header className="flex h-16 flex-none items-center gap-2 border-b border-tablio-line/70 bg-tablio-card/85 px-3 backdrop-blur-md md:px-5">
+          <button onClick={() => setOpen(true)} aria-label="Hap menunë" className="flex h-10 w-10 items-center justify-center rounded-full text-tablio-muted hover:bg-tablio-chip lg:hidden">
+            <Icon d={ICON.burger} />
           </button>
-          <span className="truncate font-serif tracking-[-0.015em] text-lg font-medium">{me.restaurant.name}</span>
+          <RestaurantBlock />
+          <div className="flex-1" />
+          <LiveDot conn={conn} />
+          <Notifications />
+          <ThemeToggle />
+          <UserMenu name={me.full_name || me.email} role={ROLE_LABEL[me.role] ?? me.role} onLogout={signOut} />
         </header>
         <main className="min-h-0 flex-1 overflow-y-auto">
-          {sections.length ? <Outlet /> : <p className="p-8 text-center text-guest-muted">Roli juaj nuk ka qasje në panel.</p>}
+          {sections.length ? <Outlet /> : <p className="p-8 text-center text-tablio-muted">Roli juaj nuk ka qasje në panel.</p>}
         </main>
       </div>
       {open && (
         <div className="fixed inset-0 z-50 bg-black/40 lg:hidden" onClick={() => setOpen(false)}>
-          <aside onClick={(e) => e.stopPropagation()} className="h-full w-[280px] animate-pip-fade bg-tablio-bg shadow-lift">
-            {sidebar}
+          <aside onClick={(e) => e.stopPropagation()} className="h-full w-[264px] animate-pip-fade bg-tablio-bg shadow-lift">
+            {sidebar(false)}
           </aside>
         </div>
       )}
+      <EventToasts />
       <StaffToast />
     </div>
   );

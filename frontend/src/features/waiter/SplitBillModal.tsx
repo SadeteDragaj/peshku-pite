@@ -35,61 +35,61 @@ export default function SplitBillModal({ order, onConfirm, onCancel }: Props) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-3">
-      <div className="bg-tablio-card rounded-xl shadow-xl p-4 sm:p-6 w-full max-w-md max-h-[calc(100dvh-24px)] overflow-y-auto">
-        <h3 className="text-lg font-semibold mb-4">
-          Split Bill – Order #{order.id.slice(0, 8)}
+      <div className="w-full max-w-md max-h-[calc(100dvh-24px)] overflow-y-auto rounded-[20px] bg-tablio-card p-5 shadow-lift sm:p-6">
+        <h3 className="mb-1 font-serif text-xl font-medium tracking-[-0.015em]">
+          Ndaj llogarinë · #{order.id.slice(0, 8)}
         </h3>
-        <p className="text-sm text-gray-500 mb-3">Click items to move between groups.</p>
+        <p className="mb-4 text-sm text-tablio-muted">Prekni një artikull për ta kaluar në llogarinë tjetër.</p>
 
         <div className="grid grid-cols-2 gap-4 mb-4">
           {/* Group A */}
           <div>
-            <h4 className="text-sm font-semibold text-blue-700 mb-1">
-              Bill A – €{totalA.toFixed(2)}
+            <h4 className="label-caps mb-2 text-status-new-deep">
+              Llogaria A – €{totalA.toFixed(2)}
             </h4>
             {groupA.map((item) => (
               <button
                 key={item.id}
                 onClick={() => toggle(item.id)}
-                className="block w-full text-left text-sm p-1.5 rounded hover:bg-blue-50 border mb-1"
+                className="mb-1.5 block w-full rounded-lg border border-tablio-line p-2 text-left text-sm transition-colors hover:bg-status-new-tint"
               >
                 {item.quantity}× {item.name || item.menu_item_id}
-                <span className="float-right text-gray-400">€{item.subtotal.toFixed(2)}</span>
+                <span className="float-right text-tablio-faint">€{item.subtotal.toFixed(2)}</span>
               </button>
             ))}
           </div>
 
           {/* Group B */}
           <div>
-            <h4 className="text-sm font-semibold text-purple-700 mb-1">
-              Bill B – €{totalB.toFixed(2)}
+            <h4 className="label-caps mb-2 text-status-bill-deep">
+              Llogaria B – €{totalB.toFixed(2)}
             </h4>
             {groupB.map((item) => (
               <button
                 key={item.id}
                 onClick={() => toggle(item.id)}
-                className="block w-full text-left text-sm p-1.5 rounded hover:bg-purple-50 border mb-1"
+                className="mb-1.5 block w-full rounded-lg border border-tablio-line p-2 text-left text-sm transition-colors hover:bg-status-bill-tint"
               >
                 {item.quantity}× {item.name || item.menu_item_id}
-                <span className="float-right text-gray-400">€{item.subtotal.toFixed(2)}</span>
+                <span className="float-right text-tablio-faint">€{item.subtotal.toFixed(2)}</span>
               </button>
             ))}
             {groupB.length === 0 && (
-              <p className="text-xs text-gray-400 italic">Move items here →</p>
+              <p className="text-xs italic text-tablio-faint">Kalojini artikujt këtu</p>
             )}
           </div>
         </div>
 
         <div className="flex gap-2 justify-end">
-          <button onClick={onCancel} className="px-4 py-2 text-sm rounded border hover:bg-gray-50">
-            Cancel
+          <button onClick={onCancel} className="h-11 rounded-lg border border-tablio-line px-4 text-sm font-semibold hover:bg-tablio-chip">
+            Anulo
           </button>
           <button
             onClick={handleConfirm}
             disabled={!canConfirm}
-            className="px-4 py-2 text-sm rounded bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40"
+            className="h-11 rounded-lg bg-tablio-olive px-5 text-sm font-semibold text-tablio-olive-ink hover:brightness-110 disabled:opacity-40"
           >
-            Split Bill
+            Ndaj
           </button>
         </div>
       </div>

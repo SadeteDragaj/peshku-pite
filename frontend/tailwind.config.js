@@ -4,21 +4,24 @@ export default {
   theme: {
     extend: {
       colors: {
+        // Nothing restaurant-specific is written here.
         // Tablio platform – "Modern Editorial": stone and sand paper, warm ink, a deep olive.
-        // Staff screens use these; nothing restaurant-specific is written here.
+        // CSS variables (index.css): light everywhere, a dark set on staff screens (.staff-dark).
         tablio: {
-          bg: "#EDE8E1",
-          card: "#F8F5F0",
-          chip: "#E4DDD3",
-          ink: "#26291F",
-          muted: "#6B665D",
-          faint: "#958D81",
-          line: "#D8CFC4",
-          olive: "#3F4A3A",
-          "olive-ink": "#F8F5F0",
-          "olive-tint": "#DFE3D6",
-          error: "#9E3B2A",
-          "error-tint": "#F3DED6",
+          "bg": "rgb(var(--t-bg) / <alpha-value>)",
+          "card": "rgb(var(--t-card) / <alpha-value>)",
+          "chip": "rgb(var(--t-chip) / <alpha-value>)",
+          "ink": "rgb(var(--t-ink) / <alpha-value>)",
+          "muted": "rgb(var(--t-muted) / <alpha-value>)",
+          "faint": "rgb(var(--t-faint) / <alpha-value>)",
+          "line": "rgb(var(--t-line) / <alpha-value>)",
+          "line-strong": "rgb(var(--t-line-strong) / <alpha-value>)",
+          "on": "rgb(var(--t-on) / <alpha-value>)",
+          "olive": "rgb(var(--t-olive) / <alpha-value>)",
+          "olive-ink": "rgb(var(--t-olive-ink) / <alpha-value>)",
+          "olive-tint": "rgb(var(--t-olive-tint) / <alpha-value>)",
+          "error": "rgb(var(--t-error) / <alpha-value>)",
+          "error-tint": "rgb(var(--t-error-tint) / <alpha-value>)",
         },
         // Kitchen display: dark, high-contrast, warm. Status colours are the muted ones, lifted
         // for a dark background: sage = ready, amber = preparing, terracotta = late.
@@ -40,13 +43,14 @@ export default {
         // Guest app. The accent and the main action are the restaurant's (CSS variables set by
         // TenantProvider), olive by default; everything else is platform-fixed.
         guest: {
-          bg: "#EDE8E1",
-          card: "#F8F5F0",
-          chip: "#E4DDD3",
-          line: "#D8CFC4",
-          ink: "#26291F",
-          muted: "#6B665D",
-          faint: "#958D81",
+          bg: "rgb(var(--t-bg) / <alpha-value>)",
+          card: "rgb(var(--t-card) / <alpha-value>)",
+          chip: "rgb(var(--t-chip) / <alpha-value>)",
+          line: "rgb(var(--t-line) / <alpha-value>)",
+          ink: "rgb(var(--t-ink) / <alpha-value>)",
+          muted: "rgb(var(--t-muted) / <alpha-value>)",
+          faint: "rgb(var(--t-faint) / <alpha-value>)",
+          on: "rgb(var(--t-on) / <alpha-value>)",
           accent: "var(--g-accent, #3F4A3A)",
           "accent-ink": "var(--g-accent-ink, #F8F5F0)",
           "accent-tint": "var(--g-accent-tint, #DFE3D6)",
@@ -54,21 +58,32 @@ export default {
           action: "var(--color-primary, #3F4A3A)",
           "action-ink": "var(--color-primary-ink, #F8F5F0)",
           // allergen labels: "contains" (amber) and "free from / diet" (sage)
-          warn: "#7F5514",
-          "warn-tint": "#F1E4C8",
-          ok: "#466140",
-          "ok-tint": "#DFE6D5",
-          error: "#9E3B2A",
-          "error-tint": "#F3DED6",
+          warn: "rgb(var(--t-warn) / <alpha-value>)",
+          "warn-tint": "rgb(var(--t-warn-tint) / <alpha-value>)",
+          ok: "rgb(var(--t-ok) / <alpha-value>)",
+          "ok-tint": "rgb(var(--t-ok-tint) / <alpha-value>)",
+          error: "rgb(var(--t-error) / <alpha-value>)",
+          "error-tint": "rgb(var(--t-error-tint) / <alpha-value>)",
         },
-        // Order status colours: muted, platform-fixed, never themeable.
+        // Order status colours: muted, platform-fixed, never themeable by a restaurant (lifted in dark).
+        // *-tint is the pill background, *-deep the text on it.
         // sage = ready, warm amber = preparing, soft terracotta = late / needs attention.
         status: {
-          new: "#5B7490",
-          preparing: "#B9862F",
-          ready: "#5F8257",
-          bill: "#866A8E",
-          alert: "#B0573F",
+          new: "rgb(var(--t-s-new) / <alpha-value>)",
+          "new-tint": "rgb(var(--t-s-new-tint) / <alpha-value>)",
+          "new-deep": "rgb(var(--t-s-new-deep) / <alpha-value>)",
+          preparing: "rgb(var(--t-s-preparing) / <alpha-value>)",
+          "preparing-tint": "rgb(var(--t-s-preparing-tint) / <alpha-value>)",
+          "preparing-deep": "rgb(var(--t-s-preparing-deep) / <alpha-value>)",
+          ready: "rgb(var(--t-s-ready) / <alpha-value>)",
+          "ready-tint": "rgb(var(--t-s-ready-tint) / <alpha-value>)",
+          "ready-deep": "rgb(var(--t-s-ready-deep) / <alpha-value>)",
+          bill: "rgb(var(--t-s-bill) / <alpha-value>)",
+          "bill-tint": "rgb(var(--t-s-bill-tint) / <alpha-value>)",
+          "bill-deep": "rgb(var(--t-s-bill-deep) / <alpha-value>)",
+          alert: "rgb(var(--t-s-alert) / <alpha-value>)",
+          "alert-tint": "rgb(var(--t-s-alert-tint) / <alpha-value>)",
+          "alert-deep": "rgb(var(--t-s-alert-deep) / <alpha-value>)",
         },
         // The tenant's own colours (GET /api/tenant/config → CSS variables, lib/tenantConfig.tsx).
         tenant: {
@@ -90,8 +105,8 @@ export default {
         sheet: "32px",
       },
       boxShadow: {
-        soft: "0 1px 2px rgba(38,41,31,.04), 0 14px 34px -18px rgba(38,41,31,.28)",
-        lift: "0 2px 4px rgba(38,41,31,.05), 0 30px 70px -28px rgba(38,41,31,.45)",
+        soft: "0 1px 2px rgb(var(--t-shadow) / .04), 0 14px 34px -18px rgb(var(--t-shadow) / .28)",
+        lift: "0 2px 4px rgb(var(--t-shadow) / .05), 0 30px 70px -28px rgb(var(--t-shadow) / .45)",
       },
       transitionTimingFunction: {
         silk: "cubic-bezier(.22,1,.36,1)",

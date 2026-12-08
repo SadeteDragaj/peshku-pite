@@ -120,7 +120,7 @@ export default function SettingsPage() {
               {num("late", "Vonë (min)", "Bileta bëhet e kuqe")}
               {num("target", "Objektivi (min)", "Paneli live")}
             </div>
-            {problem && <p className="mt-3 rounded-lg bg-[#F1E4C8] px-3 py-2 text-sm font-semibold text-[#7F5514]">{problem}</p>}
+            {problem && <p className="mt-3 rounded-lg bg-guest-warn-tint px-3 py-2 text-sm font-semibold text-guest-warn">{problem}</p>}
           </Card>
         </div>
       )}

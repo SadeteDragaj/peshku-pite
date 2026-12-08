@@ -205,7 +205,7 @@ function OrderRow({ o, waiter, withDate, expanded, onToggle }: { o: Order; waite
   const voided = o.status === "voided";
   const total = money(orderTotal(o));
   return (
-    <li className="border-guest-line md:border-b md:last:border-b-0 max-md:rounded-xl max-md:border max-md:bg-white">
+    <li className="border-guest-line md:border-b md:last:border-b-0 max-md:rounded-xl max-md:border max-md:bg-tablio-card">
       <button
         aria-expanded={expanded}
         onClick={onToggle}

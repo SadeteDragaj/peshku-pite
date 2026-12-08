@@ -206,7 +206,7 @@ function Delta({ value, lowerIsBetter }: { value: number | null; lowerIsBetter: 
   return (
     <p
       data-testid="delta"
-      className={`mt-1 text-sm font-semibold tabular-nums ${good === null ? "text-guest-muted" : good ? "text-[#4E6B45]" : "text-status-alert"}`}
+      className={`mt-1 text-sm font-semibold tabular-nums ${good === null ? "text-guest-muted" : good ? "text-status-ready-deep" : "text-status-alert"}`}
     >
       {value === 0 ? "= " : up ? "▲ " : "▼ "}
       {rounded}% nga periudha e kaluar
@@ -250,7 +250,7 @@ function RevenueBars({ report }: { report: Report }) {
       <div className="flex h-56 items-end gap-[3px] md:h-64 md:gap-1.5" role="list" aria-label={title}>
         {series.map((p) => {
           const label = `${pointName(p, period)}: ${money(p.revenue)}, ${p.orders} porosi`;
-          const fill = p === best ? "bg-tablio-olive" : period !== "day" && p.weekend ? "bg-guest-ink" : period === "day" ? "bg-guest-ink" : "bg-[#B9B0A3]";
+          const fill = p === best ? "bg-tablio-olive" : period !== "day" && p.weekend ? "bg-guest-ink" : period === "day" ? "bg-guest-ink" : "bg-tablio-line-strong";
           return (
             <div key={p.label} role="listitem" aria-label={label} title={label} className="relative flex h-full min-w-0 flex-1 items-end gap-px">
               {hasCompare && (

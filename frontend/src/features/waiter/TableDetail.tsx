@@ -48,7 +48,7 @@ export default function TableDetail({ table: t, floor, meId, can, onChanged, onC
           <div className="flex items-center gap-2.5">
             <h2 className="font-serif tracking-[-0.015em] text-3xl font-medium">T{t.number}</h2>
             <Pill className={st.pill}>{st.label}</Pill>
-            {t.ordering_paused && <Pill className="bg-[#F3DED6] text-status-alert">Porositë të ndaluara</Pill>}
+            {t.ordering_paused && <Pill className="bg-status-alert-tint text-status-alert">Porositë të ndaluara</Pill>}
           </div>
           <p className="mt-1 text-sm text-guest-muted">{facts.join(" · ")}</p>
         </div>
@@ -96,7 +96,7 @@ export default function TableDetail({ table: t, floor, meId, can, onChanged, onC
                     {(i.size || i.addons?.length) && (
                       <span className="block text-xs text-guest-muted">{[i.size, ...(i.addons ?? []).map((a) => a.name)].filter(Boolean).join(" · ")}</span>
                     )}
-                    {i.special_instructions && <span className="block text-xs font-semibold text-[#8A5A12]">! {i.special_instructions}</span>}
+                    {i.special_instructions && <span className="block text-xs font-semibold text-status-preparing-deep">! {i.special_instructions}</span>}
                   </span>
                   <span className="tabular-nums text-guest-muted">{money(i.subtotal)}</span>
                 </li>
@@ -178,7 +178,7 @@ export default function TableDetail({ table: t, floor, meId, can, onChanged, onC
         </div>
         {toServe > 0 && can.serve ? (
           <button
-            className="h-14 rounded-xl bg-status-ready text-lg font-semibold text-white"
+            className="h-14 rounded-xl bg-status-ready text-lg font-semibold text-tablio-on"
             onClick={() => void run(() => api.post(`/waiter/tables/${t.id}/serve`, {}), "U shënuan të shërbyera")}
           >
             Shëno të shërbyera ({toServe} artikuj)

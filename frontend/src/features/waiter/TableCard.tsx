@@ -79,7 +79,7 @@ export default function TableCard({ table, onTransfer, onCloseOrder, onSplitBill
                 {order.status === "ready" && (
                   <button
                     onClick={() => onCloseOrder(order.id, false)}
-                    className="h-10 rounded-lg bg-guest-ink px-3 text-sm font-semibold text-white"
+                    className="h-10 rounded-lg bg-guest-ink px-3 text-sm font-semibold text-tablio-on"
                   >
                     Shërbeje
                   </button>

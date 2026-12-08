@@ -6,6 +6,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, logout } from "../../lib/api";
 import { tenantPath, useSlug } from "../../lib/tenant";
+import { useStaffThemeRoot } from "../../lib/staffTheme";
+import { ThemeToggle } from "../staff/chrome";
 import { HOME_BY_ROLE, currentRole, currentUserId } from "../staff/StaffShell";
 import {
   ErrorState,
@@ -104,6 +106,7 @@ export default function WaiterDashboard() {
   const shown = effectiveScope === "mine" ? floor.filter((t) => isMine(t, meId)) : floor;
   const firstName = (me?.full_name || "").split(" ")[0];
   const role = currentRole();
+  useStaffThemeRoot();
 
   const header = (
     <header className="flex flex-none flex-wrap items-center gap-3 border-b border-guest-line bg-tablio-card px-4 py-3">
@@ -145,6 +148,7 @@ export default function WaiterDashboard() {
           </Link>
         )}
       </nav>
+      <ThemeToggle />
       <button
         onClick={() => {
           logout();
@@ -207,7 +211,7 @@ export default function WaiterDashboard() {
         {tab === "tables" && (
           <div className="flex flex-col gap-3">
             {hero && (
-              <div className="flex flex-col gap-3 rounded-xl bg-status-ready p-4 text-white">
+              <div className="flex flex-col gap-3 rounded-xl bg-status-ready p-4 text-tablio-on">
                 <button onClick={() => setSelectedId(hero.table.id)} className="text-left">
                   <span className="block font-serif tracking-[-0.015em] text-xl font-medium">Tavolina {hero.table.number} · ushqimi gati</span>
                   <span className="block text-sm opacity-90">{hero.detail}</span>
@@ -256,7 +260,7 @@ export default function WaiterDashboard() {
 
 function Badge({ n }: { n: number }) {
   return (
-    <span aria-label={`${n} të reja`} className="flex h-6 min-w-6 items-center justify-center rounded-full bg-status-alert px-1.5 text-xs font-semibold text-white">
+    <span aria-label={`${n} të reja`} className="flex h-6 min-w-6 items-center justify-center rounded-full bg-status-alert px-1.5 text-xs font-semibold text-tablio-on">
       {n}
     </span>
   );
@@ -331,10 +335,10 @@ function FloorMap({
 /* ------------------------------------------------------------------ notifications */
 
 const KIND_CHIP: Record<string, string> = {
-  ready: "bg-status-ready text-white",
-  waiter: "bg-status-alert text-white",
-  water: "bg-status-alert text-white",
-  bill: "bg-status-bill text-white",
+  ready: "bg-status-ready text-tablio-on",
+  waiter: "bg-status-alert text-tablio-on",
+  water: "bg-status-alert text-tablio-on",
+  bill: "bg-status-bill text-tablio-on",
 };
 
 function Feed({ list, now, meId, onOpen, onChanged }: { list: Notice[]; now: number; meId: string | null; onOpen: (id: string) => void; onChanged: () => void }) {

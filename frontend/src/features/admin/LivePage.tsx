@@ -1,12 +1,14 @@
 /* Manager's live floor: today vs the same weekday last week, tables right now, staff on shift,
  * longest-waiting orders, kitchen per station – and quick actions (sold out, reassign, pause). */
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { api } from "../../lib/api";
 import { useSlug } from "../../lib/tenant";
 import { useTenant } from "../../lib/tenantConfig";
 import type { Category } from "../tablet/types";
 import {
+  SQ_WEEKDAYS,
+  sqDay,
   Avatar,
   Card,
   Empty,
@@ -29,10 +31,10 @@ import {
   useNow,
 } from "../staff/kit";
 import type { FloorTable, LiveBoard, SeriesPoint } from "../staff/types";
+import { CountUp } from "../staff/live";
 import { Page } from "./AdminShell";
 
 const ROLE = { owner: "Pronar", manager: "Menaxher", waiter: "Kamarier", kitchen: "Kuzhinë" } as Record<string, string>;
-const DAY = new Intl.DateTimeFormat("sq-AL", { weekday: "long", day: "numeric", month: "long" });
 
 /** "▲ 9% nga e shtuna e kaluar" – null when there is nothing to compare with. */
 export function change(now: number, before: number): { pct: number; up: boolean } | null {
@@ -60,7 +62,7 @@ export default function LivePage() {
   const [modal, setModal] = useState<null | "soldout" | "reassign" | "pause">(null);
 
   const b = board.data;
-  const weekday = DAY.formatToParts(new Date()).find((p) => p.type === "weekday")?.value ?? "";
+  const weekday = SQ_WEEKDAYS[new Date().getDay()];
   const waitersOn = b?.staff.filter((s) => s.online && s.role === "waiter").length ?? 0;
   const kitchenOn = b?.staff.filter((s) => s.online && s.role === "kitchen").length ?? 0;
 
@@ -70,7 +72,7 @@ export default function LivePage() {
       badge={<LivePill conn={conn} />}
       sub={
         <>
-          {DAY.format(new Date())}
+          {sqDay(new Date())}
           {b && ` · ${waitersOn} kamarierë dhe ${kitchenOn} në kuzhinë në turn`}
         </>
       }
@@ -101,7 +103,7 @@ export default function LivePage() {
       ) : (
         <>
           {b.latest_closure && (
-            <div className="flex flex-wrap items-center gap-3 rounded-xl bg-guest-ink px-4 py-3 text-white">
+            <div className="flex flex-wrap items-center gap-3 rounded-xl bg-guest-ink px-4 py-3 text-tablio-on">
               <span className="rounded-full bg-tablio-olive px-3 py-1 text-sm font-semibold text-tablio-olive-ink">Sapo ndodhi</span>
               <span className="flex-1 text-[15px] font-semibold md:text-base">
                 Tavolina {b.latest_closure.table_number ?? "?"} pagoi {money(b.latest_closure.total)}
@@ -109,7 +111,7 @@ export default function LivePage() {
                 {b.latest_closure.minutes !== null && ` · ulur ${b.latest_closure.minutes} min`}
                 {b.latest_closure.rating !== null && ` · ${"★".repeat(b.latest_closure.rating)}`}
               </span>
-              <span className="text-sm text-white/60">
+              <span className="text-sm text-tablio-on/60">
                 {b.latest_closure.by && `${b.latest_closure.by} · `}
                 {hhmm(b.latest_closure.closed_at)}
               </span>
@@ -117,8 +119,8 @@ export default function LivePage() {
           )}
 
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            <Kpi label="Të ardhurat sot" value={money(b.today.revenue)} delta={change(b.today.revenue, b.last_week.revenue)} versus={`nga ${weekday} e kaluar`} />
-            <Kpi label="Porosi sot" value={String(b.today.orders)} foot={`mesatarja ${money(b.today.avg_order)}`} delta={change(b.today.orders, b.last_week.orders)} versus="" />
+            <Kpi label="Të ardhurat sot" value={<CountUp value={b.today.revenue} format={money} />} delta={change(b.today.revenue, b.last_week.revenue)} versus={`nga ${weekday} e kaluar`} />
+            <Kpi label="Porosi sot" value={<CountUp value={b.today.orders} />} foot={`mesatarja ${money(b.today.avg_order)}`} delta={change(b.today.orders, b.last_week.orders)} versus="" />
             <Kpi
               label="Koha mesatare e porosisë"
               value={minSec(b.today.kitchen_min)}
@@ -150,7 +152,7 @@ export default function LivePage() {
                       </span>
                     </span>
                     {s.online ? (
-                      <Pill className="bg-[#E1E7D8] text-[#4E6B45]">{s.role === "kitchen" ? "Në punë" : "Në sallë"}</Pill>
+                      <Pill className="bg-status-ready-tint text-status-ready-deep">{s.role === "kitchen" ? "Në punë" : "Në sallë"}</Pill>
                     ) : (
                       <span className="text-xs text-guest-faint">{s.last_seen_at ? `parë ${hhmm(s.last_seen_at)}` : "jo sot"}</span>
                     )}
@@ -176,7 +178,7 @@ export default function LivePage() {
                           <span className="min-w-0 flex-1 truncate">
                             <b>T{w.table_number ?? "?"}</b> <span className="text-guest-muted">· {w.summary}</span>
                           </span>
-                          <Pill className={late ? "bg-status-alert text-white" : warn ? "bg-status-preparing text-guest-ink" : "bg-guest-chip"}>{Math.floor(w.minutes)} min</Pill>
+                          <Pill className={late ? "bg-status-alert text-tablio-on" : warn ? "bg-status-preparing text-guest-ink" : "bg-guest-chip"}>{Math.floor(w.minutes)} min</Pill>
                         </div>
                         <div className="mt-1.5 h-1.5 rounded-full bg-guest-chip">
                           <div
@@ -196,7 +198,7 @@ export default function LivePage() {
                   <li key={s.code} className="flex items-center gap-3 border-b border-guest-line py-2.5 last:border-0">
                     <span className="flex-1 font-semibold">{s.name}</span>
                     <span className="text-sm text-guest-muted">{s.queue} në radhë</span>
-                    <Pill className={s.avg_min !== null && s.avg_min > b.ticket_target_min ? "bg-[#F3E6CC] text-[#8A5A12]" : "bg-[#E1E7D8] text-[#4E6B45]"}>
+                    <Pill className={s.avg_min !== null && s.avg_min > b.ticket_target_min ? "bg-status-preparing-tint text-status-preparing-deep" : "bg-status-ready-tint text-status-ready-deep"}>
                       {s.avg_min === null ? "–" : `${s.avg_min.toFixed(1).replace(".", ",")} min`}
                     </Pill>
                   </li>
@@ -230,7 +232,7 @@ function Kpi({
   warn,
 }: {
   label: string;
-  value: string;
+  value: ReactNode;
   foot?: string;
   delta?: { pct: number; up: boolean } | null;
   versus?: string;
@@ -247,11 +249,11 @@ function Kpi({
         </div>
       )}
       {delta !== undefined && delta !== null && (
-        <p className={`text-sm font-semibold ${delta.up ? "text-[#4E6B45]" : "text-status-alert"}`}>
+        <p className={`text-sm font-semibold ${delta.up ? "text-status-ready-deep" : "text-status-alert"}`}>
           {delta.up ? "▲" : "▼"} {delta.pct}% {versus}
         </p>
       )}
-      {foot && <p className={`text-sm ${warn ? "font-semibold text-[#8A5A12]" : "text-guest-muted"}`}>{foot}</p>}
+      {foot && <p className={`text-sm ${warn ? "font-semibold text-status-preparing-deep" : "text-guest-muted"}`}>{foot}</p>}
     </section>
   );
 }
@@ -296,7 +298,7 @@ function HourBars({ points }: { points: SeriesPoint[] }) {
           <div key={p.label} className="flex h-full flex-1 flex-col justify-end" title={`${p.label}:00 · sot ${money(p.revenue)} · java e kaluar ${money(p.compare ?? 0)}`}>
             <div className="flex h-full items-end gap-0.5">
               <div className={`flex-1 rounded-t ${Number(p.label) === nowHour ? "bg-tablio-olive" : "bg-guest-ink"}`} style={{ height: `${(p.revenue / max) * 100}%` }} />
-              <div className="flex-1 rounded-t bg-[#CFC5B8]" style={{ height: `${((p.compare ?? 0) / max) * 100}%` }} />
+              <div className="flex-1 rounded-t bg-tablio-line-strong" style={{ height: `${((p.compare ?? 0) / max) * 100}%` }} />
             </div>
             <span className="mt-1 text-center text-[11px] text-guest-muted">{p.label}</span>
           </div>
@@ -308,7 +310,7 @@ function HourBars({ points }: { points: SeriesPoint[] }) {
           Sot (€)
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-sm bg-[#CFC5B8]" />
+          <span className="h-2.5 w-2.5 rounded-sm bg-tablio-line-strong" />
           Java e kaluar
         </span>
       </figcaption>
@@ -425,7 +427,7 @@ function PauseModal({ tables, onClose, onDone }: { tables: FloorTable[]; onClose
       <h3 className="mb-2 mt-4 text-sm font-semibold uppercase tracking-wider text-guest-muted">Tavolina</h3>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {[...tables].sort((a, b) => a.number - b.number).map((t) => (
-          <div key={t.id} className={`flex items-center gap-2 rounded-xl border p-2.5 ${t.ordering_paused ? "border-status-alert bg-[#F3DED6]" : "border-guest-line"}`}>
+          <div key={t.id} className={`flex items-center gap-2 rounded-xl border p-2.5 ${t.ordering_paused ? "border-status-alert bg-status-alert-tint" : "border-guest-line"}`}>
             <span className="flex-1 font-serif tracking-[-0.015em] font-medium">T{t.number}</span>
             <Toggle
               on={!t.ordering_paused}

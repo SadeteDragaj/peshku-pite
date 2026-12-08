@@ -102,7 +102,7 @@ describe("ReportsPage", () => {
     expect(deltas[0]).toContain("▲ 20% nga periudha e kaluar"); // revenue 100 → 120
     expect(deltas[2]).toContain("▲ 20%"); // avg 10 → 12
     expect(deltas[3]).toContain("▼ 10%"); // kitchen 10 → 9 min: faster
-    expect(screen.getAllByTestId("delta")[3].className).toContain("4E6B45"); // faster is good (sage)
+    expect(screen.getAllByTestId("delta")[3].className).toContain("status-ready-deep"); // faster is good (sage)
     expect(screen.getByText("Qebapa")).toBeTruthy();
     expect(screen.getByLabelText("e premte, ora 20: 6 porosi")).toBeTruthy();
 

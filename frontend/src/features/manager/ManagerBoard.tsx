@@ -49,7 +49,7 @@ function useLoad<T>(path: string, deps: unknown[]) {
 
 export function Card({ title, aside, children, className = "" }: { title?: string; aside?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={`flex min-w-0 flex-col gap-3 rounded-[22px] border border-guest-line bg-tablio-card p-4 md:p-5 ${className}`}>
+    <section className={`flex min-w-0 animate-enter flex-col gap-3 rounded-[18px] border border-tablio-line/70 bg-tablio-card p-4 shadow-[0_1px_2px_rgb(var(--t-shadow)/.04)] md:p-5 ${className}`}>
       {title && (
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="font-serif tracking-[-0.015em] text-xl font-medium">{title}</h2>
@@ -63,15 +63,15 @@ export function Card({ title, aside, children, className = "" }: { title?: strin
 
 export function ErrorNote({ text }: { text: string | null }) {
   if (!text) return null;
-  return <p role="alert" className="rounded-xl bg-[#F3DED6] px-4 py-3 text-sm font-semibold text-status-alert">{text}</p>;
+  return <p role="alert" className="rounded-xl bg-status-alert-tint px-4 py-3 text-sm font-semibold text-status-alert">{text}</p>;
 }
 
 function Stat({ label, value, sub, hero = false }: { label: string; value: string; sub?: string; hero?: boolean }) {
   return (
-    <div className={`flex flex-col gap-1 rounded-[18px] p-4 ${hero ? "bg-guest-ink text-white" : "border border-guest-line bg-tablio-card"}`}>
-      <span className={`text-sm font-semibold ${hero ? "text-[#B8C9AE]" : "text-guest-muted"}`}>{label}</span>
+    <div className={`flex flex-col gap-1 rounded-[18px] p-4 ${hero ? "bg-guest-ink text-tablio-on" : "border border-guest-line bg-tablio-card"}`}>
+      <span className={`text-sm font-semibold ${hero ? "text-tablio-on/70" : "text-guest-muted"}`}>{label}</span>
       <span className={`font-serif tracking-[-0.015em] font-medium tabular-nums ${hero ? "text-[36px] leading-none md:text-[44px]" : "text-[24px] leading-tight md:text-[28px]"}`}>{value}</span>
-      {sub && <span className={`text-sm ${hero ? "text-[#DFE6D5]" : "text-guest-muted"}`}>{sub}</span>}
+      {sub && <span className={`text-sm ${hero ? "text-tablio-on/80" : "text-guest-muted"}`}>{sub}</span>}
     </div>
   );
 }
@@ -120,7 +120,7 @@ export function Staff({ tick }: { tick: number }) {
         <div className="flex flex-col">
           {list.map((m) => (
             <div key={m.id} className={`flex flex-wrap items-center gap-3 border-t border-guest-line py-3 first:border-t-0 ${m.active ? "" : "opacity-60"}`}>
-              <span className="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-[#E1E7D8] font-serif tracking-[-0.015em] text-lg font-medium text-[#4E6B45]">
+              <span className="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-status-ready-tint font-serif tracking-[-0.015em] text-lg font-medium text-status-ready-deep">
                 {(m.full_name || m.email)[0]?.toUpperCase()}
               </span>
               <span className="flex min-w-[180px] flex-1 flex-col">
@@ -144,14 +144,14 @@ export function Staff({ tick }: { tick: number }) {
                         if (window.confirm(`Ta heq ${m.full_name || m.email}? Nuk do të mund të hyjë më; tavolinat e tij/saj lirohen.`))
                           void act(() => api.del(`/manager/staff/${m.id}`));
                       }}
-                      className="h-11 rounded-xl bg-[#F3DED6] px-4 font-semibold text-status-alert"
+                      className="h-11 rounded-xl bg-status-alert-tint px-4 font-semibold text-status-alert"
                     >
                       Hiq
                     </button>
                   )}
                 </>
               ) : (
-                <button onClick={() => act(() => api.patch(`/manager/staff/${m.id}`, { active: true }))} className="h-11 rounded-xl bg-[#E1E7D8] px-4 font-semibold text-[#4E6B45]">
+                <button onClick={() => act(() => api.patch(`/manager/staff/${m.id}`, { active: true }))} className="h-11 rounded-xl bg-status-ready-tint px-4 font-semibold text-status-ready-deep">
                   Rikthe
                 </button>
               )}
@@ -458,7 +458,7 @@ export function Tables({ tick }: { tick: number }) {
             <button
               onClick={() => pause(t)}
               aria-pressed={t.ordering_paused}
-              className={`h-10 rounded-xl text-sm font-semibold ${t.ordering_paused ? "bg-[#F3DED6] text-status-alert" : "bg-guest-bg text-guest-muted"}`}
+              className={`h-10 rounded-xl text-sm font-semibold ${t.ordering_paused ? "bg-status-alert-tint text-status-alert" : "bg-guest-bg text-guest-muted"}`}
             >
               {t.ordering_paused ? "Porositë të ndalura · Rihap" : "Ndal porositë"}
             </button>
@@ -541,7 +541,7 @@ export function Reviews() {
               ) : (
                 <div className="flex flex-wrap gap-2">
                   {r.top_tags.map((t) => (
-                    <span key={t.tag} className="rounded-full bg-[#E1E7D8] px-3 py-1.5 text-sm font-semibold text-guest-ink">
+                    <span key={t.tag} className="rounded-full bg-status-ready-tint px-3 py-1.5 text-sm font-semibold text-guest-ink">
                       {t.tag} <span className="text-guest-muted">· {t.count}</span>
                     </span>
                   ))}

@@ -202,7 +202,7 @@ export default function TablesPage() {
                         <span className="flex flex-wrap items-center gap-1.5">
                           {state && <Pill className={`${TABLE_STATE[state].pill} !py-0.5 !text-xs`}>{TABLE_STATE[state].label}</Pill>}
                           {tab === "all" && zoneName(t.zone_id) && <span className="text-xs text-guest-muted">{zoneName(t.zone_id)}</span>}
-                          {t.ordering_paused && <Pill className="!py-0.5 !text-xs bg-[#F3E6CC] text-[#8A5A12]">Pauzë</Pill>}
+                          {t.ordering_paused && <Pill className="!py-0.5 !text-xs bg-status-preparing-tint text-status-preparing-deep">Pauzë</Pill>}
                         </span>
                       </button>
                     </li>
@@ -300,7 +300,7 @@ function ZoneTabs({
   };
 
   const tabCls = (on: boolean) =>
-    `h-10 flex-none rounded-xl px-3.5 text-[15px] font-semibold ${on ? "bg-guest-ink text-white" : "border border-guest-line bg-tablio-card hover:bg-guest-bg"}`;
+    `h-10 flex-none rounded-xl px-3.5 text-[15px] font-semibold ${on ? "bg-guest-ink text-tablio-on" : "border border-guest-line bg-tablio-card hover:bg-guest-bg"}`;
 
   return (
     <div className="mb-4 flex flex-col gap-3">
