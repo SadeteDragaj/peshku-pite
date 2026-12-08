@@ -7,6 +7,7 @@
     python -m app.cli set-active kafe-terra off
     python -m app.cli check-tenant kafe-terra
     python -m app.cli sync-assets
+    python -m app.cli import-menu salt menus/salt.json   (adds missing categories and dishes only)
 
 ``add-tenant`` inserts the ``tenants`` row, creates the owner with a temporary password (printed
 once – they change it after signing in) and the uploads folder ``MEDIA_ROOT/<tenant id>/`` for
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import re
 import shutil
 import sys
@@ -26,11 +28,11 @@ from sqlalchemy import select
 
 import app.models  # noqa: F401  (every model registered)
 from app.core.config import settings
-from app.core.tenant import system_scope
+from app.core.tenant import TenantContext, system_scope, tenant_scope
 from app.core.tenant_config import FEATURE_KEYS, Features, TenantSettings, read_features, read_settings
 from app.db.session import async_session
 from app.models.tenant import Tenant
-from app.services import tenants, theme
+from app.services import menu_import, tenants, theme
 from app.services.tenants import media_dir
 
 HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -174,6 +176,25 @@ async def check_tenant(args: argparse.Namespace) -> None:
     print("\n".join(f"  ! {p}" for p in problems) or "  OK")
 
 
+async def import_menu(args: argparse.Namespace) -> None:
+    try:
+        data = json.loads(Path(args.file).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise CliError(f"cannot read {args.file}: {e}") from e
+    async with async_session() as db:
+        with system_scope():
+            tenant = (await db.execute(select(Tenant).where(Tenant.slug == args.slug))).scalar_one_or_none()
+        if tenant is None:
+            raise CliError(f"no tenant {args.slug!r}")
+        with tenant_scope(TenantContext(tenant_id=tenant.id, slug=tenant.slug, timezone=tenant.time_zone)):
+            try:
+                report = await menu_import.import_menu(db, data)
+            except ValueError as e:  # pydantic ValidationError is a ValueError
+                raise CliError(f"{args.file}: nothing imported – {e}") from e
+    print(f"{tenant.name}: {len(report.categories_added)} categories and {report.items_added} dishes added"
+          f", {report.items_kept} already there (left as they were)")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -201,6 +222,10 @@ def build_parser() -> argparse.ArgumentParser:
     chk.add_argument("slug")
 
     sub.add_parser("sync-assets", help="copy tenant_assets/<slug>/ into each tenant's uploads folder")
+
+    imp = sub.add_parser("import-menu", help="add a menu from a JSON file (never changes existing dishes)")
+    imp.add_argument("slug")
+    imp.add_argument("file")
     return parser
 
 
@@ -210,6 +235,7 @@ def main(argv: list[str] | None = None) -> int:
         "add-tenant": add_tenant,
         "set-active": set_active,
         "check-tenant": check_tenant,
+        "import-menu": import_menu,
     }
     try:
         if args.command == "sync-assets":

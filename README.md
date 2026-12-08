@@ -234,6 +234,18 @@ and its path into `tenants.logo_url` – restaurants can't change their look the
 Other commands: `set-active <slug> on|off`, `check-tenant <slug>`, `sync-assets` (copies
 `backend/tenant_assets/<slug>/` into that tenant's uploads, never overwriting – also done at start).
 
+**Loading a client's printed menu**: write it as `backend/menus/<slug>.json` (categories → dishes
+with Albanian and English names/descriptions, price, sizes, option groups, signature/popular,
+allergens – see `app/services/menu_import.py` and `menus/salt.json`), then
+
+```bash
+docker compose exec backend python -m app.cli import-menu <slug> menus/<slug>.json
+```
+
+The whole file is checked first (nothing written if any dish is wrong). It only adds: categories
+and dishes already there (matched by name) are left exactly as the owner has them, so running it
+twice adds nothing. Photos are added afterwards in the menu manager.
+
 **With plain SQL** (e.g. from a database console). Hash the password first:
 
 ```bash

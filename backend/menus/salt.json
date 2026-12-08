@@ -1,0 +1,993 @@
+{
+ "categories": [
+  {
+   "name": "Antipasta",
+   "name_en": "Appetizers",
+   "items": [
+    {
+     "name": "Edamame",
+     "name_en": "Edamame",
+     "description": "me kripë Maldon",
+     "description_en": "with Maldon salt",
+     "price": 5.5
+    },
+    {
+     "name": "Spicy Edamame",
+     "name_en": "Spicy Edamame",
+     "description": "djathë parmixhano, peperoncino",
+     "description_en": "parmigiano cheese, peperoncino",
+     "price": 6.5,
+     "allergens": [
+      "spicy"
+     ]
+    },
+    {
+     "name": "Marinated Anchovies",
+     "name_en": "Marinated Anchovies",
+     "description": "domate të karamelizuara, jalapeño",
+     "description_en": "candied tomatoes, jalapeño",
+     "price": 6.5
+    },
+    {
+     "name": "Crispy Squid",
+     "name_en": "Crispy Squid",
+     "description": "salcë chipotle, lime",
+     "description_en": "chipotle sauce, lime",
+     "price": 9.9
+    },
+    {
+     "name": "Fried Feta Cheese",
+     "name_en": "Fried Feta Cheese",
+     "description": "susam, mjaltë, fara djegëse, trumzë",
+     "description_en": "sesame, honey, chili seeds, thyme",
+     "price": 7.5
+    },
+    {
+     "name": "Miso Soup",
+     "name_en": "Miso Soup",
+     "description": "me tofu, wakame, ton bonito, qepë të njoma",
+     "description_en": "with tofu cheese, wakame, baby bonito tuna, spring onions",
+     "price": 6.5
+    },
+    {
+     "name": "Classic Guacamole",
+     "name_en": "Classic Guacamole",
+     "description": "avokado, domate, qepë e kuqe, koriandër, tostada krokante, jalapeño",
+     "description_en": "avocado, tomato, red onion, coriander, crispy tostada, jalapeño",
+     "price": 7.5
+    },
+    {
+     "name": "Fish And Shrimp Gyoza",
+     "name_en": "Fish And Shrimp Gyoza",
+     "description": "xhenxhefil, hudhër, lakër, sake, qepë e njomë, salcë ponzu",
+     "description_en": "ginger, garlic, cabbage, sake, green onion, ponzu sauce",
+     "price": 11.9
+    },
+    {
+     "name": "Truffle Beef Gyoza",
+     "name_en": "Truffle Beef Gyoza",
+     "description": "jalapeño, qepë e njomë, karotë, vaj tartufi, salcë ponzu, tartuf i freskët",
+     "description_en": "jalapeño, green onion, carrot, truffle oil, ponzu sauce, fresh truffle",
+     "price": 13.9
+    },
+    {
+     "name": "Chicken Karaage",
+     "name_en": "Chicken Karaage",
+     "description": "kërpudha pioppino, salcë ninniku shoyu",
+     "description_en": "pioppino mushroom, ninniku shoyu dare",
+     "price": 9.9
+    }
+   ]
+  },
+  {
+   "name": "Sallata",
+   "name_en": "Salads",
+   "items": [
+    {
+     "name": "Burrata",
+     "name_en": "Burrata",
+     "description": "domate qershi, vaj ulliri ekstra i virgjër, vaj borziloku",
+     "description_en": "cherry tomato, extra virgin olive oil, basil oil",
+     "price": 9.9
+    },
+    {
+     "name": "Salmon And Shrimp",
+     "name_en": "Salmon And Shrimp",
+     "description": "avokado, sallatë e përzier, domate qershi, rrepkë e kuqe, krostini me rikota, piper i kuq i grirë",
+     "description_en": "avocado, mix of greens, cherry tomatoes, red radish, ricotta crostini, red pepper flakes",
+     "price": 14.9
+    },
+    {
+     "name": "Caesar Salad",
+     "name_en": "Caesar Salad",
+     "description": "fileto pule, misër, marule romane, krutona, salcë Caesar",
+     "description_en": "chicken fillet, corn, romaine lettuce, croutons, Caesar dressing",
+     "price": 8.9
+    },
+    {
+     "name": "Kale Salad",
+     "name_en": "Kale Salad",
+     "description": "patate të ëmbla, qiqra krokante, avokado, salcë mjalti me mustardë, fara kungulli, boronica të thata, parmixhano",
+     "description_en": "sweet potatoes, crispy chickpeas, avocado, honey mustard dressing, pumpkin seeds, dried cranberries, parmesan",
+     "price": 9.9
+    },
+    {
+     "name": "Beet Salad",
+     "name_en": "Beet Salad",
+     "description": "panxhar i pjekur, spinaq, arra të karamelizuara, salcë balsamike, djathë feta, shegë",
+     "description_en": "roasted beetroot, spinach, caramelized walnuts, balsamic dressing, shaved feta cheese, pomegranate",
+     "price": 10.9
+    }
+   ]
+  },
+  {
+   "name": "Të ftohta",
+   "name_en": "Cold",
+   "items": [
+    {
+     "name": "Salt Cold Platter",
+     "name_en": "Salt Cold Platter",
+     "description": "vongole, peshk i gjallë, langustina, karkaleca të kuq, trio ceviche, mignonette",
+     "description_en": "vongole, raw fish, langoustines, red shrimp, ceviche trio, mignonettes",
+     "price": 45
+    },
+    {
+     "name": "Salmon Carpaccio",
+     "name_en": "Salmon Carpaccio",
+     "description": "kopër, rrepkë e kuqe, soja, susam, lajthi",
+     "description_en": "fennel, red radish, soya, sesame, hazelnut",
+     "price": 14.5
+    },
+    {
+     "name": "Seabass Carpaccio",
+     "name_en": "Seabass Carpaccio",
+     "description": "vaj ulliri ekstra i virgjër, salcë limoni, portokall, kopër, qiqërr",
+     "description_en": "extra virgin olive oil, lemon dressing, orange fillet, fennel, chives",
+     "price": 9.9
+    },
+    {
+     "name": "Salmon / Tuna Tartare",
+     "name_en": "Salmon / Tuna Tartare",
+     "description": "krem avokadoje, ponzu e tymosur, susam i pjekur, piper djegës, qiqërr",
+     "description_en": "avocado cream, smoked ponzu sauce, roasted sesame seeds, chili flakes, chives",
+     "price": 12.9,
+     "option_groups": [
+      {
+       "id": "fish",
+       "name": "Peshku",
+       "name_en": "Fish",
+       "required": true,
+       "max": 1,
+       "options": [
+        {
+         "id": "salmon",
+         "name": "Salmon",
+         "name_en": "Salmon",
+         "price": 0
+        },
+        {
+         "id": "tuna",
+         "name": "Tuna",
+         "name_en": "Tuna",
+         "price": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Veracruz Ceviche",
+     "name_en": "Veracruz Ceviche",
+     "description": "levrek, avokado, ullinj, jalapeño, koriandër, qepë, kaperi, patate e ëmbël",
+     "description_en": "seabass, avocado, olive, jalapeño, coriander, onions, capers, sweet potato",
+     "price": 13.9
+    },
+    {
+     "name": "Beef Tartare",
+     "name_en": "Beef Tartare",
+     "description": "selino, kastravec turshi, majdanoz, e verdhë veze, mustardë Dijon, bukë krokante, parmixhano",
+     "description_en": "celery, pickled cucumber, parsley, egg yolk, Dijon mustard, crispy bread, Parmigiano",
+     "price": 11.9
+    },
+    {
+     "name": "Beef Carpaccio",
+     "name_en": "Beef Carpaccio",
+     "description": "fileto angus, salcë me vaj tartufi, thërrime buke me hudhër, tartuf i freskët sipër",
+     "description_en": "fileto angus, truffle oil dressing, garlic breadcrumbs, fresh truffles on top",
+     "price": 16.9
+    }
+   ]
+  },
+  {
+   "name": "Të ftohta signature",
+   "name_en": "Signature cold",
+   "items": [
+    {
+     "name": "Truffle Sashimi",
+     "name_en": "Truffle Sashimi",
+     "description": "salmon, ton, ponzu, tartuf i freskët, havjar, qepë të njoma",
+     "description_en": "salmon, tuna, ponzu, fresh truffle, caviar, spring onions",
+     "price": 18.5,
+     "is_signature": true
+    },
+    {
+     "name": "Trio Ceviche",
+     "name_en": "Trio Ceviche",
+     "description": "levrek me leche de tigre, karkaleca me ají amarillo, salmon, qepë e kuqe, koriandër, patate e ëmbël, misër, kumkuat",
+     "description_en": "seabass with leche de tigre, shrimp with ají amarillo, salmon, red onions, coriander, sweet potato, corn, kumquats",
+     "price": 23.9,
+     "is_signature": true
+    }
+   ]
+  },
+  {
+   "name": "Rolle signature",
+   "name_en": "Signature rolls",
+   "items": [
+    {
+     "name": "Hot Night Roll",
+     "name_en": "Hot Night Roll",
+     "description": "karkaleca tempura, avokado sipër, kastravec, salcë ngjale, salcë bang, havjar lumpfish",
+     "description_en": "shrimp tempura, avocado on top, cucumber, eel sauce, bang sauce, lumpfish roe",
+     "price": 13.5,
+     "is_signature": true
+    },
+    {
+     "name": "Salt Roll",
+     "name_en": "Salt Roll",
+     "description": "salmon i pjekur lehtë sipër, surimi, susam, avokado, salcë teriyaki, bang bang, ikura, jalapeño",
+     "description_en": "seared salmon on top, surimi, sesame, avocado, teriyaki sauce, bang bang, ikura, jalapeño",
+     "price": 14.5,
+     "is_signature": true,
+     "is_popular": true
+    },
+    {
+     "name": "Lobster Roll (6)",
+     "name_en": "Lobster Roll (6)",
+     "description": "karavidhe Maine, avokado, ponzu yuzu-chili, patate fingerling krokante, palcë me gjalpë djegës, karkaleca tempura, shparg",
+     "description_en": "maine lobster, avocado, yuzu-chili ponzu, crispy fingerling, chili butter bone marrow, tempura shrimps, asparagus",
+     "price": 35,
+     "is_signature": true
+    },
+    {
+     "name": "Surf and Turf Roll",
+     "name_en": "Surf and Turf Roll",
+     "description": "mish wagyu, langustina tempura, avokado tempura, kastravec, salcë teriyaki, çipsa parmixhano, ikura",
+     "description_en": "wagyu beef, langoustine tempura, avocado tempura, cucumber, teriyaki sauce, Parmigiano chips, ikura",
+     "price": 39,
+     "is_signature": true
+    },
+    {
+     "name": "Unagi & Foie Gras Roll",
+     "name_en": "Unagi & Foie Gras Roll",
+     "description": "karkaleca tempura, avokado, susam, ngjalë kabayaki, salcë ngjale, Philadelphia, qiqërr",
+     "description_en": "shrimp tempura, avocado, sesame, eel kabayaki, eel sauce, Philadelphia, chives",
+     "price": 24,
+     "is_signature": true
+    },
+    {
+     "name": "Vegetable King Roll",
+     "name_en": "Vegetable King Roll",
+     "description": "kërpudha porcini, shqeme, avokado, mango, karotë, shparg, majonezë wasabi",
+     "description_en": "porcini mushroom, cashew, avocado, mango, carrot, asparagus, wasabi mayo",
+     "price": 11.9,
+     "is_signature": true,
+     "allergens": [
+      "vegetarian"
+     ]
+    },
+    {
+     "name": "Ebi Lovers Roll (6)",
+     "name_en": "Ebi Lovers Roll (6)",
+     "description": "guacamole klasike, topa karkalecash tempura, avokado, tobiko, salcë ngjale, majonezë ponzu",
+     "description_en": "guacamole classic, shrimp tempura balls, avocado, tobiko, eel sauce, ponzu mayo",
+     "price": 14.5,
+     "is_signature": true
+    },
+    {
+     "name": "Geisha Roll (6)",
+     "name_en": "Geisha Roll (6)",
+     "description": "salmon tempura, avokado, Philadelphia, tobiko, fiston, bang bang, susam, qepë e njomë, salcë ngjale",
+     "description_en": "salmon tempura, avocado, Philadelphia, tobiko, scallops, bang bang, sesame seeds, spring onion, eel sauce",
+     "price": 27,
+     "is_signature": true
+    },
+    {
+     "name": "Cali Feel Roll",
+     "name_en": "Cali Feel Roll",
+     "description": "fetë salmoni, avokado, Philadelphia, tartare salmoni pikant sipër",
+     "description_en": "salmon slice, avocado, Philadelphia, spicy salmon tartare on top",
+     "price": 15.5,
+     "is_signature": true
+    },
+    {
+     "name": "Truffle Fried Roll",
+     "name_en": "Truffle Fried Roll",
+     "description": "tartare salmoni e marinuar me majonezë ponzu pikante, tartuf i freskët, qiqërr",
+     "description_en": "salmon tartare marinated with spicy ponzu mayo, fresh truffles, chives",
+     "price": 16.9,
+     "is_signature": true
+    },
+    {
+     "name": "Volcano Roll",
+     "name_en": "Volcano Roll",
+     "description": "fiston të pjekur, karkaleca dhe salmon, majonezë masago, salcë ngjale, majonezë ponzu, qepë e njomë",
+     "description_en": "baked scallops, shrimp and salmon, masago mayo, eel sauce, ponzu mayo, spring onion",
+     "price": 18.5,
+     "is_signature": true
+    },
+    {
+     "name": "Spicy Shrimp Roll",
+     "name_en": "Spicy Shrimp Roll",
+     "description": "majonezë pikante, avokado, susam, mango",
+     "description_en": "spicy mayonnaise, avocado, sesame, mango",
+     "price": 13.5,
+     "is_signature": true,
+     "allergens": [
+      "spicy"
+     ]
+    },
+    {
+     "name": "Hawaiian Feeling Roll",
+     "name_en": "Hawaiian Feeling Roll",
+     "description": "ton, avokado, mango, majonezë pikante sipër, salcë ngjale",
+     "description_en": "tuna, avocado, mango, spicy mayo on top, eel sauce",
+     "price": 14.5,
+     "is_signature": true
+    },
+    {
+     "name": "Crazy California Roll",
+     "name_en": "Crazy California Roll",
+     "description": "gaforre blu, avokado sipër, majonezë wasabi, tartuf i freskët",
+     "description_en": "blue crab, avocado on top, wasabi mayo, fresh truffles",
+     "price": 27,
+     "is_signature": true
+    },
+    {
+     "name": "Spicy Salmon / Tuna (6)",
+     "name_en": "Spicy Salmon / Tuna (6)",
+     "description": "majonezë ponzu, avokado, sriracha, susam, tartare sipër",
+     "description_en": "ponzu mayo, avocado, sriracha, sesame, tartare on top",
+     "price": 12.9,
+     "is_signature": true,
+     "option_groups": [
+      {
+       "id": "fish",
+       "name": "Peshku",
+       "name_en": "Fish",
+       "required": true,
+       "max": 1,
+       "options": [
+        {
+         "id": "salmon",
+         "name": "Salmon",
+         "name_en": "Salmon",
+         "price": 0
+        },
+        {
+         "id": "tuna",
+         "name": "Tuna",
+         "name_en": "Tuna",
+         "price": 0
+        }
+       ]
+      }
+     ],
+     "allergens": [
+      "spicy"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Sushi speciale",
+   "name_en": "Special sushi",
+   "items": [
+    {
+     "name": "Chef's Selection Of Sushi",
+     "name_en": "Chef's Selection Of Sushi",
+     "description": "Përzgjedhja e shefit. S: 16 maki, 4 sashimi, 4 nigiri, 2 gunkan (rreth 20 min) · L: 20 maki, 6 sashimi, 6 nigiri, 4 gunkan (rreth 25 min)",
+     "description_en": "The chef's choice. S: 16 maki rolls, 4 sashimi, 4 nigiri, 2 gunkan (about 20 min) · L: 20 maki rolls, 6 sashimi, 6 nigiri, 4 gunkan (about 25 min)",
+     "price": 59,
+     "sizes": [
+      {
+       "code": "S",
+       "price": 59
+      },
+      {
+       "code": "L",
+       "price": 75
+      }
+     ],
+     "is_popular": true
+    }
+   ]
+  },
+  {
+   "name": "Nigiri, sushi & sashimi",
+   "name_en": "Nigiri, sushi & sashimi",
+   "items": [
+    {
+     "name": "Salmon",
+     "name_en": "Salmon",
+     "description": "salmon",
+     "description_en": "salmon",
+     "price": 5.5,
+     "option_groups": [
+      {
+       "id": "style",
+       "name": "Si shërbehet",
+       "name_en": "Served as",
+       "required": true,
+       "max": 1,
+       "options": [
+        {
+         "id": "nigiri",
+         "name": "Nigiri",
+         "name_en": "Nigiri",
+         "price": 0
+        },
+        {
+         "id": "sashimi",
+         "name": "Sashimi",
+         "name_en": "Sashimi",
+         "price": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Tuna",
+     "name_en": "Tuna",
+     "description": "ton",
+     "description_en": "tuna",
+     "price": 5,
+     "option_groups": [
+      {
+       "id": "style",
+       "name": "Si shërbehet",
+       "name_en": "Served as",
+       "required": true,
+       "max": 1,
+       "options": [
+        {
+         "id": "nigiri",
+         "name": "Nigiri",
+         "name_en": "Nigiri",
+         "price": 0
+        },
+        {
+         "id": "sashimi",
+         "name": "Sashimi",
+         "name_en": "Sashimi",
+         "price": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Wagyu",
+     "name_en": "Wagyu",
+     "description": "mish wagyu",
+     "description_en": "wagyu beef",
+     "price": 12,
+     "option_groups": [
+      {
+       "id": "style",
+       "name": "Si shërbehet",
+       "name_en": "Served as",
+       "required": true,
+       "max": 1,
+       "options": [
+        {
+         "id": "nigiri",
+         "name": "Nigiri",
+         "name_en": "Nigiri",
+         "price": 0
+        },
+        {
+         "id": "sashimi",
+         "name": "Sashimi",
+         "name_en": "Sashimi",
+         "price": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Scallops",
+     "name_en": "Scallops",
+     "description": "fiston",
+     "description_en": "scallops",
+     "price": 8.9,
+     "option_groups": [
+      {
+       "id": "style",
+       "name": "Si shërbehet",
+       "name_en": "Served as",
+       "required": true,
+       "max": 1,
+       "options": [
+        {
+         "id": "nigiri",
+         "name": "Nigiri",
+         "name_en": "Nigiri",
+         "price": 0
+        },
+        {
+         "id": "sashimi",
+         "name": "Sashimi",
+         "name_en": "Sashimi",
+         "price": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Red Shrimp",
+     "name_en": "Red Shrimp",
+     "description": "karkalec i kuq",
+     "description_en": "red shrimp",
+     "price": 12,
+     "option_groups": [
+      {
+       "id": "style",
+       "name": "Si shërbehet",
+       "name_en": "Served as",
+       "required": true,
+       "max": 1,
+       "options": [
+        {
+         "id": "nigiri",
+         "name": "Nigiri",
+         "name_en": "Nigiri",
+         "price": 0
+        },
+        {
+         "id": "sashimi",
+         "name": "Sashimi",
+         "name_en": "Sashimi",
+         "price": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Seabass",
+     "name_en": "Seabass",
+     "description": "levrek",
+     "description_en": "seabass",
+     "price": 6.9,
+     "option_groups": [
+      {
+       "id": "style",
+       "name": "Si shërbehet",
+       "name_en": "Served as",
+       "required": true,
+       "max": 1,
+       "options": [
+        {
+         "id": "nigiri",
+         "name": "Nigiri",
+         "name_en": "Nigiri",
+         "price": 0
+        },
+        {
+         "id": "sashimi",
+         "name": "Sashimi",
+         "name_en": "Sashimi",
+         "price": 0
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Nigiri speciale",
+   "name_en": "Special nigiri",
+   "items": [
+    {
+     "name": "Truffle Salmon Aburi",
+     "name_en": "Truffle Salmon Aburi",
+     "description": "salmon i pjekur lehtë me tartuf",
+     "description_en": "flame-seared salmon with truffle",
+     "price": 5.5
+    },
+    {
+     "name": "Seabass Aburi",
+     "name_en": "Seabass Aburi",
+     "description": "levrek i pjekur lehtë",
+     "description_en": "flame-seared seabass",
+     "price": 6.9
+    },
+    {
+     "name": "Flame Wagyu",
+     "name_en": "Flame Wagyu",
+     "description": "wagyu i pjekur në flakë",
+     "description_en": "flame-seared wagyu",
+     "price": 12
+    },
+    {
+     "name": "Tuna Foie Gras Aburi",
+     "name_en": "Tuna Foie Gras Aburi",
+     "description": "ton me foie gras, i pjekur lehtë",
+     "description_en": "tuna with foie gras, flame-seared",
+     "price": 6.5
+    },
+    {
+     "name": "Unagi Aburi",
+     "name_en": "Unagi Aburi",
+     "description": "ngjalë e pjekur lehtë",
+     "description_en": "flame-seared eel",
+     "price": 6
+    },
+    {
+     "name": "Scallops Aburi",
+     "name_en": "Scallops Aburi",
+     "description": "fiston të pjekur lehtë",
+     "description_en": "flame-seared scallops",
+     "price": 9.9
+    }
+   ]
+  },
+  {
+   "name": "Antipasta të ngrohta",
+   "name_en": "Hot starters",
+   "items": [
+    {
+     "name": "Beef Skewers",
+     "name_en": "Beef Skewers",
+     "description": "salcë yakitori, presh krokant, chimichurri, erëza, kripë Maldon",
+     "description_en": "yakitori sauce, crispy leek, chimichurri, herbs, Maldon salt",
+     "price": 12.9
+    },
+    {
+     "name": "Spicy Tenderloin",
+     "name_en": "Spicy Tenderloin",
+     "description": "bonfile angus, susam, spec djegës i kuq, soja e ëmbël",
+     "description_en": "angus beef tenderloin, sesame, red chili, sweet soy",
+     "price": 24,
+     "allergens": [
+      "spicy"
+     ]
+    },
+    {
+     "name": "Roasted Scallops (1)",
+     "name_en": "Roasted Scallops (1)",
+     "description": "gjalpë yakumi",
+     "description_en": "yakumi butter",
+     "price": 4.9
+    },
+    {
+     "name": "Mushroom Croquettes",
+     "name_en": "Mushroom Croquettes",
+     "description": "vaj tartufi, mocarela, salcë parmixhano, majdanoz",
+     "description_en": "truffle oil, mozzarella, Parmigiano sauce, parsley",
+     "price": 8.9,
+     "allergens": [
+      "vegetarian"
+     ]
+    },
+    {
+     "name": "Guacamole Shrimp Tacos",
+     "name_en": "Guacamole Shrimp Tacos",
+     "description": "karkaleca të marinuar me 5 erëza, guacamole, salcë kosi me limon dhe erëza, koriandër",
+     "description_en": "5 spices marinated shrimps, guacamole, lemon herb yogurt dip, coriander",
+     "price": 10.9
+    },
+    {
+     "name": "Brisket Tacos",
+     "name_en": "Brisket Tacos",
+     "description": "brisket i marinuar, chimichurri, qepë shallot, djathë i tymosur",
+     "description_en": "marinated brisket, chimichurri, shallots, smoked cheese",
+     "price": 10.9
+    },
+    {
+     "name": "Asado Gyudon",
+     "name_en": "Asado Gyudon",
+     "description": "oriz basmati me erëza, mish viçi i gatuar ngadalë, salcë xhenxhefili",
+     "description_en": "spiced basmati rice, slow cooked beef, ginger sauce",
+     "price": 22.9
+    },
+    {
+     "name": "Baked Sweet Potato",
+     "name_en": "Baked Sweet Potato",
+     "description": "quinoa krokante, salcë tahini me shurup panje, chimichurri, erëza të freskëta, kripë Maldon",
+     "description_en": "quinoa crisps, maple tahini dressing, chimichurri, fresh herbs, Maldon salt",
+     "price": 7.9,
+     "allergens": [
+      "vegetarian"
+     ]
+    },
+    {
+     "name": "Charcoal-Grilled Ribeye",
+     "name_en": "Charcoal-Grilled Ribeye",
+     "description": "salcë wafu, presh krokant, peperoncino",
+     "description_en": "wafu sauce, crispy leeks, peperoncino",
+     "price": 18.9
+    },
+    {
+     "name": "Josper Grilled Octopus",
+     "name_en": "Josper Grilled Octopus",
+     "description": "pure patatesh, qepë të njoma, chimichurri, quinoa krokante, lime i freskët",
+     "description_en": "potato puree, scallions, chimichurri, crispy quinoa, fresh lime",
+     "price": 16.9
+    }
+   ]
+  },
+  {
+   "name": "Tempura & të skuqura",
+   "name_en": "Tempura & fried",
+   "items": [
+    {
+     "name": "Shrimp Tempura",
+     "name_en": "Shrimp Tempura",
+     "description": "majonezë me piper sichuan",
+     "description_en": "sichuan pepper mayo",
+     "price": 11.5
+    },
+    {
+     "name": "Dynamite Shrimps",
+     "name_en": "Dynamite Shrimps",
+     "description": "salcë mjalti pikante, lëkurë lime",
+     "description_en": "spicy honey sauce, lime zest",
+     "price": 11.9,
+     "allergens": [
+      "spicy"
+     ]
+    },
+    {
+     "name": "Assorted Vegetables",
+     "name_en": "Assorted Vegetables",
+     "description": "shparg, avokado, kërpudha pioppini, salcë chipotle",
+     "description_en": "asparagus, avocado, pioppini mushroom, chipotle sauce",
+     "price": 8.9,
+     "allergens": [
+      "vegetarian"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Pasta & noodles",
+   "name_en": "Pasta & noodles",
+   "items": [
+    {
+     "name": "Beef Paccheri",
+     "name_en": "Beef Paccheri",
+     "description": "brinjë viçi e gatuar ngadalë, pasta me gjalpë, tartuf, kos i tymosur",
+     "description_en": "slow cooked short rib, butter-soaked pasta, truffle, smoked yoghurt",
+     "price": 9.9
+    },
+    {
+     "name": "Seabass Paccheri",
+     "name_en": "Seabass Paccheri",
+     "description": "ullinj, kaperi, limon, thërrime pikante, borzilok, konfit domatesh qershi, lëkurë lime",
+     "description_en": "olive, caper, lemon, spicy crumbs, basil, cherry tomato confit, lime zest",
+     "price": 12.9
+    },
+    {
+     "name": "Truffle Tagliolini",
+     "name_en": "Truffle Tagliolini",
+     "description": "Parmigiano Reggiano 24 muajsh, tartuf i freskët",
+     "description_en": "24 months Parmigiano Reggiano, fresh truffle",
+     "price": 10.9,
+     "allergens": [
+      "vegetarian"
+     ]
+    },
+    {
+     "name": "Udon Noodles",
+     "name_en": "Udon Noodles",
+     "description": "mish viçi, fileto pule, salcë udon, spec i kuq, lakër kineze, qepë të njoma",
+     "description_en": "beef, chicken fillet, udon sauce, red pepper, chinese cabbage, spring onions",
+     "price": 11
+    }
+   ]
+  },
+  {
+   "name": "Mish në robata",
+   "name_en": "Robata meat",
+   "items": [
+    {
+     "name": "Ribeye Steak Black Angus",
+     "name_en": "Ribeye Steak Black Angus",
+     "description": "Black Angus · çmimi për 100 g",
+     "description_en": "Black Angus · price per 100 g",
+     "price": 16.9
+    },
+    {
+     "name": "Ribeye Steak Local Angus",
+     "name_en": "Ribeye Steak Local Angus",
+     "description": "Angus vendor · çmimi për 100 g",
+     "description_en": "Local Angus · price per 100 g",
+     "price": 8
+    },
+    {
+     "name": "Fillet Mignon",
+     "name_en": "Fillet Mignon",
+     "description": "Angus vendor",
+     "description_en": "Local Angus",
+     "price": 21.9
+    },
+    {
+     "name": "Wagyu Ribeye",
+     "name_en": "Wagyu Ribeye",
+     "description": "Wagyu · çmimi për 100 g",
+     "description_en": "Wagyu · price per 100 g",
+     "price": 35
+    },
+    {
+     "name": "Salt Burger",
+     "name_en": "Salt Burger",
+     "description": "mish angus, salcë awaja tamanegi, provolone i tymosur, kastravec turshi, bukë shtëpie",
+     "description_en": "angus beef, awaja tamanegi sauce, smoked provolone, pickled cucumbers, homemade bread",
+     "price": 14.9,
+     "is_signature": true
+    },
+    {
+     "name": "The Cheeseburger",
+     "name_en": "The Cheeseburger",
+     "description": "majonezë tartufi, djathë brie, jalapeño turshi, bukë shtëpie",
+     "description_en": "truffle mayo, brie cheese, pickled jalapeño, homemade bread",
+     "price": 17.9
+    }
+   ]
+  },
+  {
+   "name": "Peshk & fruta deti në robata",
+   "name_en": "Robata seafood",
+   "items": [
+    {
+     "name": "Salmon Teriyaki",
+     "name_en": "Salmon Teriyaki",
+     "description": "salcë teriyaki, vaj susami, perime në robata",
+     "description_en": "teriyaki sauce, sesame oil, robata vegetables",
+     "price": 18
+    },
+    {
+     "name": "Whole Seabass",
+     "name_en": "Whole Seabass",
+     "description": "salcë domatesh të thara, spinaq, kërpudha, salcë me erëza, qiqërr",
+     "description_en": "sun-dried tomato sauce, spinach, mushrooms, spiced herb sauce, chives",
+     "price": 17.9
+    },
+    {
+     "name": "Australian Rock Lobster",
+     "name_en": "Australian Rock Lobster",
+     "description": "Yaki – karavidhe, gjalpë ponzu me shiso, lime i karamelizuar · çmimi për 100 g",
+     "description_en": "Yaki – lobster, shiso ponzu butter, caramelized lime · price per 100 g",
+     "price": 12.9
+    }
+   ]
+  },
+  {
+   "name": "Garniturë",
+   "name_en": "Sides",
+   "items": [
+    {
+     "name": "French Fries",
+     "name_en": "French Fries",
+     "description": "parmixhano, vaj tartufi, majdanoz",
+     "description_en": "Parmigiano, truffle oil, parsley",
+     "price": 4.9
+    },
+    {
+     "name": "Grilled Corn",
+     "name_en": "Grilled Corn",
+     "description": "gjalpë chipotle, lime, qiqërr, kripë Maldon",
+     "description_en": "butter chipotle, lime, chive, Maldon salt",
+     "price": 5.9
+    },
+    {
+     "name": "Robata Asparagus",
+     "name_en": "Robata Asparagus",
+     "description": "majonezë wasabi",
+     "description_en": "wasabi mayo",
+     "price": 7.5
+    },
+    {
+     "name": "Baked Oven Potatoes",
+     "name_en": "Baked Oven Potatoes",
+     "description": "paprika, kripë Maldon",
+     "description_en": "paprika, Maldon salt",
+     "price": 4.9
+    }
+   ]
+  },
+  {
+   "name": "Ëmbëlsira",
+   "name_en": "Desserts",
+   "items": [
+    {
+     "name": "Hit Me Cake",
+     "name_en": "Hit Me Cake",
+     "description": "brownie, kek çokollate, akullore lajthie, karamel i kripur",
+     "description_en": "brownie, chocolate cake, hazelnut ice cream, salted caramel",
+     "price": 11,
+     "is_signature": true
+    },
+    {
+     "name": "Salt Lava Cake",
+     "name_en": "Salt Lava Cake",
+     "description": "akullore vanilje",
+     "description_en": "vanilla ice cream",
+     "price": 7.5
+    },
+    {
+     "name": "Burnt Basque Cheesecake",
+     "name_en": "Burnt Basque Cheesecake",
+     "description": "manaferra",
+     "description_en": "berries",
+     "price": 7.9
+    },
+    {
+     "name": "Passion Coco Sphere",
+     "name_en": "Passion Coco Sphere",
+     "description": "akullore fior di latte, krem kokosi, pure frutash pasioni, sferë çokollate të bardhë, krem sifon me fruta pasioni",
+     "description_en": "fior di latte ice cream, coconut cream, passion fruit puree, white chocolate passion shell, passion fruit siphon cream",
+     "price": 8.9
+    },
+    {
+     "name": "Housemade Tiramisu",
+     "name_en": "Housemade Tiramisu",
+     "description": "pralinë lajthie",
+     "description_en": "hazelnut praline",
+     "price": 7.5
+    },
+    {
+     "name": "Traditional Pistachio Bakllava",
+     "name_en": "Traditional Pistachio Bakllava",
+     "description": "shërbehet me akullore",
+     "description_en": "served with ice cream",
+     "price": 8.9
+    },
+    {
+     "name": "Matcha Crème Brûlée",
+     "name_en": "Matcha Crème Brûlée",
+     "description": "akullore fistëku dhe reçel qershie",
+     "description_en": "pistachio ice cream and cherry jam",
+     "price": 8.5
+    },
+    {
+     "name": "Sorbetto & Ice Creams",
+     "name_en": "Sorbetto & Ice Creams",
+     "description": "",
+     "description_en": "",
+     "price": 2.5
+    },
+    {
+     "name": "Seasonal Fruit Platter",
+     "name_en": "Seasonal Fruit Platter",
+     "description": "",
+     "description_en": "",
+     "price": 14
+    },
+    {
+     "name": "Salt Deluxe Platter",
+     "name_en": "Salt Deluxe Platter",
+     "description": "pjatë e madhe ëmbëlsirash",
+     "description_en": "a large dessert platter",
+     "price": 29,
+     "sizes": [
+      {
+       "code": "S",
+       "price": 29
+      },
+      {
+       "code": "L",
+       "price": 42
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
