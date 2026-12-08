@@ -26,28 +26,29 @@ interface Props {
   waiterName?: string;
 }
 
-/** Below amber, amber, red – also different in lightness, not only hue. */
+/** Below amber, amber, terracotta – also different in lightness, not only hue. */
 export function ageBand(minutes: number, warn = 8, late = 15) {
-  if (minutes >= late) return { level: "late" as const, pill: "bg-status-alert text-white" };
-  if (minutes >= warn) return { level: "warn" as const, pill: "bg-status-preparing text-guest-ink" };
-  return { level: "ok" as const, pill: "bg-guest-chip text-guest-ink" };
+  if (minutes >= late) return { level: "late" as const, pill: "bg-kitchen-late text-kitchen-bg" };
+  if (minutes >= warn) return { level: "warn" as const, pill: "bg-kitchen-preparing text-kitchen-bg" };
+  return { level: "ok" as const, pill: "bg-kitchen-raised text-kitchen-ink" };
 }
 
 export const visibleItems = (order: Order, station = "all"): OrderItem[] =>
   station === "all" ? order.items : order.items.filter((i) => (i.station ?? "kitchen") === station);
 
 const NEXT: Partial<Record<OrderStatus, { to: OrderStatus; label: string; cls: string }>> = {
-  pending: { to: "preparing", label: "Fillo përgatitjen", cls: "bg-guest-ink text-white" },
-  preparing: { to: "ready", label: "Shëno gati", cls: "bg-[#C8F135] text-guest-ink" },
-  ready: { to: "served", label: "U shërbye", cls: "bg-white text-guest-ink border-t border-guest-line" },
+  pending: { to: "preparing", label: "Fillo përgatitjen", cls: "bg-kitchen-ink text-kitchen-bg" },
+  preparing: { to: "ready", label: "Shëno gati", cls: "bg-kitchen-ready text-kitchen-bg" },
+  ready: { to: "served", label: "U shërbye", cls: "bg-kitchen-raised text-kitchen-ink" },
 };
 
 const WATCH_LABEL: Partial<Record<OrderStatus, string>> = { pending: "Në radhë", preparing: "Në përgatitje", ready: "Gati" };
 
-const HEADER: Partial<Record<OrderStatus, string>> = {
-  pending: "bg-[#E3ECFB]",
-  preparing: "bg-white",
-  ready: "bg-[#DDF3E4]",
+/** The ticket's left edge: its state at a glance from across the kitchen. */
+const EDGE: Partial<Record<OrderStatus, string>> = {
+  pending: "before:bg-kitchen-new",
+  preparing: "before:bg-kitchen-preparing",
+  ready: "before:bg-kitchen-ready",
 };
 
 export default function OrderCard({
@@ -83,21 +84,21 @@ export default function OrderCard({
       data-testid="ticket"
       data-status={order.status}
       aria-label={`Tavolina ${table}`}
-      className={`flex flex-col overflow-hidden rounded-2xl bg-white text-guest-ink ${
-        fresh && order.status === "pending" ? "ring-4 ring-[#C8F135]" : late ? "ring-[3px] ring-status-alert" : ""
-      }`}
+      className={`relative flex flex-col overflow-hidden rounded-[20px] bg-kitchen-card text-kitchen-ink before:absolute before:inset-y-0 before:left-0 before:w-1.5 ${
+        late ? "before:bg-kitchen-late" : EDGE[order.status] ?? ""
+      } ${fresh && order.status === "pending" ? "ring-2 ring-kitchen-new" : late ? "ring-2 ring-kitchen-late" : ""}`}
     >
-      <header className={`flex items-center gap-2 px-4 py-2.5 ${fresh && order.status === "pending" ? "bg-[#F1FBD4]" : HEADER[order.status] ?? "bg-white"}`}>
-        <span className="font-display text-[28px] font-bold leading-none">T{table}</span>
+      <header className="flex items-center gap-2.5 pl-5 pr-3 pt-3">
+        <span className="font-serif text-[32px] font-medium leading-none tracking-[-0.02em]">T{table}</span>
         {fresh && order.status === "pending" && (
-          <span className="rounded-md bg-[#C8F135] px-1.5 py-0.5 text-[11px] font-extrabold tracking-wider">E RE</span>
+          <span className="label-caps rounded-full bg-kitchen-new px-2.5 py-1 !text-[10px] text-kitchen-bg">E re</span>
         )}
         <span className="flex-1" />
-        <span className={`rounded-lg px-2.5 py-1 text-[15px] font-bold tabular-nums ${order.status === "ready" ? "bg-white/80" : band.pill}`}>
+        <span className={`rounded-full px-3 py-1 text-[16px] font-bold tabular-nums ${order.status === "ready" ? "bg-kitchen-raised text-kitchen-ready" : band.pill}`}>
           {minutes} min
         </span>
       </header>
-      <div className="flex justify-between px-4 pt-1.5 text-[13px] font-semibold text-guest-muted">
+      <div className="flex justify-between pl-5 pr-4 pt-1.5 text-[13px] font-semibold text-kitchen-muted">
         <span>
           {shortId(order.id)}
           {waiterName && ` · ${waiterName}`}
@@ -106,21 +107,21 @@ export default function OrderCard({
           {done}/{items.length} gati
         </span>
       </div>
-      <ul className="flex flex-col gap-1 px-2 py-2">
+      <ul className="flex flex-col gap-1 py-2 pl-3 pr-2">
         {items.map((i) => {
           const ticked = !!i.done_at;
           const extras = [i.size, ...(i.addons ?? []).map((a) => a.name)].filter(Boolean).join(" · ");
           const canTick = canPrep && !!onToggleItem && order.status !== "ready";
           return (
-            <li key={i.id} className={`flex gap-2.5 rounded-xl px-2 py-1.5 ${ticked ? "bg-guest-bg" : ""}`}>
+            <li key={i.id} className={`flex gap-3 rounded-[14px] px-2 py-1.5 ${ticked ? "bg-kitchen-bg/60" : ""}`}>
               <button
                 role="checkbox"
                 aria-checked={ticked}
                 aria-label={`${i.quantity}× ${i.name ?? ""} gati`}
                 disabled={!canTick}
                 onClick={() => onToggleItem?.(order.id, i.id, !ticked)}
-                className={`mt-0.5 flex h-7 w-7 flex-none items-center justify-center rounded-md border-2 ${
-                  ticked ? "border-guest-ink bg-[#C8F135]" : "border-guest-faint bg-white"
+                className={`mt-0.5 flex h-8 w-8 flex-none items-center justify-center rounded-full border-2 ${
+                  ticked ? "border-kitchen-ready bg-kitchen-ready text-kitchen-bg" : "border-kitchen-faint"
                 } disabled:opacity-60`}
               >
                 {ticked && (
@@ -130,13 +131,13 @@ export default function OrderCard({
                 )}
               </button>
               <span className="flex min-w-0 flex-col gap-0.5">
-                <span className={`text-[17px] font-bold leading-snug ${ticked ? "text-guest-faint line-through" : ""}`}>
+                <span className={`text-[18px] font-bold leading-snug ${ticked ? "text-kitchen-faint line-through" : ""}`}>
                   {i.quantity}× {i.name}{" "}
-                  {station === "all" && <span className="text-xs font-semibold text-guest-muted no-underline">{stationName(i.station ?? "kitchen")}</span>}
+                  {station === "all" && <span className="text-xs font-semibold text-kitchen-muted no-underline">{stationName(i.station ?? "kitchen")}</span>}
                 </span>
-                {extras && <span className={`text-sm ${ticked ? "text-guest-faint" : "text-guest-muted"}`}>{extras}</span>}
+                {extras && <span className={`text-[15px] ${ticked ? "text-kitchen-faint" : "text-kitchen-muted"}`}>{extras}</span>}
                 {i.special_instructions && (
-                  <span className="self-start rounded-md bg-[#FCF0D6] px-1.5 py-0.5 text-sm font-bold text-[#9A5B00]">! {i.special_instructions}</span>
+                  <span className="self-start rounded-lg bg-kitchen-note/15 px-2 py-0.5 text-[15px] font-bold text-kitchen-note">! {i.special_instructions}</span>
                 )}
               </span>
             </li>
@@ -144,19 +145,19 @@ export default function OrderCard({
         })}
       </ul>
       {order.notes && (
-        <p className="mx-3 mb-2 rounded-lg bg-[#FCF0D6] px-2.5 py-1.5 text-sm font-bold text-[#9A5B00]">Shënim: {order.notes}</p>
+        <p className="mb-2 ml-4 mr-3 rounded-[12px] bg-kitchen-note/15 px-3 py-2 text-[15px] font-bold text-kitchen-note">Shënim: {order.notes}</p>
       )}
       <div className="flex-1" />
       {mayAct && next ? (
         <button
           {...press}
           title={canPrep ? "Mbaj shtypur për ta kthyer një hap mbrapa" : undefined}
-          className={`h-14 select-none text-lg font-bold active:brightness-95 ${next.cls}`}
+          className={`m-2 mt-1 h-14 select-none rounded-full text-lg font-bold transition-[filter,transform] duration-200 active:scale-[0.99] active:brightness-90 ${next.cls}`}
         >
           {next.label}
         </button>
       ) : (
-        <span className="flex h-12 items-center justify-center border-t border-guest-line text-[15px] font-semibold text-guest-muted">
+        <span className="mx-2 mb-2 flex h-12 items-center justify-center rounded-full bg-kitchen-bg/50 text-[15px] font-semibold text-kitchen-muted">
           {canPrep && order.status === "ready" ? "Pret kamarierin" : WATCH_LABEL[order.status] ?? ""}
         </span>
       )}

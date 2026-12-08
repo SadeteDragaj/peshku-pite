@@ -120,3 +120,16 @@ describe("kitchen store", () => {
     off();
   });
 });
+
+describe("kitchen display look", () => {
+  it("is dark and colours a ticket by its state: amber while cooking, terracotta when late, sage when ready", () => {
+    expect(ageBand(3, 8, 15).pill).toContain("bg-kitchen-raised");
+    expect(ageBand(9, 8, 15).pill).toContain("bg-kitchen-preparing");
+    expect(ageBand(20, 8, 15).pill).toContain("bg-kitchen-late");
+    const { unmount } = render(<OrderCard order={order({ status: "preparing" })} now={NOW} onUpdateStatus={() => {}} />);
+    const ticket = screen.getByTestId("ticket");
+    expect(ticket.className).toContain("bg-kitchen-card");
+    expect(screen.getByRole("button", { name: "Shëno gati" }).className).toContain("bg-kitchen-ready");
+    unmount();
+  });
+});

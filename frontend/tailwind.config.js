@@ -19,13 +19,23 @@ export default {
           "olive-tint": "#DFE3D6",
           error: "#9E3B2A",
           "error-tint": "#F3DED6",
-          // Kitchen display (dark, high-contrast)
-          night: "#141513",
-          "night-card": "#1D1F1B",
-          "night-raised": "#262823",
-          "night-line": "#33362F",
-          "night-ink": "#F1ECE3",
-          "night-muted": "#A7A093",
+        },
+        // Kitchen display: dark, high-contrast, warm. Status colours are the muted ones, lifted
+        // for a dark background: sage = ready, amber = preparing, terracotta = late.
+        kitchen: {
+          bg: "#121311",
+          column: "#191A17",
+          card: "#22241F",
+          raised: "#2D2F29",
+          line: "#383B33",
+          ink: "#F3EEE4",
+          muted: "#ABA496",
+          faint: "#78736A",
+          new: "#93A9C2",
+          preparing: "#D8A54F",
+          ready: "#93B487",
+          late: "#DC7C61",
+          note: "#E8C07A",
         },
         // Guest app. The accent and the main action are the restaurant's (CSS variables set by
         // TenantProvider), olive by default; everything else is platform-fixed.

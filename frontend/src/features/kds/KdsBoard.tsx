@@ -135,13 +135,13 @@ export default function KdsBoard() {
   };
 
   const columns: { status: Order["status"]; title: string; dot: string; list: Order[] }[] = [
-    { status: "pending", title: "Të reja", dot: "bg-status-new", list: column("pending") },
-    { status: "preparing", title: "Në përgatitje", dot: "bg-status-preparing", list: column("preparing") },
-    { status: "ready", title: "Gati për servirje", dot: "bg-status-ready", list: ready },
+    { status: "pending", title: "Të reja", dot: "bg-kitchen-new", list: column("pending") },
+    { status: "preparing", title: "Në përgatitje", dot: "bg-kitchen-preparing", list: column("preparing") },
+    { status: "ready", title: "Gati për servirje", dot: "bg-kitchen-ready", list: ready },
   ];
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-[#0F1112] text-white">
+    <div className="flex h-dvh flex-col overflow-hidden night-grain bg-kitchen-bg text-kitchen-ink">
       <KitchenHeader
         restaurant={me?.restaurant.name ?? ""}
         stations={settings.stations}
@@ -160,11 +160,11 @@ export default function KdsBoard() {
 
       <main className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-3 lg:gap-4 lg:p-4">
         {columns.map((c) => (
-          <section key={c.status} aria-label={c.title} className="flex min-w-[300px] flex-1 flex-col rounded-2xl bg-[#1A1D1F]">
-            <h2 className="flex flex-none items-center gap-2.5 px-4 py-3 font-display text-lg font-bold">
+          <section key={c.status} aria-label={c.title} className="flex min-w-[300px] flex-1 flex-col rounded-[24px] bg-kitchen-column">
+            <h2 className="flex flex-none items-center gap-2.5 px-4 py-3 font-serif text-xl font-medium tracking-[-0.01em]">
               <span className={`h-3 w-3 rounded-full ${c.dot}`} />
               {c.title}
-              <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-sm tabular-nums">{c.list.length}</span>
+              <span className="rounded-full bg-kitchen-raised px-2.5 py-0.5 text-sm font-semibold tabular-nums text-kitchen-muted">{c.list.length}</span>
             </h2>
             <div className="scroll-thin flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pb-3">
               {c.list.map((o) => (
@@ -185,7 +185,7 @@ export default function KdsBoard() {
                 />
               ))}
               {c.list.length === 0 && (
-                <p className="mt-10 text-center text-[15px] font-semibold text-white/40">
+                <p className="mt-10 text-center text-[15px] font-semibold text-kitchen-faint">
                   {!loaded ? "Po ngarkohet…" : c.status === "pending" ? "S'ka porosi të reja" : "Bosh"}
                 </p>
               )}
@@ -237,16 +237,16 @@ function KitchenHeader({
   const slug = useSlug();
   const pills = [{ code: "all", name: "Të gjitha" }, ...stations];
   return (
-    <header className="flex flex-none flex-wrap items-center gap-3 border-b border-white/10 px-4 py-3 lg:flex-nowrap">
+    <header className="flex flex-none flex-wrap items-center gap-3 border-b border-kitchen-line px-4 py-3 lg:flex-nowrap">
       <div className="flex flex-none items-center gap-3">
-        <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#C8F135] text-guest-ink" aria-hidden="true">
+        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-kitchen-ink text-kitchen-bg" aria-hidden="true">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
             <path d="M6 13.9A5 5 0 1 1 8 5a5 5 0 0 1 8 0 5 5 0 1 1 2 8.9V20H6z" />
           </svg>
         </span>
         <span className="flex flex-col leading-tight">
-          <span className="font-display text-xl font-bold">Kuzhina</span>
-          <span className="text-sm text-white/60">{restaurant}</span>
+          <span className="font-serif text-[22px] font-medium tracking-[-0.01em]">Kuzhina</span>
+          <span className="text-sm text-kitchen-muted">{restaurant}</span>
         </span>
       </div>
       <div role="group" aria-label="Stacioni" className="scroll-thin order-last flex w-full gap-1.5 overflow-x-auto lg:order-none lg:ml-4 lg:w-auto">
@@ -257,22 +257,22 @@ function KitchenHeader({
               key={s.code}
               aria-pressed={on}
               onClick={() => setStation(s.code)}
-              className={`flex h-11 flex-none items-center gap-2 rounded-full px-4 text-[15px] font-bold ${on ? "bg-white text-guest-ink" : "bg-white/10 text-white"}`}
+              className={`flex h-11 flex-none items-center gap-2 rounded-full px-4 text-[15px] font-bold ${on ? "bg-kitchen-ink text-kitchen-bg" : "bg-kitchen-raised text-kitchen-ink"}`}
             >
               {s.name}
-              <span className={`rounded-full px-2 text-sm tabular-nums ${on ? "bg-[#C8F135]" : "bg-white/15"}`}>{count(s.code)}</span>
+              <span className={`rounded-full px-2 text-sm tabular-nums ${on ? "bg-kitchen-bg text-kitchen-ink" : "bg-kitchen-bg/60"}`}>{count(s.code)}</span>
             </button>
           );
         })}
       </div>
       <div className="flex-1" />
-      <button onClick={onRecall} className="h-11 flex-none rounded-full border border-white/25 px-4 text-[15px] font-bold">
+      <button onClick={onRecall} className="h-11 flex-none rounded-full border border-kitchen-line px-4 text-[15px] font-bold">
         Rikthe ({recallCount})
       </button>
-      <span className="hidden flex-none font-display text-2xl font-bold tabular-nums md:inline">{clock(now)}</span>
+      <span className="hidden flex-none text-2xl font-semibold tabular-nums text-kitchen-muted md:inline">{clock(now)}</span>
       <LivePill conn={conn} dark />
       {homeLink && (
-        <Link to={homeLink} className="h-11 flex-none rounded-xl px-3 pt-2.5 text-sm font-semibold text-white/70 hover:bg-white/10">
+        <Link to={homeLink} className="h-11 flex-none rounded-full px-4 pt-2.5 text-sm font-semibold text-kitchen-muted hover:bg-kitchen-raised">
           Mbrapa
         </Link>
       )}
@@ -282,7 +282,7 @@ function KitchenHeader({
           logout();
           navigate(device ? tenantPath(slug, "pair") : "/login");
         }}
-        className="h-11 flex-none rounded-xl px-3 text-sm font-semibold text-white/70 hover:bg-white/10"
+        className="h-11 flex-none rounded-full px-4 text-sm font-semibold text-kitchen-muted hover:bg-kitchen-raised"
       >
         Dil
       </button>
@@ -326,44 +326,44 @@ function AllDay({
     }, available ? `${name} ka sërish` : `${name}: mbaroi – u hoq nga menyja e mysafirëve`);
 
   return (
-    <aside aria-label="Gjithë ditën" className="flex w-[290px] flex-none flex-col rounded-2xl bg-[#1A1D1F]">
-      <h2 className="flex-none px-4 pt-3 font-display text-lg font-bold">Gjithë ditën</h2>
-      <p className="flex-none px-4 pb-2 text-sm text-white/55">Sa duhen gatuar tani</p>
+    <aside aria-label="Gjithë ditën" className="flex w-[290px] flex-none flex-col rounded-[24px] bg-kitchen-column">
+      <h2 className="flex-none px-4 pt-3 font-serif text-xl font-medium tracking-[-0.01em]">Gjithë ditën</h2>
+      <p className="flex-none px-4 pb-2 text-sm text-kitchen-muted">Sa duhen gatuar tani</p>
       <ul className="scroll-thin flex min-h-0 flex-1 flex-col overflow-y-auto px-2">
         {rows.map((r) => (
-          <li key={r.id} className="flex items-center gap-3 border-b border-white/5 px-2 py-2">
-            <span className="w-9 flex-none text-right font-display text-2xl font-bold tabular-nums">{r.qty}</span>
+          <li key={r.id} className="flex items-center gap-3 border-b border-kitchen-line/60 px-2 py-2">
+            <span className="w-9 flex-none text-right text-2xl font-bold tabular-nums text-kitchen-preparing">{r.qty}</span>
             <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{r.name}</span>
             {canSoldOut && menu.some((m) => m.id === r.id && m.available) && (
               <button
                 onClick={() => setAvailable(r.id, false, r.name)}
-                className="h-9 flex-none rounded-lg border border-white/20 px-2.5 text-[13px] font-bold text-white/80"
+                className="h-9 flex-none rounded-full border border-kitchen-line px-3 text-[13px] font-bold text-kitchen-muted"
               >
                 Mbaroi?
               </button>
             )}
           </li>
         ))}
-        {rows.length === 0 && <li className="px-2 py-6 text-center text-sm text-white/40">Asgjë për të gatuar</li>}
+        {rows.length === 0 && <li className="px-2 py-6 text-center text-sm text-kitchen-faint">Asgjë për të gatuar</li>}
       </ul>
-      <details className="flex-none border-t border-white/10 px-4 py-3">
+      <details className="flex-none border-t border-kitchen-line px-4 py-3">
         <summary className="cursor-pointer text-[15px] font-bold">Mbaroi sot · {soldOut.length}</summary>
         <ul className="mt-2 flex max-h-48 flex-col gap-1.5 overflow-y-auto">
           {soldOut.map((m) => (
             <li key={m.id} className="flex items-center gap-2 text-sm">
-              <span className="min-w-0 flex-1 truncate text-white/80">{m.name}</span>
-              {m.sold_out_at && <span className="text-white/40">{hhmm(m.sold_out_at)}</span>}
+              <span className="min-w-0 flex-1 truncate text-kitchen-ink/80">{m.name}</span>
+              {m.sold_out_at && <span className="text-kitchen-faint">{hhmm(m.sold_out_at)}</span>}
               {canSoldOut && (
-                <button onClick={() => setAvailable(m.id, true, m.name)} className="h-8 rounded-lg bg-white/10 px-2 font-bold">
+                <button onClick={() => setAvailable(m.id, true, m.name)} className="h-8 rounded-full bg-kitchen-raised px-3 font-bold">
                   Ka sërish
                 </button>
               )}
             </li>
           ))}
-          {soldOut.length === 0 && <li className="text-sm text-white/40">Asgjë s'ka mbaruar</li>}
+          {soldOut.length === 0 && <li className="text-sm text-kitchen-faint">Asgjë s'ka mbaruar</li>}
         </ul>
       </details>
-      {station !== "all" && <span className="px-4 pb-3 text-xs text-white/40">Vetëm ky stacion</span>}
+      {station !== "all" && <span className="px-4 pb-3 text-xs text-kitchen-faint">Vetëm ky stacion</span>}
     </aside>
   );
 }
@@ -373,19 +373,19 @@ function AllDay({
 function Recall({ orders, canPrep, canServe, onClose }: { orders: Order[]; canPrep: boolean; canServe: boolean; onClose: () => void }) {
   const undo = useKdsStore((s) => s.undo);
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-black/50" onClick={onClose}>
+    <div className="fixed inset-0 z-40 flex justify-end bg-black/60 backdrop-blur-[2px]" onClick={onClose}>
       <div
         role="dialog"
         aria-label="Porositë e përfunduara"
         onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-full max-w-md flex-col bg-white text-guest-ink"
+        className="flex h-full w-full max-w-md animate-slide-in flex-col bg-kitchen-column text-kitchen-ink"
       >
-        <header className="flex flex-none items-center gap-3 border-b border-guest-line px-5 py-4">
+        <header className="flex flex-none items-center gap-3 border-b border-kitchen-line px-5 py-4">
           <span className="flex-1">
-            <span className="block font-display text-xl font-bold">Rikthe</span>
-            <span className="text-sm text-guest-muted">20 porositë e fundit të përfunduara</span>
+            <span className="block font-serif text-2xl font-medium">Rikthe</span>
+            <span className="text-sm text-kitchen-muted">20 porositë e fundit të përfunduara</span>
           </span>
-          <button onClick={onClose} className="h-11 rounded-xl bg-guest-chip px-4 font-bold">
+          <button onClick={onClose} className="h-11 rounded-full bg-kitchen-raised px-5 font-bold">
             Mbyll
           </button>
         </header>
@@ -393,18 +393,18 @@ function Recall({ orders, canPrep, canServe, onClose }: { orders: Order[]; canPr
           {orders.map((o) => {
             const back = o.status === "served" ? canServe : o.status === "ready" ? canPrep : false;
             return (
-              <li key={o.id} className="flex items-center gap-3 border-b border-guest-line px-5 py-3">
-                <span className="w-12 font-display text-xl font-bold">T{o.table_number ?? "–"}</span>
+              <li key={o.id} className="flex items-center gap-3 border-b border-kitchen-line px-5 py-3">
+                <span className="w-12 font-serif text-2xl font-medium">T{o.table_number ?? "–"}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-semibold">{o.items.map((i) => `${i.quantity}× ${i.name ?? ""}`).join(", ")}</span>
-                  <span className="text-sm text-guest-muted">
+                  <span className="text-sm text-kitchen-muted">
                     {shortId(o.id)} · {o.status === "served" ? "U shërbye" : "Gati"} {hhmm(o.served_at ?? o.ready_at ?? o.updated_at)}
                   </span>
                 </span>
                 {back && (
                   <button
                     onClick={() => void attempt(() => undo(o.id), `T${o.table_number ?? ""} u rikthye`)}
-                    className="h-11 flex-none rounded-xl border border-guest-line px-3 text-sm font-bold"
+                    className="h-11 flex-none rounded-full border border-kitchen-line px-4 text-sm font-bold"
                   >
                     {o.status === "served" ? "Kthe te gati" : "Kthe në përgatitje"}
                   </button>
@@ -412,7 +412,7 @@ function Recall({ orders, canPrep, canServe, onClose }: { orders: Order[]; canPr
               </li>
             );
           })}
-          {orders.length === 0 && <li className="p-8 text-center text-guest-muted">Asnjë porosi e përfunduar ende</li>}
+          {orders.length === 0 && <li className="p-8 text-center text-kitchen-muted">Asnjë porosi e përfunduar ende</li>}
         </ul>
       </div>
     </div>

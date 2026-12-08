@@ -11,24 +11,24 @@ interface Props {
 }
 
 const HEADER_COLORS: Record<string, string> = {
-  pending: "text-yellow-700",
-  preparing: "text-blue-700",
-  ready: "text-green-700",
+  pending: "text-kitchen-new",
+  preparing: "text-kitchen-preparing",
+  ready: "text-kitchen-ready",
 };
 
 export default function StatusColumn({ title, status, orders, onUpdateStatus }: Props) {
   return (
-    <div className="flex-1 min-w-[280px]">
-      <h2 className={`text-lg font-bold mb-3 ${HEADER_COLORS[status] ?? "text-gray-700"}`}>
+    <div className="min-w-[280px] flex-1 rounded-card bg-kitchen-column p-3">
+      <h2 className={`mb-3 font-serif text-lg font-medium ${HEADER_COLORS[status] ?? "text-kitchen-ink"}`}>
         {title}{" "}
-        <span className="text-sm font-normal text-gray-400">({orders.length})</span>
+        <span className="text-sm font-normal text-kitchen-muted">({orders.length})</span>
       </h2>
       <div className="space-y-3">
         {orders.map((order) => (
           <OrderCard key={order.id} order={order} onUpdateStatus={onUpdateStatus} />
         ))}
         {orders.length === 0 && (
-          <p className="text-gray-400 text-sm italic">No orders</p>
+          <p className="text-kitchen-muted text-sm italic">No orders</p>
         )}
       </div>
     </div>
