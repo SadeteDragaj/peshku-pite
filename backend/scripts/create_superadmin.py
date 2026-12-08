@@ -3,8 +3,9 @@
     python scripts/create_superadmin.py ops@example.com            # asks for a password
     docker compose exec backend python scripts/create_superadmin.py ops@example.com
 
-A super-admin belongs to no tenant and lands on /admin, where they can list tenants and switch
-them on or off. An existing email must not be a restaurant's staff member.
+A super-admin belongs to no tenant and lands on /admin (the Tablio console): add
+restaurants, set each one's look, logo and features, switch them on or off. An existing email
+must not be a restaurant's staff member.
 """
 
 import argparse

@@ -4,7 +4,6 @@ Owners and managers (see ``app.core.permissions``). "Today" is the restaurant's 
 business day (Tenant.time_zone).
 """
 
-import secrets
 from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -40,6 +39,7 @@ from app.schemas.manager import (
 from app.services import events
 from app.services import staff as staff_svc
 from app.services.staff import staff_name
+from app.services.tenants import one_time_password
 
 router = APIRouter()
 
@@ -185,15 +185,6 @@ async def _staff_member(db: AsyncSession, user: User) -> StaffMember:
         created_at=user.created_at,
         table_numbers=list(numbers),
     )
-
-
-_PW_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O, 1/l/I
-
-
-def one_time_password() -> str:
-    """12 characters that are easy to read aloud or copy: xxxx-xxxx-xxxx."""
-    raw = "".join(secrets.choice(_PW_ALPHABET) for _ in range(12))
-    return "-".join(raw[i : i + 4] for i in range(0, 12, 4))
 
 
 async def _check_not_last_owner(db: AsyncSession, user: User) -> None:

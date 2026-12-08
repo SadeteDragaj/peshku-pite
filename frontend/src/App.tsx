@@ -13,6 +13,7 @@ import InventoryPage from "./pages/InventoryPage";
 import AnalyticsPage from "./pages/AnalyticsPage";
 import PairPage from "./pages/PairPage";
 import AdminPage from "./pages/AdminPage";
+import { NewRestaurant, RestaurantPage } from "./features/platform/PlatformConsole";
 import {
   AttractScreen,
   BillScreen,
@@ -127,6 +128,8 @@ export default function App() {
         <Route path="/" element={<HomePage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/admin" element={<AdminPage />} />
+        <Route path="/admin/new" element={<NewRestaurant />} />
+        <Route path="/admin/t/:id" element={<RestaurantPage />} />
       </Route>
 
       {/* Pre-tenancy URLs */}

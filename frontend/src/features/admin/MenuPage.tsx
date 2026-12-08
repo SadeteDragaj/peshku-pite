@@ -110,6 +110,8 @@ export default function MenuPage() {
     void menu.reload();
   };
   const moveCategory = (from: number, to: number) => {
+    // Stay on the category being shown: "the first one" changes when the order does
+    if (current && !catId) setCatId(current.id);
     const next = reorder(cats, from, to);
     void saveOrder(next, { categories: next.map((c) => c.id) });
   };

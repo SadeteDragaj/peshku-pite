@@ -432,6 +432,13 @@ NOT_TENANT_DATA = {
     # Super-admin only: list tenants, switch one on/off – test_roles
     ("GET", "/api/platform/tenants"),
     ("PUT", "/api/platform/tenants/{tenant_id}/active"),
+    # Super-admin only: add a restaurant, its look and logo – test_platform_console (restaurant
+    # tokens get 403; a new restaurant starts empty; uploads land in that restaurant's folder)
+    ("GET", "/api/platform/options"),
+    ("POST", "/api/platform/tenants"),
+    ("GET", "/api/platform/tenants/{tenant_id}"),
+    ("PATCH", "/api/platform/tenants/{tenant_id}"),
+    ("POST", "/api/platform/tenants/{tenant_id}/images/{kind}"),
 }
 PUBLIC_TESTED = {  # no login; the code / URL names the restaurant – tests above
     ("POST", "/api/devices/pair"),

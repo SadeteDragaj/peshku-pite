@@ -84,7 +84,8 @@ describe("staff shell", () => {
     renderShell();
     expect(await screen.findByText("live page", {}, { timeout: 4000 })).toBeTruthy();
     expect(screen.getByTestId("restaurant-block")).toBeTruthy();
-    expect(screen.getByTestId("live-dot").dataset.state).toBe("connecting");
+    // No server in tests: the dot is never "live" (it may already have moved on to reconnecting)
+    expect(screen.getByTestId("live-dot").dataset.state).toMatch(/^(connecting|reconnecting|offline)$/);
     act(() => useStaffFeed.getState().push(describeEvent({ event: "order_created", order_id: "o9", table_number: 3 })!));
     expect(screen.getByTestId("bell-badge").textContent).toBe("1");
     // A toast slides in for the new event

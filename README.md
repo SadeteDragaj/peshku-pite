@@ -196,7 +196,25 @@ resolve on the server; tablets keep their stored key.
 
 ## Adding a client
 
-**With the CLI** (recommended):
+**From the Tablio console** (recommended): sign in as a super-admin at `/login` → `/admin`.
+
+1. **+ Add restaurant** – name, address (`/{slug}`, filled in from the name), the first owner's
+   name and email, main and accent colour, heading font, menu language. A live preview shows how
+   guests will see it. The owner's **one-time password** is shown once, with the sign-in and
+   manager-panel links to send them.
+2. On the restaurant's page (**Open →**): upload the **logo** and **cover photo** (stored in that
+   restaurant's own folder), change name, colours, font, language, currency, time zone and the
+   features (call waiter, bill, ratings, allergens, English menu, tablet pairing, analytics,
+   inventory). Only the changed fields are saved; every change is audited.
+3. The owner signs in, adds managers, waiters and kitchen staff (Stafi → Fto), the menu
+   (Menyja) and the tables and QR cards (Tavolinat & QR) – all their own, never another
+   restaurant's.
+
+The console and the CLI use the same checks (`app/services/tenants.py`): slug format and reserved
+words, colours, the accent's contrast, font, features, time zone, slug / subdomain / email not
+taken. Nothing is written unless everything passes.
+
+**With the CLI**:
 
 ```bash
 docker compose exec backend python -m app.cli add-tenant \
@@ -259,7 +277,8 @@ route under `/api` has no policy.
   mid-shift; a table tablet gets its table's key. Unpairing signs the display out / rotates the key.
 - **Super-admin:** `python scripts/create_superadmin.py ops@example.com`, then sign in at
   `/login` → `/admin`: the list of tenants (staff, orders, created) and a switch for `is_active`
-  (asks before switching off; audited). That is all it does – tenants are added with the CLI.
+  (asks before switching off; audited), **+ Add restaurant**, and each restaurant's look, logo,
+  cover, language, currency, time zone and features (see "Adding a client").
   Platform tokens open no restaurant; restaurant tokens open no platform.
 
 ## Real-time and reliability

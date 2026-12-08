@@ -18,7 +18,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import re
-import secrets
 import shutil
 import sys
 from pathlib import Path
@@ -27,16 +26,13 @@ from sqlalchemy import select
 
 import app.models  # noqa: F401  (every model registered)
 from app.core.config import settings
-from app.core.security import Role, hash_password
-from app.core.tenant import system_scope, tenant_scope
+from app.core.tenant import system_scope
 from app.core.tenant_config import FEATURE_KEYS, Features, TenantSettings, read_features, read_settings
-from app.core.tenant_resolver import TenantRef
 from app.db.session import async_session
-from app.models.tenant import RESERVED_SLUGS, Tenant
-from app.models.user import User
-from app.services import theme
+from app.models.tenant import Tenant
+from app.services import tenants, theme
+from app.services.tenants import media_dir
 
-SLUG_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$")
 HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 ASSETS = Path(__file__).resolve().parent.parent / "tenant_assets"  # backend/tenant_assets/<slug>/…
 
@@ -61,10 +57,6 @@ def _features(pairs: list[str]) -> dict[str, bool]:
             raise CliError(f"--feature takes name=on|off with name one of: {', '.join(FEATURE_KEYS)}")
         out[key] = value == "on"
     return out
-
-
-def media_dir(tenant_id: str) -> Path:
-    return Path(settings.MEDIA_ROOT) / tenant_id
 
 
 def copy_assets(slug: str, tenant_id: str) -> int:
@@ -93,70 +85,49 @@ async def sync_all_assets(session_factory=async_session) -> int:
     return sum(copy_assets(slug, tid) for slug, tid in rows)
 
 
+_FLAG = {
+    "primary_color": "primary",
+    "secondary_color": "secondary",
+    "accent_color": "accent",
+    "font_family": "font",
+    "owner_email": "owner-email",
+    "default_language": "language",
+    "time_zone": "timezone",
+    "features": "feature",
+}
+
+
 async def add_tenant(args: argparse.Namespace) -> None:
-    slug = args.slug.strip().lower()
-    if not SLUG_RE.match(slug) or slug in RESERVED_SLUGS:
-        raise CliError("--slug: 3–63 lowercase letters, digits and dashes, not a reserved word")
-    font = args.font or theme.DEFAULT_FONT
-    if font not in theme.FONTS:
-        raise CliError(f"--font must be one of: {', '.join(theme.FONTS)}")
-    accent = _color(args.accent, "accent") or theme.DEFAULT_ACCENT
+    new = tenants.NewTenant(
+        slug=args.slug,
+        name=args.name,
+        owner_email=args.owner_email,
+        owner_name=args.owner_name or "",
+        subdomain=args.subdomain,
+        primary_color=_color(args.primary, "primary") or "#3F4A3A",
+        secondary_color=_color(args.secondary, "secondary") or "#6B665D",
+        accent_color=_color(args.accent, "accent") or theme.DEFAULT_ACCENT,
+        font_family=args.font or theme.DEFAULT_FONT,
+        default_language=args.language,
+        currency=args.currency,
+        time_zone=args.timezone,
+        features=_features(args.feature or []),
+    )
     try:
-        theme.check_accent(accent)
-    except ValueError as e:
-        raise CliError(f"--accent: {e}") from e
-    email = args.owner_email.strip().lower()
-    password = secrets.token_urlsafe(9)
-
-    async with async_session() as db:
-        with system_scope():
-            if (await db.execute(select(Tenant.id).where(Tenant.slug == slug))).first():
-                raise CliError(f"a tenant with slug {slug!r} already exists")
-            if (
-                args.subdomain
-                and (await db.execute(select(Tenant.id).where(Tenant.subdomain == args.subdomain))).first()
-            ):
-                raise CliError(f"subdomain {args.subdomain!r} is taken")
-            if (await db.execute(select(User.id).where(User.email == email))).first():
-                raise CliError(f"{email} already has an account")
-            tenant = Tenant(
-                slug=slug,
-                name=args.name.strip(),
-                subdomain=args.subdomain or None,
-                primary_color=_color(args.primary, "primary") or "#3F4A3A",
-                secondary_color=_color(args.secondary, "secondary") or "#6B665D",
-                accent_color=accent,
-                font_family=font,
-                default_language=args.language,
-                currency=args.currency.upper(),
-                time_zone=args.timezone,
-                features=_features(args.feature or []),
-                settings=TenantSettings().model_dump(),
-            )
-            db.add(tenant)
-            await db.flush()
-        ref = TenantRef(tenant.id, tenant.slug, tenant.name, True, tenant.time_zone, tenant.subdomain)
-        with tenant_scope(ref.context()):
-            db.add(
-                User(
-                    email=email,
-                    full_name=(args.owner_name or "").strip(),
-                    hashed_password=hash_password(password),
-                    role=Role.OWNER,
-                )
-            )
-            await db.commit()
-
-    media_dir(tenant.id).mkdir(parents=True, exist_ok=True)
-    copied = copy_assets(slug, tenant.id)
-    print(f"Tenant created: {tenant.name} ({slug})  id {tenant.id}")
-    print(f"  Guest / staff URLs:  {settings.PUBLIC_APP_URL}/{slug}/…")
+        async with async_session() as db:
+            made = await tenants.create(db, new)
+    except tenants.TenantError as e:
+        raise CliError(f"--{_FLAG.get(e.field, e.field)}: {e}") from e
+    tenant = made.tenant
+    copied = copy_assets(tenant.slug, tenant.id)
+    print(f"Tenant created: {tenant.name} ({tenant.slug})  id {tenant.id}")
+    print(f"  Guest / staff URLs:  {settings.PUBLIC_APP_URL}/{tenant.slug}/…")
     print(
         f"  Uploads folder:      {media_dir(tenant.id)}  (logo → /media/{tenant.id}/<file>)"
         + (f", {copied} files copied" if copied else "")
     )
-    print(f"  Owner:               {email}")
-    print(f"  Temporary password:  {password}   ← shown once; ask them to change it")
+    print(f"  Owner:               {made.owner.email}")
+    print(f"  Temporary password:  {made.password}   ← shown once; ask them to change it")
 
 
 async def set_active(args: argparse.Namespace) -> None:

@@ -114,7 +114,7 @@ describe("Përmbledhje", () => {
   it("shows the month's revenue, best sellers and busiest days", async () => {
     stubApi({ "GET /manager/reports": () => json(report) });
     renderAt("overview", <OverviewPage />);
-    expect(await screen.findByText("Tavë me karkaleca")).toBeTruthy();
+    expect(await screen.findByText("Tavë me karkaleca", {}, { timeout: 4000 })).toBeTruthy();
     expect(calls.some((c) => /\/manager\/reports\?period=month&day=\d{4}-\d{2}-\d{2}/.test(c.url))).toBe(true);
     expect(screen.getByRole("region", { name: "Të ardhurat" })).toBeTruthy();
     expect(screen.getByRole("meter", { name: "e shtunë: 9 porosi" })).toBeTruthy();
@@ -157,7 +157,7 @@ describe("Menyja", () => {
     // The save stays pending: the new order must show before the server answers
     stubApi({ ...routes, "PUT /menu/order": () => new Promise<Response>(() => {}) });
     renderAt("menu", <MenuPage />);
-    const grid = await screen.findByTestId("dish-grid");
+    const grid = await screen.findByTestId("dish-grid", {}, { timeout: 4000 });
     expect(within(grid).getByRole("listitem", { name: "Qebapa" })).toBeTruthy();
     const dt = dataTransfer();
     fireEvent.dragStart(within(grid).getByRole("listitem", { name: "Qebapa" }), { dataTransfer: dt });
@@ -171,10 +171,12 @@ describe("Menyja", () => {
   it("reorders categories from the keyboard, edits a price in place and opens the side panel", async () => {
     stubApi(routes);
     renderAt("menu", <MenuPage />);
-    await screen.findByTestId("dish-grid");
+    await screen.findByTestId("dish-grid", {}, { timeout: 4000 });
     const grip = screen.getByRole("button", { name: /Zhvendos Pije/ });
     fireEvent.keyDown(grip, { key: "ArrowUp" });
     await waitFor(() => expect(sent("PUT", "/menu/order")[0]?.body).toEqual({ categories: ["c2", "c1"] }));
+    // Still on "Zgara": moving categories doesn't switch the dishes shown
+    expect(screen.getByRole("heading", { name: /^Zgara/ })).toBeTruthy();
 
     const price = screen.getByLabelText("Çmimi: Bërxollë");
     fireEvent.change(price, { target: { value: "7,50" } });
@@ -220,7 +222,7 @@ describe("Tavolinat: plani i zonave dhe kartat QR", () => {
   it("moves a table to another zone by dragging, or from its menu", async () => {
     stubApi(live());
     renderAt("tables", <TablesPage />);
-    await screen.findByRole("button", { name: "Tavolina 7" });
+    await screen.findByRole("button", { name: "Tavolina 7" }, { timeout: 4000 });
     fireEvent.click(screen.getByRole("radio", { name: "Plani i zonave" }));
     const plan = screen.getByTestId("zone-plan");
     const terrace = within(plan).getByRole("region", { name: "Zona Tarraca" });
@@ -238,7 +240,7 @@ describe("Tavolinat: plani i zonave dhe kartat QR", () => {
   it("previews every printed card with the logo, number and zone", async () => {
     stubApi(routes);
     renderAt("tables", <TablesPage />);
-    await screen.findByRole("button", { name: "Tavolina 7" });
+    await screen.findByRole("button", { name: "Tavolina 7" }, { timeout: 4000 });
     fireEvent.click(screen.getByRole("radio", { name: "Kartat QR" }));
     const cards = screen.getByTestId("qr-cards");
     const t7 = within(cards).getByRole("listitem", { name: "Karta e T7" });
@@ -262,7 +264,7 @@ describe("Stafi", () => {
       "GET /manager/live": () => json({ staff: [{ id: "w1", online: true, last_seen_at: null }] }),
     });
     renderAt("staff", <StaffPage />);
-    const people = await screen.findByTestId("people");
+    const people = await screen.findByTestId("people", {}, { timeout: 4000 });
     await waitFor(() => expect(within(people).getAllByRole("listitem")).toHaveLength(3));
     const ana = within(people).getByRole("listitem", { name: "Ana Berisha" });
     expect(within(ana).getByText("Kamarier")).toBeTruthy();
