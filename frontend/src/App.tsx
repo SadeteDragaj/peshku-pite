@@ -3,7 +3,7 @@
  * which tenant they belong to and redirect there, so printed QR codes and paired tablets keep
  * working. */
 
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router-dom";
 import HomePage from "./pages/HomePage";
 import KitchenPage from "./pages/KitchenPage";
@@ -61,6 +61,29 @@ function TenantGate() {
     );
   }
   return <Outlet />;
+}
+
+const hotel = (name: keyof typeof import("./features/hotel")) =>
+  lazy(() => import("./features/hotel").then((m) => ({ default: m[name] })));
+const HotelLayout = hotel("HotelLayout");
+const HotelHome = hotel("HomeScreen");
+const HotelMenu = hotel("MenuScreen");
+const HotelDish = hotel("DishScreen");
+const HotelCart = hotel("CartScreen");
+const HotelTracking = hotel("TrackingScreen");
+const HotelRequests = hotel("RequestsScreen");
+const HotelStay = hotel("StayScreen");
+
+/** The guest app at /:slug/t/:number: a hotel's rooms get features/hotel, everyone else the table
+ * tablet. Without the page in the venue's app (a bill in a hotel, a stay in a restaurant): home. */
+export function ByVenue({ restaurant, hotel }: { restaurant?: JSX.Element; hotel?: JSX.Element }) {
+  const { config, status, settings } = useTenant();
+  const { slug, number } = useParams();
+  const loading = <div role="status" aria-label="Tablio" className="min-h-dvh bg-tablio-bg" />;
+  // First visit: which app it is isn't known until the configuration is here
+  if (!config && status === "loading") return loading;
+  const screen = settings.venue === "hotel" ? hotel : restaurant;
+  return screen ? <Suspense fallback={loading}>{screen}</Suspense> : <Navigate to={`/${slug}/t/${number}`} replace />;
 }
 
 /** A screen for a feature the tenant has switched off: say so instead of a broken page. */
@@ -164,21 +187,28 @@ export default function App() {
         {/* Kitchen displays and table tablets: enter the code from the manager board */}
         <Route path="pair" element={<PairPage />} />
 
-        {/* Guest tablet on each table – open /:slug/t/7?key=… once to link the device */}
-        <Route path="t/:number" element={<TabletLayout />}>
-          <Route index element={<AttractScreen />} />
-          <Route path="menu" element={<MenuScreen />} />
-          <Route path="review" element={<ReviewScreen />} />
-          <Route path="status" element={<StatusScreen />} />
-          <Route path="bill" element={<BillScreen />} />
+        {/* Guests – open /:slug/t/7?key=… once to link the device. A hotel's "tables" are rooms. */}
+        <Route path="t/:number" element={<ByVenue restaurant={<TabletLayout />} hotel={<HotelLayout />} />}>
+          <Route index element={<ByVenue restaurant={<AttractScreen />} hotel={<HotelHome />} />} />
+          <Route path="menu" element={<ByVenue restaurant={<MenuScreen />} hotel={<HotelMenu />} />} />
+          <Route path="review" element={<ByVenue restaurant={<ReviewScreen />} hotel={<HotelCart />} />} />
+          <Route path="status" element={<ByVenue restaurant={<StatusScreen />} hotel={<HotelTracking />} />} />
+          <Route path="bill" element={<ByVenue restaurant={<BillScreen />} />} />
           <Route
             path="rating"
             element={
-              <RequireFeature name="ratings">
-                <RatingScreen />
-              </RequireFeature>
+              <ByVenue
+                restaurant={
+                  <RequireFeature name="ratings">
+                    <RatingScreen />
+                  </RequireFeature>
+                }
+              />
             }
           />
+          <Route path="dish/:itemId" element={<ByVenue hotel={<HotelDish />} />} />
+          <Route path="requests" element={<ByVenue hotel={<HotelRequests />} />} />
+          <Route path="stay" element={<ByVenue hotel={<HotelStay />} />} />
         </Route>
       </Route>
     </Routes>

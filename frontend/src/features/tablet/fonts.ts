@@ -11,6 +11,7 @@ export const FONTS = [
   { key: "lora", name: "Lora", family: "'Lora Variable', 'Lora', Georgia, serif" },
   { key: "dm-serif-display", name: "DM Serif Display", family: "'DM Serif Display', Georgia, serif" },
   { key: "newsreader", name: "Newsreader", family: "'Newsreader Variable', 'Newsreader', Georgia, serif" },
+  { key: "cormorant-garamond", name: "Cormorant Garamond", family: "'Cormorant Garamond Variable', 'Cormorant Garamond', Georgia, serif" },
 ] as const;
 
 export type FontKey = (typeof FONTS)[number]["key"];
@@ -25,6 +26,7 @@ const LOADERS: Record<FontKey, () => Promise<unknown>> = {
   "dm-serif-display": () => import("@fontsource/dm-serif-display/400.css"),
   newsreader: () =>
     Promise.all([import("@fontsource-variable/newsreader"), import("@fontsource-variable/newsreader/wght-italic.css")]),
+  "cormorant-garamond": () => import("@fontsource-variable/cormorant-garamond"),
 };
 
 const loaded = new Set<string>();

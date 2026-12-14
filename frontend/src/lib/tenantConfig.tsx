@@ -63,6 +63,8 @@ export interface GuestTexts {
 
 /** Mirror of backend TenantSettings (the public part). */
 export interface TenantSettings {
+  /** A hotel's tables are rooms and its guests get features/hotel (older cached configs: none) */
+  venue?: "restaurant" | "hotel";
   ordering_paused: boolean;
   kitchen_warn_min: number;
   kitchen_late_min: number;

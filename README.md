@@ -105,7 +105,7 @@ The frontend has no restaurant settings of its own: everything comes from `GET /
 | `is_active` | `true` | `false` locks guests and staff out (403 `tenant_inactive`); nothing is deleted |
 | `logo_url`, `favicon_url`, `cover_image_url` | `/media/<id>/brand/logo.png` | Favicon falls back to the logo |
 | `primary_color`, `secondary_color`, `accent_color` | `#183A3D`, `#2F8C83`, `#E9963F` | `#RRGGBB`; the accent must pass WCAG AA with ink or white text |
-| `font_family` | `fraunces` | Heading font: `outfit`, `sora`, `inter`, `fraunces`, `lora`, `dm-serif-display` |
+| `font_family` | `fraunces` | Heading font: `outfit`, `sora`, `inter`, `fraunces`, `lora`, `dm-serif-display`, `newsreader`, `cormorant-garamond` |
 | `default_language`, `currency`, `time_zone` | `sq`, `EUR`, `Europe/Tirane` | |
 | `features` | JSON, see below | On/off switches |
 | `settings` | JSON, see below | Everything else |
@@ -246,6 +246,9 @@ Hotel guests choose how to pay with each order (`payment_method`): `room` goes o
 `card` (terminal) and `door` (cash) are collected at delivery and left out of the bill at check-out.
 `deliver_at` schedules an order, at least 30 minutes ahead and within the stay. The kitchen gets it under
 "Më vonë"; its clock starts 30 minutes before delivery (`DELIVERY_LEAD` in `app/models/order.py`).
+
+The room link `/<slug>/t/<room>?key=…` is the same as a table's; when the tenant is a hotel it opens
+`frontend/src/features/hotel/` (English, Albanian, German; loaded only there) instead of the table tablet.
 
 Other commands: `set-active <slug> on|off`, `check-tenant <slug>`, `sync-assets` (copies
 `backend/tenant_assets/<slug>/` into that tenant's uploads, never overwriting – also done at start).

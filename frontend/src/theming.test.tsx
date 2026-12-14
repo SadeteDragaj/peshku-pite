@@ -41,7 +41,7 @@ describe("theme variables (branding preview)", () => {
   it("fall back to the platform font for unknown keys", () => {
     expect(fontOf("comic-sans").key).toBe("fraunces");
     expect((themeVars(null, "fraunces") as Record<string, string>)["--g-font-display"]).toContain("Fraunces");
-    expect(FONTS.map((f) => f.name)).toEqual(["Outfit", "Sora", "Inter", "Fraunces", "Lora", "DM Serif Display", "Newsreader"]);
+    expect(FONTS.map((f) => f.name)).toEqual(["Outfit", "Sora", "Inter", "Fraunces", "Lora", "DM Serif Display", "Newsreader", "Cormorant Garamond"]);
   });
 });
 

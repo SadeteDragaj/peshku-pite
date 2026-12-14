@@ -27,6 +27,10 @@ FONTS: dict[str, tuple[str, str]] = {
     "lora": ("Lora", "'Lora Variable', 'Lora', Georgia, serif"),
     "dm-serif-display": ("DM Serif Display", "'DM Serif Display', Georgia, serif"),
     "newsreader": ("Newsreader", "'Newsreader Variable', 'Newsreader', Georgia, serif"),
+    "cormorant-garamond": (
+        "Cormorant Garamond",
+        "'Cormorant Garamond Variable', 'Cormorant Garamond', Georgia, serif",
+    ),
 }
 DEFAULT_FONT = "fraunces"
 
