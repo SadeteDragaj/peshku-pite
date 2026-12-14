@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import Principal, get_db, require
 from app.core.permissions import Perm
+from app.core.tenant_config import is_hotel
 from app.models.menu import MenuCategory, MenuItem
 from app.models.order import OrderItem
 from app.schemas.menu import (
@@ -20,6 +21,7 @@ from app.schemas.menu import (
     MenuItemRead,
     MenuItemUpdate,
     PaginatedResponse,
+    ServingHours,
 )
 from app.services import events, media
 
@@ -54,6 +56,11 @@ def _check_station(actor: Principal, station: str) -> None:
         raise HTTPException(status_code=400, detail=f"Unknown station '{station}'. Stations: {known}")
 
 
+def _hours_only_in_hotels(body: ServingHours, actor: Principal) -> None:
+    if body.available_from and not is_hotel(actor.tenant):
+        raise HTTPException(status_code=400, detail="not_a_hotel")  # restaurants' guests wouldn't see them
+
+
 # ===================================================================
 # Categories
 # ===================================================================
@@ -75,7 +82,10 @@ async def list_categories(db: AsyncSession = Depends(get_db)):
     dependencies=_edit,
     summary="Create a menu category",
 )
-async def create_category(body: MenuCategoryCreate, db: AsyncSession = Depends(get_db)):
+async def create_category(
+    body: MenuCategoryCreate, db: AsyncSession = Depends(get_db), actor: Principal = Depends(require(Perm.EDIT_MENU))
+):
+    _hours_only_in_hotels(body, actor)
     existing = await db.execute(select(MenuCategory).where(MenuCategory.name == body.name))
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Category name already exists")
@@ -106,12 +116,21 @@ async def get_category(category_id: str, db: AsyncSession = Depends(get_db)):
     dependencies=_edit,
     summary="Update a menu category",
 )
-async def update_category(category_id: str, body: MenuCategoryUpdate, db: AsyncSession = Depends(get_db)):
+async def update_category(
+    category_id: str,
+    body: MenuCategoryUpdate,
+    db: AsyncSession = Depends(get_db),
+    actor: Principal = Depends(require(Perm.EDIT_MENU)),
+):
+    _hours_only_in_hotels(body, actor)
     result = await db.execute(select(MenuCategory).where(MenuCategory.id == category_id))
     cat = result.scalar_one_or_none()
     if not cat:
         raise HTTPException(status_code=404, detail="Category not found")
-    for field, value in body.model_dump(exclude_unset=True).items():
+    changes = body.model_dump(exclude_unset=True)
+    if {"available_from", "available_to"} & changes.keys():  # the two only ever change together
+        changes |= {"available_from": body.available_from, "available_to": body.available_to}
+    for field, value in changes.items():
         setattr(cat, field, value)
     events.record(db, {"event": "menu_changed", "category_id": cat.id})
     await events.commit_and_publish(db)

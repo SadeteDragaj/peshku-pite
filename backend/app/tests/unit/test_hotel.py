@@ -3,6 +3,7 @@ and restaurants, which must not notice that any of it exists."""
 
 import asyncio
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import pytest
 import pytest_asyncio
@@ -21,7 +22,7 @@ from app.models.service import TabClosure
 from app.models.table import Table
 from app.models.tenant import AuditLog, Tenant, Zone
 from app.models.user import User
-from app.services import stays
+from app.services import menu_hours, stays
 from app.services.floor import aware
 from app.tests.conftest import TENANT_A, TEST_DATABASE_URL, async_session_test, auth_for, make_tenant
 
@@ -429,6 +430,69 @@ async def test_staff_take_a_phone_order_for_a_room(client: AsyncClient, hotel):
     assert rooms[412]["total"] == 12.0
 
 
+# --------------------------------------------------------------------------- menu hours
+@pytest.mark.parametrize(
+    "start,end,local,served",
+    [
+        ("06:30", "11:00", "06:29", False),
+        ("06:30", "11:00", "06:30", True),
+        ("06:30", "11:00", "11:00", False),
+        ("23:00", "06:30", "23:00", True),  # past midnight
+        ("23:00", "06:30", "02:00", True),
+        ("23:00", "06:30", "12:00", False),
+        (None, None, "03:00", True),
+    ],
+)
+def test_is_served_in_the_hotels_time(start, end, local, served):
+    at = datetime.fromisoformat(f"2026-12-15T{local}:00+01:00").astimezone(timezone.utc)
+    section = MenuCategory(name="x", available_from=start, available_to=end)
+    assert menu_hours.is_served(section, at, "Europe/Tirane") is served
+
+
+def _local(shift_h: int) -> str:
+    return (datetime.now(ZoneInfo("Europe/Tirane")) + timedelta(hours=shift_h)).strftime("%H:%M")
+
+
+@pytest.mark.asyncio
+async def test_guests_order_only_what_is_served_at_that_time(client: AsyncClient, hotel):
+    await _check_in(client, hotel)
+    phone = await _signed_in(client)
+    early = await _order(client, phone, key="before-hours")
+    # Served from three to six hours from now: not now, but it can be scheduled
+    hours = {"available_from": _local(3), "available_to": _local(6)}
+    res = await client.patch("/api/menu/categories/h-c", headers=hotel, json=hours)
+    assert res.status_code == 200 and res.json()["available_from"] == hours["available_from"]
+    shown = (await client.get(f"/api/guest/{HOTEL.slug}/menu")).json()[0]
+    assert {k: shown[k] for k in hours} == hours
+
+    now = await _order(client, phone)
+    assert now.status_code == 400 and now.json()["detail"] == "not_served_then"
+    assert (await _order(client, phone, deliver_in=timedelta(hours=8))).json()["detail"] == "not_served_then"
+    assert (await _order(client, phone, deliver_in=timedelta(hours=4))).status_code == 201
+    # A retry of an order that went through before still gets it back; staff may make an exception
+    assert (await _order(client, phone, key="before-hours")).json()["id"] == early.json()["id"]
+    by_phone = {"table_id": "h-412", "items": [{"menu_item_id": "h-club", "quantity": 1}], "payment_method": "room"}
+    assert (await client.post("/api/orders/", headers=hotel, json=by_phone)).status_code == 201
+
+    all_day = {"available_from": None, "available_to": None}
+    assert (await client.patch("/api/menu/categories/h-c", headers=hotel, json=all_day)).status_code == 200
+    assert (await _order(client, phone)).status_code == 201
+
+
+@pytest.mark.asyncio
+async def test_menu_hours_are_validated(client: AsyncClient, hotel):
+    url = "/api/menu/categories/h-c"
+    for bad in (("07:00", None), ("7:00", "11:00"), ("07:00", "24:00"), ("07:00", "07:00")):
+        body = dict(zip(("available_from", "available_to"), bad))
+        assert (await client.patch(url, headers=hotel, json=body)).status_code == 422, bad
+    assert (await client.patch(url, headers=hotel, json={"available_from": "07:00"})).status_code == 422
+    new = {"name": "Breakfast", "available_from": "06:30", "available_to": "11:00"}
+    made = await client.post("/api/menu/categories", headers=hotel, json=new)
+    assert made.status_code == 201
+    renamed = await client.patch(f"/api/menu/categories/{made.json()['id']}", headers=hotel, json={"name": "Mëngjesi"})
+    assert renamed.json()["available_to"] == "11:00"  # untouched by a rename
+
+
 # --------------------------------------------------------------------------- when to deliver
 @pytest.mark.asyncio
 async def test_delivery_time_must_be_doable_and_within_the_stay(client: AsyncClient, hotel):
@@ -528,6 +592,15 @@ async def test_restaurants_are_unchanged(client: AsyncClient, db_session):
         assert res.status_code == 400 and res.json()["detail"] == "not_a_hotel"
     tab = (await client.get(_guest("/tab", 7, slug), headers=key)).json()
     assert tab["total"] == tab["due"] == 9.5
+
+    # Menu hours are refused; an ordinary category edit still works
+    hours = {"available_from": "06:30", "available_to": "11:00"}
+    for res in (
+        await client.patch("/api/menu/categories/c", headers=owner, json=hours),
+        await client.post("/api/menu/categories", headers=owner, json={"name": "Mëngjesi", **hours}),
+    ):
+        assert res.status_code == 400 and res.json()["detail"] == "not_a_hotel"
+    assert (await client.patch("/api/menu/categories/c", headers=owner, json={"name": "Deti"})).status_code == 200
 
 
 @pytest.mark.asyncio

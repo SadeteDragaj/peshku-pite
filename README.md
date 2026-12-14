@@ -247,6 +247,11 @@ Hotel guests choose how to pay with each order (`payment_method`): `room` goes o
 `deliver_at` schedules an order, at least 30 minutes ahead and within the stay. The kitchen gets it under
 "Më vonë"; its clock starts 30 minutes before delivery (`DELIVERY_LEAD` in `app/models/order.py`).
 
+Reception works at `/<slug>/manager/rooms` ("Recepsioni", owners and managers): check-in, correct or
+extend a stay, check-out. A menu category can have serving hours (`available_from` / `available_to`, set in
+the menu manager or the menu file; 23:00–06:30 runs past midnight): guests order it only for a time when
+it is served, now or scheduled. Staff can still enter any order. Rules: `app/services/menu_hours.py`.
+
 The room link `/<slug>/t/<room>?key=…` is the same as a table's; when the tenant is a hotel it opens
 `frontend/src/features/hotel/` (English, Albanian, German; loaded only there) instead of the table tablet.
 

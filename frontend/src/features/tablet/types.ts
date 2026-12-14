@@ -60,6 +60,9 @@ export interface Category {
   name: string;
   name_en: string;
   sort_order: number;
+  /** Hotels: served only between these local times ("06:30"); null = always */
+  available_from?: string | null;
+  available_to?: string | null;
   items: MenuItem[];
 }
 

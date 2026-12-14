@@ -4,9 +4,9 @@
 import { useState, type ReactNode } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { eur, isOrderable, optionProblems, round2, toggleOption, unitPrice } from "../tablet/pricing";
-import type { MenuItem } from "../tablet/types";
+import type { Category, MenuItem } from "../tablet/types";
 import { useHotel, type LineDraft } from "./store";
-import { BottomBar, DietInfo, Dot, Label, PageTop, Photo, Stepper, Title, primaryBtn, quietBtn, useDishText, useHome, useT } from "./ui";
+import { BottomBar, DietInfo, Dot, Label, PageTop, Photo, ServedHours, Stepper, Title, primaryBtn, quietBtn, useDishText, useHome, useNow, useT } from "./ui";
 
 export default function DishScreen() {
   const t = useT();
@@ -43,13 +43,14 @@ function Dish({
   back,
 }: {
   item: MenuItem;
-  section: { name: string; name_en: string };
+  section: Category;
   initial: LineDraft;
   editing?: string;
   back: string;
 }) {
   const t = useT();
   const navigate = useNavigate();
+  const now = useNow();
   const dish = useDishText();
   const addLine = useHotel((s) => s.addLine);
   const replaceLine = useHotel((s) => s.replaceLine);
@@ -110,6 +111,7 @@ function Dish({
           {!item.sizes.length && <span className="flex-none text-[18px] font-semibold tabular-nums">{eur(item.price)}</span>}
         </div>
         {dish.desc(item) && <p className="mt-2.5 text-[16px] leading-relaxed text-guest-muted">{dish.desc(item)}</p>}
+        <ServedHours section={section} now={now} className="mt-2.5" />
         <DietInfo codes={item.allergens} className="mt-3 !text-[13px]" />
 
         {item.sizes.length > 0 && (

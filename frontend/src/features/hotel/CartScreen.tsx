@@ -8,11 +8,17 @@ import { useTenant } from "../../lib/tenantConfig";
 import { cartTotal, eur, isOrderable, lineTotal } from "../tablet/pricing";
 import type { CartLine } from "../tablet/types";
 import { MAX_GUESTS, useHotel } from "./store";
-import { clock, dayName, deliverySlots, hourOf } from "./time";
+import { clock, dayName, deliverySlots, hourOf, isServed } from "./time";
 import type { HotelPayment } from "./types";
 import { BottomBar, Dot, PageTop, Photo, Stepper, Title, panel, primaryBtn, useDishText, useHome, useNow, useT, useZone } from "./ui";
 
 const PAYMENTS: HotelPayment[] = ["room", "card", "door"];
+const ERRORS: Record<string, "paused" | "errTooSoon" | "errAfterCheckout" | "errNotServed"> = {
+  ordering_paused: "paused",
+  delivery_too_soon: "errTooSoon",
+  delivery_after_checkout: "errAfterCheckout",
+  not_served_then: "errNotServed",
+};
 
 export default function CartScreen() {
   const t = useT();
@@ -26,6 +32,8 @@ export default function CartScreen() {
   const stay = useHotel((s) => s.stay)!;
   const room = useHotel((s) => s.room);
   const cart = useHotel((s) => s.cart);
+  const menu = useHotel((s) => s.menu);
+  const loadMenu = useHotel((s) => s.loadMenu);
   const guests = useHotel((s) => s.guests);
   const setGuests = useHotel((s) => s.setGuests);
   const deliverAt = useHotel((s) => s.deliverAt);
@@ -34,13 +42,21 @@ export default function CartScreen() {
   const setPayment = useHotel((s) => s.setPayment);
   const sendOrder = useHotel((s) => s.sendOrder);
 
-  const [later, setLater] = useState(deliverAt !== null);
+  const [wantsLater, setLater] = useState(deliverAt !== null);
   const [day, setDay] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const times = useRef<HTMLDivElement>(null);
 
-  const days = deliverySlots(now, stay.delivery_lead_min, toMs(stay.checkout_at), zone);
+  // Breakfast, the night menu…: only times when every dish in the order is served
+  const sections = (menu ?? []).filter((c) => c.items.some((i) => cart.some((l) => l.item.id === i.id)));
+  const closed = sections.filter((c) => !isServed(c, now, zone));
+  const allDays = deliverySlots(now, stay.delivery_lead_min, toMs(stay.checkout_at), zone);
+  const daysFor = (served: typeof sections) =>
+    allDays.map((d) => ({ ...d, slots: d.slots.filter((ms) => served.every((c) => isServed(c, ms, zone))) })).filter((d) => d.slots.length);
+  const days = daysFor(sections);
+  const later = wantsLater || closed.length > 0;
+  const never = !closed.length || days.length ? "" : sections.every((c) => daysFor([c]).length || isServed(c, now, zone)) ? t.orderApart : t.noServedTime;
   const shownDay = days.find((d) => d.day === day) ?? days.find((d) => deliverAt !== null && d.slots.includes(deliverAt)) ?? days[0];
   // A time that has become too close (the guest took a while) has to be chosen again
   const timeOk = !later || (deliverAt !== null && days.some((d) => d.slots.includes(deliverAt)));
@@ -78,14 +94,16 @@ export default function CartScreen() {
     } catch (e) {
       const detail = e instanceof ApiError ? e.detail : "";
       if (detail === "delivery_too_soon" || detail === "delivery_after_checkout" || detail === "delivery_too_late") setDeliverAt(null);
-      setError(
-        detail === "ordering_paused" ? t.paused : detail === "delivery_too_soon" ? t.errTooSoon : detail === "delivery_after_checkout" ? t.errAfterCheckout : t.errSend,
-      );
+      if (detail === "not_served_then") {
+        setDeliverAt(null);
+        void loadMenu(); // the hours may have just changed
+      }
+      setError(ERRORS[detail] ? t[ERRORS[detail]] : t.errSend);
       setBusy(false);
     }
   };
 
-  const problem = gone.length ? t.gone(gone.map((l) => dish.name(l.item)).join(", ")) : paused ? t.paused : error;
+  const problem = gone.length ? t.gone(gone.map((l) => dish.name(l.item)).join(", ")) : paused ? t.paused : never || error;
   const slot = "flex h-11 items-center justify-center rounded-[10px] border text-[14px] tabular-nums";
   return (
     <div className="pb-[150px]">
@@ -103,7 +121,8 @@ export default function CartScreen() {
         <Pick
           on={!later}
           title={t.asap}
-          sub={t.asapSub(stay.delivery_lead_min)}
+          sub={closed.length ? closed.map((c) => `${dish.name(c)}: ${t.served(c.available_from!, c.available_to!)}`).join(" · ") : t.asapSub(stay.delivery_lead_min)}
+          disabled={closed.length > 0}
           onPick={() => {
             setLater(false);
             setDeliverAt(null);
@@ -173,7 +192,7 @@ export default function CartScreen() {
           </p>
         )}
         <button type="button" disabled={busy || !timeOk || paused || gone.length > 0} onClick={() => void place()} className={`${primaryBtn} w-full !justify-between`}>
-          <span>{busy ? t.placing : timeOk ? t.placeOrder : t.chooseTime}</span>
+          <span>{busy ? t.placing : timeOk || never ? t.placeOrder : t.chooseTime}</span>
           <span className="tabular-nums">{eur(cartTotal(cart))}</span>
         </button>
       </BottomBar>

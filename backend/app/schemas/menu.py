@@ -5,6 +5,8 @@ from typing import Generic, Literal, TypeVar
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.services.menu_hours import check_hours
+
 T = TypeVar("T")
 
 
@@ -91,14 +93,26 @@ def _unique(codes: list[str]) -> list[str]:
 # ---------------------------------------------------------------------------
 # MenuCategory
 # ---------------------------------------------------------------------------
-class MenuCategoryCreate(BaseModel):
+class ServingHours(BaseModel):
+    """Hotels only: served between these local times, "HH:MM" (both None = all day)."""
+
+    available_from: str | None = None
+    available_to: str | None = None
+
+    @model_validator(mode="after")
+    def _hours(self):
+        check_hours(self.available_from, self.available_to)
+        return self
+
+
+class MenuCategoryCreate(ServingHours):
     name: str = Field(max_length=120)
     name_en: str = ""
     description: str = ""
     sort_order: int = 0
 
 
-class MenuCategoryUpdate(BaseModel):
+class MenuCategoryUpdate(ServingHours):
     name: str | None = None
     name_en: str | None = None
     description: str | None = None
@@ -111,6 +125,8 @@ class MenuCategoryRead(BaseModel):
     name_en: str = ""
     description: str
     sort_order: int
+    available_from: str | None = None
+    available_to: str | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}

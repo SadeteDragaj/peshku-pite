@@ -9,6 +9,7 @@ import MenuPage from "./MenuPage";
 import OrdersPage from "./OrdersPage";
 import OverviewPage from "./OverviewPage";
 import ReportsPage from "./ReportsPage";
+import RoomsPage from "./RoomsPage";
 import SettingsPage from "./SettingsPage";
 import StaffPage from "./StaffPage";
 import TablesPage from "./TablesPage";
@@ -16,6 +17,7 @@ import TablesPage from "./TablesPage";
 const PAGES: [string, string, () => JSX.Element][] = [
   ["overview", "reports", OverviewPage],
   ["live", "reports", LivePage],
+  ["rooms", "stays", RoomsPage],
   ["menu", "edit_menu", MenuPage],
   ["tables", "manage_tables", TablesPage],
   ["orders", "orders_view", OrdersPage],

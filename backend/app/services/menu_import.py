@@ -4,6 +4,8 @@
         {"name": "Edamame", "description": "me kripë Maldon", "description_en": "with Maldon salt",
          "price": 5.5, "is_signature": false, "station": "kitchen", "sizes": [], "allergens": ["soy"]}]}]}
 
+A hotel's category may also have ``"available_from": "06:30", "available_to": "11:00"``.
+
 Only adds: a category is matched by name, a dish by name within its category, and anything already
 there is left exactly as it is (the owner may have changed it in the menu manager). Running the same
 file twice adds nothing. The whole file is checked before anything is written. Photos are added
@@ -19,7 +21,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.menu import MenuCategory, MenuItem, Station
-from app.schemas.menu import MenuItemCreate
+from app.schemas.menu import MenuItemCreate, ServingHours
 from app.services import events
 
 
@@ -27,7 +29,7 @@ class ItemIn(MenuItemCreate):
     category_id: str = ""  # set from the category it is listed under
 
 
-class CategoryIn(BaseModel):
+class CategoryIn(ServingHours):
     name: str = Field(min_length=1, max_length=120)
     name_en: str = Field(default="", max_length=120)
     description: str = ""
@@ -73,7 +75,12 @@ async def import_menu(db: AsyncSession, data: dict) -> Report:
         cat = (await db.execute(select(MenuCategory).where(MenuCategory.name == cat_in.name))).scalar_one_or_none()
         if cat is None:
             cat = MenuCategory(
-                name=cat_in.name, name_en=cat_in.name_en, description=cat_in.description, sort_order=next_cat
+                name=cat_in.name,
+                name_en=cat_in.name_en,
+                description=cat_in.description,
+                sort_order=next_cat,
+                available_from=cat_in.available_from,
+                available_to=cat_in.available_to,
             )
             next_cat += 1
             db.add(cat)

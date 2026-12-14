@@ -5,10 +5,11 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { useFeature, useTenant } from "../../lib/tenantConfig";
 import { cartCount, cartTotal, eur, itemDesc, itemName } from "../tablet/pricing";
-import type { MenuItem } from "../tablet/types";
+import type { Category, MenuItem } from "../tablet/types";
 import { Icon, photoSrcSet } from "../tablet/ui";
 import { LANG_NAME, LANGS, STRINGS, type Strings } from "./i18n";
 import { useHotel } from "./store";
+import { isServed } from "./time";
 
 export const useT = (): Strings => STRINGS[useHotel((s) => s.lang)];
 /** "/grand-hotel/t/412" */
@@ -102,6 +103,19 @@ export function Photo({ url, className = "", sizes = "100vw", eager = false }: {
         className={`h-full w-full object-cover transition-opacity duration-700 ease-silk ${state === "ok" ? "opacity-100" : "opacity-0"}`}
       />
     </div>
+  );
+}
+
+/** "Served 06:30–11:00", and that it can be scheduled when it isn't served now. Nothing for all-day sections. */
+export function ServedHours({ section, now, className = "" }: { section: Category; now: number; className?: string }) {
+  const t = useT();
+  const zone = useZone();
+  if (!section.available_from || !section.available_to) return null;
+  return (
+    <p className={`text-[14px] leading-snug tabular-nums text-guest-muted ${className}`}>
+      {t.served(section.available_from, section.available_to)}
+      {!isServed(section, now, zone) && <span className="block">{t.notNow}</span>}
+    </p>
   );
 }
 

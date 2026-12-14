@@ -22,7 +22,6 @@ export const hhmm = (iso: string | Date) =>
     hour12: false,
   });
 
-/** Whole minutes from *iso* to now (never negative). */
 /** "sot", "nesër" or "16.12" – the day of a scheduled delivery. */
 export const dayLabel = (iso: string, now = new Date()) => {
   const d = new Date(toMs(iso));
@@ -30,6 +29,7 @@ export const dayLabel = (iso: string, now = new Date()) => {
   return days === 0 ? "sot" : days === 1 ? "nesër" : `${d.getDate()}.${d.getMonth() + 1}`;
 };
 
+/** Whole minutes from *iso* to now (never negative). */
 export const minutesSince = (iso: string, now = Date.now()) => Math.max(0, Math.floor((now - toMs(iso)) / 60000));
 
 /** Albanian day and month names: browsers often ship without "sq" and fall back to English. */
@@ -68,6 +68,11 @@ const SQ: Record<string, string> = {
   "This table has orders in its history – keep it": "Kjo tavolinë ka porosi në histori – nuk fshihet.",
   "Unpair this table's tablet first": "Shkëputni fillimisht tabletin e kësaj tavoline.",
   feature_off: "Kjo veçori është e çaktivizuar për restorantin tuaj.",
+  room_occupied: "Dhoma është tashmë e zënë – e regjistroi dikush tjetër.",
+  room_vacant: "Dhoma është e lirë tashmë – qëndrimi u mbyll.",
+  room_has_open_bill: "Dhoma ka një llogari të hapur. Mbylleni atë para se të regjistroni mysafirin.",
+  not_a_hotel: "Kjo është vetëm për hotele.",
+  "Room not found": "Kjo dhomë nuk ekziston më.",
   "Not found": "Nuk u gjet – ndoshta u ndryshua nga dikush tjetër.",
 };
 

@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import { useSlug } from "../../lib/tenant";
+import { useTenant } from "../../lib/tenantConfig";
 import { ALLERGEN_CODES, DIET_CODES, STRINGS } from "../tablet/i18n";
 import type { Category, MenuItem, OptionGroup, SizeOption } from "../tablet/types";
 import { DishPhoto } from "../tablet/ui";
@@ -78,6 +79,7 @@ export function draftProblems(d: Draft): string[] {
 export default function MenuPage() {
   const slug = useSlug();
   const me = useMe();
+  const hotel = useTenant().settings.venue === "hotel";
   const menu = useLoad<Category[]>(`/guest/${encodeURIComponent(slug)}/menu`);
   const settings = useLoad<OpsSettings>("/restaurant/settings");
   useLiveReload(
@@ -222,6 +224,9 @@ export default function MenuPage() {
               </h2>
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Kërko në gjithë menunë…" aria-label="Kërko pjatën" className={`${input} w-full sm:w-72`} />
             </div>
+            {hotel && current && !searching && (
+              <ServiceHours key={`${current.id} ${current.available_from} ${current.available_to}`} category={current} onSaved={() => void menu.reload()} />
+            )}
             {cats.length === 0 ? (
               <Empty title="Menyja është bosh" body="Filloni me një kategori, p.sh. “Zgara”." action={<button className={`${btn.primary} h-11`} onClick={() => void addCategory()}>+ Kategori</button>} />
             ) : shown.length === 0 ? (
@@ -273,6 +278,42 @@ export default function MenuPage() {
         <KitchenSettings settings={settings.data} usedStations={new Set(all.map((i) => i.station))} onClose={() => setShowSettings(false)} onSaved={() => void settings.reload()} />
       )}
     </Page>
+  );
+}
+
+/* ------------------------------------------------------------------ hotels: when a category is served */
+
+function ServiceHours({ category, onSaved }: { category: Category; onSaved: () => void }) {
+  const [from, setFrom] = useState(category.available_from ?? "");
+  const [to, setTo] = useState(category.available_to ?? "");
+  const [busy, setBusy] = useState(false);
+  const changed = from !== (category.available_from ?? "") || to !== (category.available_to ?? "");
+  const save = async (available_from: string | null, available_to: string | null, ok: string) => {
+    setBusy(true);
+    if (await attempt(() => api.patch(`/menu/categories/${category.id}`, { available_from, available_to }), ok)) onSaved();
+    setBusy(false);
+  };
+  const time = `${input} !w-[120px] tabular-nums`;
+  return (
+    <div role="group" aria-label="Orari i shërbimit" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[14px] border border-tablio-line/70 bg-tablio-card px-4 py-3">
+      <span className="text-sm font-semibold">Shërbehet</span>
+      <input type="time" aria-label="Nga ora" value={from} onChange={(e) => setFrom(e.target.value)} className={time} />
+      <span aria-hidden="true">–</span>
+      <input type="time" aria-label="Deri në orën" value={to} onChange={(e) => setTo(e.target.value)} className={time} />
+      {changed && (
+        <button type="button" disabled={busy || !from || !to || from === to} onClick={() => void save(from, to, "Orari u ruajt")} className={`${btn.primary} h-11`}>
+          Ruaj orarin
+        </button>
+      )}
+      {category.available_from && (
+        <button type="button" disabled={busy} onClick={() => void save(null, null, "Shërbehet gjithë ditën")} className={`${btn.ghost} h-11`}>
+          Gjithë ditën
+        </button>
+      )}
+      <span className="text-[13px] text-tablio-muted">
+        {category.available_from ? "Jashtë orarit, mysafirët mund ta porosisin vetëm për më vonë." : "Pa orar: shërbehet gjithë ditën."}
+      </span>
+    </div>
   );
 }
 

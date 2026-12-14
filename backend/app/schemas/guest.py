@@ -14,6 +14,8 @@ class GuestCategory(BaseModel):
     name: str
     name_en: str = ""
     sort_order: int
+    available_from: str | None = None  # hotels: served between these local times, "HH:MM"
+    available_to: str | None = None
     items: list[MenuItemRead] = []
 
     model_config = {"from_attributes": True}

@@ -7,7 +7,7 @@ import { hasPrice } from "../tablet/pricing";
 import { Icon } from "../tablet/ui";
 import { textFor } from "./i18n";
 import { useHotel } from "./store";
-import { clock, dayName, dayPart, expectedMs, isScheduled, shortDate, stepOf, weekday } from "./time";
+import { clock, dayName, dayPart, expectedMs, isScheduled, servedFirst, shortDate, stepOf, weekday } from "./time";
 import { Brand, Label, LangSwitch, Photo, PoweredBy, TabBar, Title, panel, useDishText, useHome, useNow, useT, useZone } from "./ui";
 
 export default function HomeScreen() {
@@ -27,7 +27,7 @@ export default function HomeScreen() {
   const lead = stay.delivery_lead_min;
   const open = (tab?.orders ?? []).filter((o) => stepOf(o) < 4).sort((a, b) => expectedMs(a, lead) - expectedMs(b, lead));
   const hours = textFor(settings.guest.hours, lang);
-  const sections = (menu ?? []).map((c) => ({ ...c, items: c.items.filter(hasPrice) })).filter((c) => c.items.length);
+  const sections = servedFirst(menu ?? [], now, zone).map((c) => ({ ...c, items: c.items.filter(hasPrice) })).filter((c) => c.items.length);
   const photo = config?.cover_image_url || sections.flatMap((c) => c.items).find((i) => i.image_url)?.image_url || "";
 
   return (
@@ -82,7 +82,7 @@ export default function HomeScreen() {
             {sections.map((c) => (
               <Link key={c.id} to={`${home}/menu?section=${c.id}`} className="flex min-h-[56px] items-baseline justify-between gap-4 border-b border-guest-line py-3.5">
                 <span className="font-display text-[23px] font-medium leading-tight">{dish.name(c)}</span>
-                <span className="flex-none text-[14px] tabular-nums text-guest-muted">{c.items.length}</span>
+                <span className="flex-none text-[14px] tabular-nums text-guest-muted">{c.available_from ? `${c.available_from}–${c.available_to}` : c.items.length}</span>
               </Link>
             ))}
           </nav>

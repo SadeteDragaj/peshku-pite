@@ -1,6 +1,7 @@
 /* Times on the guest's screens are the hotel's, whatever the phone is set to. */
 
 import { toMs } from "../../lib/time";
+import type { Category } from "../tablet/types";
 import type { HotelLang, HotelOrder } from "./types";
 
 const LOCALE = { en: "en-GB", de: "de-DE" };
@@ -22,6 +23,28 @@ export const clock = (ms: number, tz?: string) => format(ms, "en-GB", tz, { hour
 export const hourOf = (ms: number, tz?: string) => Number(clock(ms, tz).slice(0, 2));
 /** "2026-12-14": the hotel's calendar day */
 export const dayKey = (ms: number, tz?: string) => format(ms, "en-CA", tz, { year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** The moment a wall clock in the hotel shows *date* ("2026-12-15") and *time* ("12:00"). */
+export function zonedMs(date: string, time: string, tz?: string): number {
+  const wanted = Date.parse(`${date}T${time}:00Z`);
+  let ms = wanted;
+  // Twice: the first guess can land on the other side of a clock change
+  for (let i = 0; i < 2; i++) ms += wanted - Date.parse(`${dayKey(ms, tz)}T${clock(ms, tz)}:00Z`);
+  return ms;
+}
+
+type Hours = Pick<Category, "available_from" | "available_to">;
+/** Whether a menu section is served at *ms* – the same rule as backend services/menu_hours.py. */
+export function isServed({ available_from: start, available_to: end }: Hours, ms: number, tz?: string): boolean {
+  if (!start || !end) return true;
+  const at = clock(ms, tz);
+  return start < end ? start <= at && at < end : at >= start || at < end;
+}
+/** What can be ordered right now comes first; otherwise the hotel's own order. */
+export const servedFirst = <T extends Hours>(sections: T[], ms: number, tz?: string): T[] => [
+  ...sections.filter((c) => isServed(c, ms, tz)),
+  ...sections.filter((c) => !isServed(c, ms, tz)),
+];
 
 // Browsers don't carry Albanian dates (Chrome answers in English), so they are written here
 const SQ_DAYS = ["e diel", "e hënë", "e martë", "e mërkurë", "e enjte", "e premte", "e shtunë"];

@@ -218,6 +218,7 @@ async def guest_place_order(
         occupy_table=True,
         deliver_at=body.deliver_at,
         payment_method=body.payment_method,
+        within_hours=True,
     )
     if not created:
         response.status_code = status.HTTP_200_OK

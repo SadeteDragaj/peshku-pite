@@ -6,6 +6,7 @@ import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react
 import { logout } from "../../lib/api";
 import { useStaffThemeRoot } from "../../lib/staffTheme";
 import { tenantPath, useSlug } from "../../lib/tenant";
+import { useTenant } from "../../lib/tenantConfig";
 import { ICON, Icon, LiveDot, Notifications, RestaurantBlock, ThemeToggle, UserMenu } from "../staff/chrome";
 import { Skeleton, StaffToast, can, useMe, type Me } from "../staff/kit";
 import { EventToasts, useStaffFeedSocket } from "../staff/live";
@@ -16,6 +17,8 @@ export interface Section {
   perm: string;
   icon: ReactNode;
   live?: boolean;
+  /** Only in hotels */
+  hotel?: boolean;
 }
 
 const I = (d: string) => <Icon d={d} />;
@@ -23,6 +26,7 @@ const I = (d: string) => <Icon d={d} />;
 export const SECTIONS: Section[] = [
   { path: "overview", label: "Përmbledhje", perm: "reports", icon: I(ICON.overview) },
   { path: "live", label: "Salla live", perm: "reports", icon: I(ICON.live), live: true },
+  { path: "rooms", label: "Recepsioni", perm: "stays", icon: I(ICON.key), hotel: true },
   { path: "menu", label: "Menyja", perm: "edit_menu", icon: I(ICON.menu) },
   { path: "tables", label: "Tavolinat & QR", perm: "manage_tables", icon: I(ICON.tables) },
   { path: "orders", label: "Porositë", perm: "orders_view", icon: I(ICON.orders) },
@@ -31,7 +35,7 @@ export const SECTIONS: Section[] = [
   { path: "settings", label: "Cilësimet", perm: "edit_menu", icon: I(ICON.settings) },
 ];
 
-export const allowedSections = (me: Me | null) => SECTIONS.filter((s) => can(me, s.perm));
+export const allowedSections = (me: Me | null, hotel = false) => SECTIONS.filter((s) => can(me, s.perm) && (hotel || !s.hotel));
 
 const ROLE_LABEL: Record<string, string> = { owner: "Pronar", manager: "Menaxher", waiter: "Kamarier", kitchen: "Kuzhinë" };
 
@@ -63,6 +67,7 @@ export function AdminLayout() {
   const slug = useSlug();
   const navigate = useNavigate();
   const location = useLocation();
+  const hotel = useTenant().settings.venue === "hotel";
   const [open, setOpen] = useState(false);
   const [slim, setSlim] = useState(() => localStorage.getItem(RAIL_KEY) === "slim");
   useStaffThemeRoot();
@@ -77,7 +82,7 @@ export function AdminLayout() {
       </div>
     );
   }
-  const sections = allowedSections(me);
+  const sections = allowedSections(me, hotel);
   const signOut = () => {
     logout();
     navigate("/login");

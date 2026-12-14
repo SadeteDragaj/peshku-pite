@@ -6,7 +6,8 @@ import { eur, fromPrice, hasPrice, sizesDiffer } from "../tablet/pricing";
 import type { MenuItem } from "../tablet/types";
 import { Icon } from "../tablet/ui";
 import { useHotel } from "./store";
-import { DietInfo, PageTop, Photo, TabBar, Title, panel, roundBtn, useDishText, useHome, useT } from "./ui";
+import { servedFirst } from "./time";
+import { DietInfo, PageTop, Photo, ServedHours, TabBar, Title, panel, roundBtn, useDishText, useHome, useNow, useT, useZone } from "./ui";
 
 const plain = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 /** Where the guest was, so coming back from a dish doesn't start the menu over. */
@@ -16,6 +17,9 @@ export default function MenuScreen() {
   const t = useT();
   const home = useHome();
   const dish = useDishText();
+  const zone = useZone();
+  const now = useNow();
+  const [opened] = useState(Date.now); // the order of the sections stays put while reading
   const [params, setParams] = useSearchParams();
   const menu = useHotel((s) => s.menu);
   const number = useHotel((s) => s.number);
@@ -29,8 +33,8 @@ export default function MenuScreen() {
       const text = plain([i.name, i.name_en, i.description, i.description_en].join(" "));
       return words.every((w) => text.includes(w));
     };
-    return (menu ?? []).map((c) => ({ ...c, items: c.items.filter((i) => hasPrice(i) && hit(i)) })).filter((c) => c.items.length);
-  }, [menu, query]);
+    return servedFirst(menu ?? [], opened, zone).map((c) => ({ ...c, items: c.items.filter((i) => hasPrice(i) && hit(i)) })).filter((c) => c.items.length);
+  }, [menu, query, opened, zone]);
 
   const goTo = (id: string) => {
     const el = document.getElementById(`section-${id}`);
@@ -135,6 +139,7 @@ export default function MenuScreen() {
       {sections.map((c) => (
         <section key={c.id} id={`section-${c.id}`} data-section={c.id} className="px-5 pt-7">
           <h2 className="font-display text-[32px] font-medium leading-tight">{dish.name(c)}</h2>
+          <ServedHours section={c} now={now} className="mt-1" />
           {c.items.map((i) => (i.is_signature && i.image_url ? <FeaturedDish key={i.id} item={i} /> : <DishRow key={i.id} item={i} />))}
         </section>
       ))}

@@ -18,7 +18,7 @@ from app.models.order import DELIVERY_LEAD, Order, OrderItem, PaymentMethod
 from app.models.table import Table
 from app.models.tenant import Tenant
 from app.schemas.order import OrderItemCreate, OrderRead
-from app.services import events, stays
+from app.services import events, menu_hours, stays
 
 log = logging.getLogger("tablio.orders")
 
@@ -145,6 +145,15 @@ async def _check_delivery(
         raise HTTPException(status_code=400, detail="delivery_too_late")
 
 
+def _check_served(order: Order, items: dict[str, MenuItem], tenant: Tenant | None) -> None:
+    """A hotel guest can't have breakfast at midnight (staff may make an exception)."""
+    if tenant is None or not is_hotel(tenant):
+        return
+    at = order.deliver_at or datetime.now(timezone.utc)
+    if not all(menu_hours.is_served(items[i.menu_item_id].category, at, tenant.time_zone) for i in order.items):
+        raise HTTPException(status_code=400, detail="not_served_then")
+
+
 async def create_order(
     db: AsyncSession,
     table: Table,
@@ -154,6 +163,7 @@ async def create_order(
     occupy_table: bool = False,
     deliver_at: datetime | None = None,
     payment_method: PaymentMethod | None = None,
+    within_hours: bool = False,
 ) -> tuple[Order, bool]:
     """Create an order for *table* and publish ``order_created``. Returns ``(order, created)``.
 
@@ -181,6 +191,9 @@ async def create_order(
     )
     for line in lines:
         order.items.append(await build_order_item(line, db))
+    if within_hours:
+        known = {line.menu_item_id: await db.get(MenuItem, line.menu_item_id) for line in lines}
+        _check_served(order, known, await db.get(Tenant, table.tenant_id))
     if occupy_table:
         table.occupied = True
     db.add(order)

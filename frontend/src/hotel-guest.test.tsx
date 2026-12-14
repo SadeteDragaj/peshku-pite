@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { STRINGS } from "./features/hotel/i18n";
 import { useHotel } from "./features/hotel/store";
-import { deliverySlots, shortDate, stepOf, weekday } from "./features/hotel/time";
+import { clock, deliverySlots, isServed, servedFirst, shortDate, stepOf, weekday, zonedMs } from "./features/hotel/time";
 import type { HotelOrder } from "./features/hotel/types";
 import { DEFAULT_SETTINGS } from "./lib/tenantConfig";
 import { tenantConfig } from "./test-tenant";
@@ -240,6 +240,71 @@ describe("ordering", () => {
     await add(/Wine/);
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(useHotel.getState().cart[1].qty).toBe(2);
+  });
+});
+
+describe("menu hours", () => {
+  const TZ = "Europe/Tirane";
+  const soon = (h: number) => clock(Date.now() + h * HOUR, TZ);
+  /** Mains all day, and breakfast between two times. */
+  const withBreakfast = (available_from: string, available_to: string, extra: object[] = []) =>
+    [{ id: "b", name: "Mëngjesi", name_en: "Breakfast", sort_order: 0, available_from, available_to, items: [item({ id: "eggs", name: "Vezë", name_en: "Eggs" })] }, ...MENU, ...extra] as typeof MENU;
+  const toCart = async (...dishes: RegExp[]) => {
+    open("/grand/t/412/menu?key=k");
+    await signIn();
+    for (const d of dishes) await add(d);
+    fireEvent.click(await screen.findByRole("link", { name: /View order/ }));
+    await screen.findByRole("heading", { name: "Your order" });
+  };
+
+  it("lists what is served now first, and says when the rest is", async () => {
+    const s = server();
+    s.menu = withBreakfast(soon(3), soon(6));
+    open("/grand/t/412/menu?key=k");
+    await signIn();
+    const headings = (await screen.findAllByRole("heading", { level: 2 })).map((h) => h.textContent);
+    expect(headings).toEqual(["Mains", "Breakfast"]);
+    expect(screen.getByText(STRINGS.en.notNow).parentElement!.textContent).toContain(`Served ${soon(3)}–${soon(6)}`);
+  });
+
+  it("only lets a dish that isn't served now be scheduled, at a time when it is", async () => {
+    const s = server();
+    s.menu = withBreakfast(soon(3), soon(6));
+    await toCart(/Eggs/, /Flija pie/);
+    expect((screen.getByRole("radio", { name: /As soon as possible/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: /Choose a time/ }) as HTMLButtonElement).disabled).toBe(true);
+    const slots = within(screen.getByRole("radiogroup", { name: "Choose a time" })).getAllByRole("radio");
+    const breakfast = { available_from: soon(3), available_to: soon(6) };
+    for (const b of slots) expect(isServed(breakfast, zonedMs("2026-12-15", b.textContent!, TZ), TZ)).toBe(true);
+    fireEvent.click(slots[0]);
+    s.orderError = [400, "not_served_then"]; // the hours changed in the meantime
+    fireEvent.click(screen.getByRole("button", { name: /Place order/ }));
+    expect((await screen.findByRole("alert")).textContent).toBe(STRINGS.en.errNotServed);
+    expect(useHotel.getState().deliverAt).toBeNull();
+    s.orderError = null;
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Choose a time" })).getAllByRole("radio")[0]);
+    fireEvent.click(screen.getByRole("button", { name: /Place order/ }));
+    await screen.findByRole("heading", { name: "Your order is scheduled" });
+  });
+
+  it("asks for separate orders when two dishes are never served together", async () => {
+    const s = server();
+    const late = { id: "n", name: "Natën", name_en: "Night menu", sort_order: 9, available_from: soon(8), available_to: soon(11), items: [item({ id: "soup", name: "Supë", name_en: "Soup" })] };
+    s.menu = withBreakfast(soon(3), soon(6), [late]);
+    await toCart(/Eggs/, /Soup/);
+    expect(screen.getByRole("alert").textContent).toBe(STRINGS.en.orderApart);
+    expect((screen.getByRole("button", { name: /Place order/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("follow the hotel's clock, past midnight too", () => {
+    const night = { available_from: "23:00", available_to: "06:30" };
+    const at = (t: string) => zonedMs("2026-12-15", t, TZ);
+    expect(["22:59", "23:00", "02:00", "06:30"].map((t) => isServed(night, at(t), TZ))).toEqual([false, true, true, false]);
+    expect(isServed({}, at("03:00"), TZ)).toBe(true);
+    expect(servedFirst<{ id: number; available_from?: string; available_to?: string }>([{ id: 1, ...night }, { id: 2 }], at("12:00"), TZ).map((c) => c.id)).toEqual([2, 1]);
+    expect(new Date(at("12:00")).toISOString()).toBe("2026-12-15T11:00:00.000Z");
+    // Clocks go forward at 02:00 on 28 March 2027
+    expect(new Date(zonedMs("2027-03-28", "12:00", TZ)).toISOString()).toBe("2027-03-28T10:00:00.000Z");
   });
 });
 
