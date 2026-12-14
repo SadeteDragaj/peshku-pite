@@ -33,7 +33,7 @@ from app.schemas.waiter import (
     WaiterBrief,
     WaiterDaySummary,
 )
-from app.services import events
+from app.services import events, stays
 from app.services import floor as floor_svc
 from app.services import staff as staff_svc
 from app.services.ordering import order_payload
@@ -392,7 +392,7 @@ async def resolve_request(request_id: str, db: AsyncSession = Depends(get_db)):
     return req
 
 
-async def _reset_table(db: AsyncSession, table: Table) -> None:
+async def reset_table(db: AsyncSession, table: Table) -> None:
     """Guests left: close their open requests, start a fresh tab on the tablet, free the table."""
     now = datetime.now(timezone.utc)
     open_reqs = (
@@ -413,6 +413,7 @@ async def _reset_table(db: AsyncSession, table: Table) -> None:
     table.occupied = False
     table.party_size = None
     table.guest_active_at = None
+    stays.end(table)
     events.record(
         db,
         {"event": "table_cleared", "table_id": table.id, "table_number": table.number},
@@ -461,8 +462,10 @@ async def clear_table(table_id: str, db: AsyncSession = Depends(get_db)):
     )
     if unfinished:
         raise HTTPException(status_code=400, detail="Table still has orders that are not served")
+    if table.guest_last_name and (await floor_svc.session_orders(db, [table])).get(table.id):
+        raise HTTPException(status_code=400, detail="This room has a bill – check the guest out instead")
 
-    await _reset_table(db, table)
+    await reset_table(db, table)
     await events.commit_and_publish(db)
     return {"table_id": table.id, "session_id": table.session_id}
 
@@ -684,6 +687,8 @@ async def move_table(table_id: str, body: MoveTableRequest, db: AsyncSession = D
     )
     if not orders:
         raise HTTPException(status_code=400, detail="Nothing to move: this table has no orders")
+    if target.guest_last_name:  # a hotel guest never gets another guest's bill
+        raise HTTPException(status_code=409, detail="room_occupied")
     target_has_guests = bool(
         (
             await db.execute(
@@ -716,8 +721,11 @@ async def move_table(table_id: str, body: MoveTableRequest, db: AsyncSession = D
         target.party_size = (target.party_size or 0) + source.party_size
     if target.assigned_waiter_id is None:
         target.assigned_waiter_id = source.assigned_waiter_id
+    if source.guest_last_name:  # the stay moves too; the guest confirms their name at the new room
+        target.guest_last_name, target.checkout_at = source.guest_last_name, source.checkout_at
+        stays.note_success(target)
     await db.flush()
-    await _reset_table(db, source)
+    await reset_table(db, source)
     events.record(
         db,
         {
@@ -774,6 +782,6 @@ async def close_table(
                 "payment_method": body.payment_method,
             },
         )
-    await _reset_table(db, table)
+    await reset_table(db, table)
     await events.commit_and_publish(db)
     return CloseTableResponse(table_id=table.id, total=total, payment_method=body.payment_method, session_id=session_id)

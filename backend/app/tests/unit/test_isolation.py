@@ -451,6 +451,13 @@ CREATES_OWN_ROWS = {  # only ever create rows in the caller's restaurant (auto-s
     # files go under the caller's own restaurant prefix – test_theming.py checks the path
     ("POST", "/api/media/{kind}"),
 }
+HOTEL_TESTED = {  # hotels only – test_hotel.py::test_hotels_are_isolated_from_each_other
+    ("POST", "/api/guest/{slug}/tables/{number}/verify"),
+    ("GET", "/api/guest/{slug}/tables/{number}/stay"),
+    ("GET", "/api/hotel/rooms"),
+    ("POST", "/api/hotel/rooms/{room_id}/check-in"),
+    ("PATCH", "/api/hotel/rooms/{room_id}/stay"),
+}
 OWN_RESTAURANT_ONLY = {  # act on the caller's own tenant row – test_owner_settings_touch_only_own_restaurant
     ("PUT", "/api/restaurant/settings"),
     ("PUT", "/api/restaurant/ordering-paused"),
@@ -466,6 +473,7 @@ def test_every_endpoint_is_covered():
     import re
 
     covered = set(GUEST_TESTED) | NOT_TENANT_DATA | CREATES_OWN_ROWS | PUBLIC_TESTED | OWN_RESTAURANT_ONLY
+    covered |= HOTEL_TESTED
     concrete = [("GET", p.split("?")[0]) for p in READS] + [(m, p.split("?")[0]) for m, p, _ in WRITES]
     missing = []
     for path, ops in app.openapi()["paths"].items():

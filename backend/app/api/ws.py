@@ -6,6 +6,8 @@ Connect (credentials are checked once, when the socket opens):
   display's device token
 * table tablets:  ``/ws/orders?slug=<tenant>&table=<number>&key=<device key>``
   (no ``slug`` = settings.LEGACY_TENANT_SLUG, for tablets set up before multi-tenancy)
+* hotel guests' phones: the same plus ``&stay=<stay token>``; they are never replayed old events
+  (``resync_required`` instead) and are disconnected when the stay ends
 * add ``&last_seq=<n>`` when reconnecting: every event after ``n`` the screen may see is
   replayed first (or ``resync_required`` if it missed more than EVENT_REPLAY_LIMIT).
 
@@ -40,11 +42,13 @@ from app.core.config import settings
 from app.core.deps import get_db
 from app.core.security import STAFF_ROLES, Role, decode_token, token_tenant
 from app.core.tenant import current_tenant, set_tenant, system_scope
+from app.core.tenant_config import is_hotel
 from app.core.tenant_resolver import cache as tenant_cache
 from app.models.event import Event
 from app.models.table import Table
 from app.models.tenant import Device, DeviceKind, Tenant
 from app.models.user import User
+from app.services import stays
 from app.services.events import event_table_id
 
 router = APIRouter()
@@ -96,6 +100,7 @@ class Subscriber:
     kind: str  # "staff" | "table"
     table_id: str | None = None
     role: str | None = None  # staff role; None = every staff event (tests, tools)
+    stay: bool = False  # a hotel guest's phone: only for as long as this stay lasts
 
 
 def should_receive(sub: Subscriber, message: dict) -> bool:
@@ -213,6 +218,8 @@ class ConnectionManager:
                 await asyncio.wait_for(conn.ws.send_json(message), SEND_TIMEOUT_S)
             except Exception:  # noqa: BLE001 – gone or too slow; it reconnects and replays
                 return
+            if conn.sub.stay and message.get("event") == "table_cleared":
+                return  # checked out: the next guest's orders are not for this phone
 
     # ---- publisher --------------------------------------------------------
     def notify(self, tenant_id: str, first_seq: int) -> None:
@@ -327,7 +334,7 @@ manager = ConnectionManager()
 
 # --------------------------------------------------------------------------- endpoint
 async def _authenticate(
-    ws: WebSocket, token: str | None, slug: str | None, table: int | None, key: str | None
+    ws: WebSocket, token: str | None, slug: str | None, table: int | None, key: str | None, stay: str | None = None
 ) -> Subscriber | None:
     # Use the app's DB dependency (overridable in tests) only for the handshake,
     # so idle sockets don't each hold a pooled connection.
@@ -364,7 +371,11 @@ async def _authenticate(
             row = (await db.execute(select(Table).where(Table.number == table))).scalar_one_or_none()
             if row is None or not hmac.compare_digest(row.device_key, key):
                 return None
-            return Subscriber(tenant_id=ref.tenant_id, kind="table", table_id=row.id)
+            tenant = await db.get(Tenant, ref.tenant_id)
+            hotel = tenant is None or is_hotel(tenant)
+            if hotel and not stays.token_ok(row, stay):
+                return None
+            return Subscriber(tenant_id=ref.tenant_id, kind="table", table_id=row.id, stay=hotel)
         return None
     finally:
         await gen.aclose()
@@ -382,6 +393,8 @@ async def _catch_up(ws: WebSocket, sub: Subscriber, last_seq: int | None) -> tup
             ).scalar_one()
             if last_seq is None or last_seq >= latest:
                 return latest, [], False
+            if sub.stay:  # the log may hold the previous guest's orders
+                return latest, [], True
             limit = settings.EVENT_REPLAY_LIMIT
             rows = (
                 (
@@ -410,9 +423,10 @@ async def orders_ws(
     slug: str | None = Query(default=None),
     table: int | None = Query(default=None),
     key: str | None = Query(default=None),
+    stay: str | None = Query(default=None),
     last_seq: int | None = Query(default=None, ge=0),
 ):
-    sub = await _authenticate(websocket, token, slug, table, key)
+    sub = await _authenticate(websocket, token, slug, table, key, stay)
     if sub is None:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return

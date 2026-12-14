@@ -7,6 +7,10 @@ Features switched off for the tenant (``Tenant.features``) are refused with 403 
 
 Tablets don't log in. Each table has a secret ``device_key``; the tablet sends it
 in the ``X-Table-Key`` header with every table-scoped call.
+
+In a hotel (``settings.venue``) the table is a room and the key, printed in the room's QR code, is
+not enough: the guest confirms their last name once (``/tables/{number}/verify``) and the phone
+then also sends ``X-Stay-Token`` (``app.services.stays``) – else 401 ``stay_required``.
 """
 
 import hmac
@@ -20,7 +24,7 @@ from app.api.tables import TabletSetup, _setup
 from app.api.tenant import TenantConfigOut, tenant_config
 from app.core.config import settings
 from app.core.deps import get_db, guest_tenant, require_feature
-from app.core.tenant_config import read_features, read_settings
+from app.core.tenant_config import is_hotel, read_features, read_settings
 from app.models.menu import MenuCategory
 from app.models.order import Order, OrderStatus
 from app.models.service import Feedback, RequestKind, RequestStatus, ServiceRequest
@@ -30,13 +34,16 @@ from app.schemas.guest import (
     FeedbackCreate,
     GuestActivity,
     GuestCategory,
+    GuestStay,
     GuestTab,
     GuestTable,
     ServiceRequestCreate,
     ServiceRequestRead,
+    StayVerify,
 )
 from app.schemas.order import OrderCreate, OrderItemCreate, OrderRead
-from app.services import events
+from app.services import events, stays
+from app.services.floor import aware
 from app.services.ordering import check_idempotency_key, create_order
 
 router = APIRouter(dependencies=[Depends(guest_tenant)])
@@ -49,7 +56,7 @@ class GuestOrderCreate(OrderCreate):
     items: list[OrderItemCreate]
 
 
-async def table_from_key(
+async def table_by_key(
     _tenant: Tenant = Depends(guest_tenant),
     number: int = Path(..., ge=1),
     x_table_key: str = Header(..., alias="X-Table-Key"),
@@ -59,6 +66,22 @@ async def table_from_key(
     if table is None or not hmac.compare_digest(table.device_key, x_table_key):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unknown table or wrong table key")
     return table
+
+
+async def table_from_key(
+    tenant: Tenant = Depends(guest_tenant),
+    table: Table = Depends(table_by_key),
+    x_stay_token: str | None = Header(default=None, alias="X-Stay-Token"),
+) -> Table:
+    """The table this device may act for. Every table-scoped route but ``verify`` goes through here."""
+    if is_hotel(tenant) and not stays.token_ok(table, x_stay_token):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="stay_required")
+    return table
+
+
+def _hotel_only(tenant: Tenant = Depends(guest_tenant)) -> None:
+    if not is_hotel(tenant):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
 
 
 # ===================================================================
@@ -88,6 +111,54 @@ async def guest_menu(db: AsyncSession = Depends(get_db)):
         cat.items = sorted(cat.items, key=lambda i: (i.sort_order, i.name))
         result.append(cat)
     return result
+
+
+# ===================================================================
+# Hotel rooms
+# ===================================================================
+def _stay(room: Table) -> GuestStay:
+    return GuestStay(
+        room_number=room.number,
+        guest_last_name=room.guest_last_name or "",
+        checkout_at=aware(room.checkout_at),
+        stay_token=stays.token_for(room),
+    )
+
+
+@router.post(
+    "/tables/{number}/verify",
+    response_model=GuestStay,
+    summary="Hotel: the guest confirms their last name and gets this stay's token",
+    dependencies=[Depends(_hotel_only)],
+)
+async def verify_stay(body: StayVerify, room: Table = Depends(table_by_key), db: AsyncSession = Depends(get_db)):
+    """A wrong name and a vacant room get the same answer, so nobody learns which rooms are taken.
+    After 5 wrong names the room refuses every name for 5 minutes; signed-in phones keep working."""
+    # Lock the row: guesses sent at the same time are counted one after the other
+    await db.refresh(room, with_for_update=True)
+    now = datetime.now(timezone.utc)
+    wait = stays.locked_for(room, now)
+    if wait:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="verify_locked", headers={"Retry-After": str(wait)}
+        )
+    if not (stays.is_active(room, now) and stays.same_name(body.last_name, room.guest_last_name or "")):
+        stays.note_failure(room, now)
+        await db.commit()
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="stay_not_found")
+    stays.note_success(room)
+    await db.commit()
+    return _stay(room)
+
+
+@router.get(
+    "/tables/{number}/stay",
+    response_model=GuestStay,
+    summary="Hotel: the stay this phone is signed in to",
+    dependencies=[Depends(_hotel_only)],
+)
+async def guest_stay(room: Table = Depends(table_from_key)):
+    return _stay(room)
 
 
 # ===================================================================

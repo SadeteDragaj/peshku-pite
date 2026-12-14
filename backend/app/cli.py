@@ -114,6 +114,7 @@ async def add_tenant(args: argparse.Namespace) -> None:
         currency=args.currency,
         time_zone=args.timezone,
         features=_features(args.feature or []),
+        venue=args.venue,
     )
     try:
         async with async_session() as db:
@@ -212,6 +213,7 @@ def build_parser() -> argparse.ArgumentParser:
     add.add_argument("--language", default="sq", choices=["sq", "en"])
     add.add_argument("--currency", default="EUR")
     add.add_argument("--timezone", default="Europe/Tirane")
+    add.add_argument("--venue", default="restaurant", choices=tenants.VENUES, help="can't be changed later")
     add.add_argument("--feature", action="append", metavar="NAME=on|off")
 
     act = sub.add_parser("set-active", help="switch a tenant on or off")

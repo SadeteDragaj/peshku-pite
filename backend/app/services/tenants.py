@@ -30,6 +30,7 @@ SLUG_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$")
 HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 LANGUAGES = ("sq", "en")
+VENUES = ("restaurant", "hotel")
 _PW_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O, 1/l/I
 
 
@@ -106,6 +107,12 @@ def check_currency(value: str) -> str:
     return value.upper()
 
 
+def check_venue(value: str) -> str:
+    if value not in VENUES:
+        raise TenantError("venue", f"must be one of: {', '.join(VENUES)}")
+    return value
+
+
 def check_name(value: str) -> str:
     name = (value or "").strip()
     if not name or len(name) > 160:
@@ -143,6 +150,7 @@ class NewTenant:
     currency: str = "EUR"
     time_zone: str = "Europe/Tirane"
     features: dict[str, bool] = field(default_factory=dict)
+    venue: str = "restaurant"  # fixed from then on: not in EDITABLE
 
 
 @dataclass
@@ -156,6 +164,7 @@ async def create(db: AsyncSession, new: NewTenant) -> Created:
     """Check everything, then insert the tenant and its owner in one transaction."""
     slug = check_slug(new.slug)
     values = {key: check(getattr(new, key)) for key, check in EDITABLE.items()}
+    venue = check_venue(new.venue)
     email = (new.owner_email or "").strip().lower()
     if not EMAIL_RE.match(email):
         raise TenantError("owner_email", "not an email address")
@@ -169,7 +178,7 @@ async def create(db: AsyncSession, new: NewTenant) -> Created:
             raise TenantError("subdomain", f"subdomain {subdomain!r} is taken")
         if (await db.execute(select(User.id).where(User.email == email))).first():
             raise TenantError("owner_email", f"{email} already has an account")
-        tenant = Tenant(slug=slug, subdomain=subdomain, settings=TenantSettings().model_dump(), **values)
+        tenant = Tenant(slug=slug, subdomain=subdomain, settings=TenantSettings(venue=venue).model_dump(), **values)
         db.add(tenant)
         await db.flush()
     ref = TenantRef(tenant.id, tenant.slug, tenant.name, True, tenant.time_zone, tenant.subdomain)

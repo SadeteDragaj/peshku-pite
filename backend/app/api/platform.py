@@ -121,6 +121,7 @@ class TenantDetail(PlatformTenant):
     currency: str
     time_zone: str
     features: dict[str, bool]
+    venue: str
     style: dict
     owners: list[Owner]
     menu_items: int
@@ -150,6 +151,7 @@ class NewTenantBody(BaseModel):
     currency: str = "EUR"
     time_zone: str = "Europe/Tirane"
     features: dict[str, bool] = Field(default_factory=dict)
+    venue: str = "restaurant"  # or "hotel"; can't be changed later
 
 
 class Created(BaseModel):
@@ -200,6 +202,7 @@ async def _detail(db: AsyncSession, tenant_id: str) -> TenantDetail:
         currency=t.currency,
         time_zone=t.time_zone,
         features=tenants.check_features(t.features or {}),
+        venue=read_settings(t.settings).venue,
         style=read_settings(t.settings).style.model_dump(),
         owners=owner_list,
         menu_items=items or 0,

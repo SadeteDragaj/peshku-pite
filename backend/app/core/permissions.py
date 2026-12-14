@@ -46,6 +46,7 @@ class Perm(StrEnum):
     FLOOR = "floor"  # waiter floor: tables, bills, guest requests, clearing tables
     INVENTORY = "inventory"  # stock and recipes
     MANAGE_TABLES = "manage_tables"  # add tables, tablet links, pair devices
+    STAYS = "stays"  # hotel reception: check guests in, change their stay
 
 
 _EVERY_STAFF = {Perm.ORDERS_VIEW}
@@ -64,6 +65,7 @@ _MANAGER = {
     Perm.FLOOR,
     Perm.INVENTORY,
     Perm.MANAGE_TABLES,
+    Perm.STAYS,
 } | _EVERY_STAFF
 
 ROLE_PERMS: dict[str, frozenset[Perm]] = {

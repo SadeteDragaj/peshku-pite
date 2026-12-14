@@ -235,6 +235,13 @@ row and the owner, creates the uploads folder `MEDIA_ROOT/<tenant id>/` and prin
 adds the menu, tables and staff from `/{slug}/manager`. The logo goes into `MEDIA_ROOT/<tenant id>/`
 and its path into `tenants.logo_url` – restaurants can't change their look themselves.
 
+**Hotels**: add `--venue hotel` (fixed from then on; the default is `restaurant`). The tenant's tables
+are then rooms. The room's QR code alone opens nothing: reception checks a guest in (last name,
+check-out time – `/api/hotel/rooms`), the guest types their last name once
+(`POST /api/guest/{slug}/tables/{room}/verify`) and the phone sends the returned token as
+`X-Stay-Token` until check-out. Case, accents, spaces and dashes don't matter; after 5 wrong names the
+room refuses every name for 5 minutes. Check-out is closing the room's tab. Rules: `app/services/stays.py`.
+
 Other commands: `set-active <slug> on|off`, `check-tenant <slug>`, `sync-assets` (copies
 `backend/tenant_assets/<slug>/` into that tenant's uploads, never overwriting – also done at start).
 

@@ -389,3 +389,22 @@ def test_config_tenancy_migration_refuses_a_user_in_two_restaurants(fresh_db, mo
         _alembic(monkeypatch, "upgrade", "head")
     # Nothing was changed: the whole upgrade is one transaction
     assert _run(lambda c: sa.inspect(c).has_table("restaurants") and not sa.inspect(c).has_table("tenants"))
+
+
+def test_hotel_migration_is_additive_and_reversible(fresh_db, monkeypatch):
+    _alembic(monkeypatch, "upgrade", "0005")
+    _run(_script(PRE_TENANCY_DATA))
+    _alembic(monkeypatch, "upgrade", "0013")
+    counts, schema = _run(_counts), _run(_schema)
+    _alembic(monkeypatch, "upgrade", "0014")
+
+    def check(conn):
+        assert _counts(conn) == counts
+        used = "guest_last_name IS NOT NULL OR checkout_at IS NOT NULL OR verify_failures <> 0"
+        assert conn.execute(sa.text(f"SELECT count(*) FROM tables WHERE {used}")).scalar() == 0
+        used = "deliver_at IS NOT NULL OR payment_method <> ''"
+        assert conn.execute(sa.text(f"SELECT count(*) FROM orders WHERE {used}")).scalar() == 0
+
+    _run(check)
+    _alembic(monkeypatch, "downgrade", "0013")
+    assert _run(_counts) == counts and _run(_schema) == schema

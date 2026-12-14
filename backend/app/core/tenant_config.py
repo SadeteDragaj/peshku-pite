@@ -111,6 +111,9 @@ class TenantSettings(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
+    # A hotel's tables are rooms: guests confirm their last name (app.services.stays). Set when the
+    # tenant is created; nothing in the admin changes it.
+    venue: Literal["restaurant", "hotel"] = "restaurant"
     # Guests can't send new orders (kitchen overloaded, closing time) – staff switch it
     ordering_paused: bool = False
     # Kitchen display: a ticket turns amber / red after this long; the manager's ready goal
@@ -161,7 +164,12 @@ def read_settings(raw: dict | None) -> TenantSettings:
         return TenantSettings.model_validate(stored)
     except ValidationError:
         log.warning("tenant settings unreadable – using the defaults")
-        return TenantSettings()
+        # …except the venue: a typo elsewhere must never switch off a hotel's last-name check
+        return TenantSettings(venue="hotel" if (raw or {}).get("venue") == "hotel" else "restaurant")
+
+
+def is_hotel(tenant: Tenant) -> bool:
+    return read_settings(tenant.settings).venue == "hotel"
 
 
 def config(tenant: Tenant) -> TenantConfig:

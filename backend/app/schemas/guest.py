@@ -27,6 +27,17 @@ class GuestTable(BaseModel):
     ordering_paused: bool = False
 
 
+class StayVerify(BaseModel):
+    last_name: str = Field(min_length=1, max_length=80)
+
+
+class GuestStay(BaseModel):
+    room_number: int
+    guest_last_name: str
+    checkout_at: datetime
+    stay_token: str  # send as X-Stay-Token (and ?stay= on the WebSocket)
+
+
 class GuestTab(BaseModel):
     """Everything the tablet needs to show order status and the running bill."""
 

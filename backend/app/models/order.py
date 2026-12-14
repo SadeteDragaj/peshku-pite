@@ -50,6 +50,9 @@ class Order(TenantScoped, Base):
     # A waiter said "I've got it, bringing it" for a ready order (seen by the other waiters)
     picked_up_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
     picked_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Hotels only: scheduled delivery (None = as soon as possible) and room | card | door
+    deliver_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    payment_method: Mapped[str] = mapped_column(String(10), default="", server_default="", nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),

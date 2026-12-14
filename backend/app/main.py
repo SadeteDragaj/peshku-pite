@@ -15,6 +15,7 @@ from app.api import (
     auth,
     devices,
     guest,
+    hotel,
     inventory,
     manager,
     media,
@@ -46,6 +47,7 @@ OPENAPI_TAGS = [
     {"name": "tables", "description": "Restaurant table management"},
     {"name": "manager", "description": "Manager board: daily sales, staff, table assignment, reviews"},
     {"name": "guest", "description": "Table tablet: menu, orders, tab, service requests, feedback"},
+    {"name": "hotel", "description": "Hotel reception: rooms, check-in, stays"},
     {"name": "devices", "description": "Pair kitchen displays and table tablets with a one-time code"},
     {"name": "tenant", "description": "Public tenant configuration: branding, features, settings"},
     {"name": "restaurant", "description": "The tenant's own settings: branding, kitchen, pause ordering"},
@@ -107,6 +109,7 @@ app.include_router(guest.router, prefix="/api/guest/{slug}", tags=["guest"])
 app.include_router(guest.router, prefix="/api/guest", tags=["guest"], include_in_schema=False)
 app.include_router(manager.router, prefix="/api/manager", tags=["manager"])
 app.include_router(reports.router, prefix="/api/manager", tags=["reports"])
+app.include_router(hotel.router, prefix="/api/hotel", tags=["hotel"])
 app.include_router(devices.router, prefix="/api/devices", tags=["devices"])
 app.include_router(tenant.router, prefix="/api/tenant", tags=["tenant"])
 app.include_router(restaurant.router, prefix="/api/restaurant", tags=["restaurant"])

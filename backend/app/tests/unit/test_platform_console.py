@@ -188,3 +188,17 @@ async def test_only_platform_admins_use_the_console(client: AsyncClient, media_r
     opts = (await client.get("/api/platform/options", headers=sa)).json()
     assert "lora" in opts["fonts"] and "inventory" in opts["features"]
     assert (await client.get("/api/platform/tenants/nope", headers=sa)).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_venue_is_chosen_once_when_the_tenant_is_added(client: AsyncClient, media_root):
+    sa = await _sa(client)
+    assert (await client.post("/api/platform/tenants", headers=sa, json={**NEW, "venue": "spa"})).status_code == 422
+    made = (await client.post("/api/platform/tenants", headers=sa, json={**NEW, "venue": "hotel"})).json()["tenant"]
+    assert made["venue"] == "hotel"
+    await client.patch(f"/api/platform/tenants/{made['id']}", headers=sa, json={"venue": "restaurant", "name": "Hotel"})
+    after = (await client.get(f"/api/platform/tenants/{made['id']}", headers=sa)).json()
+    assert after["name"] == "Hotel" and after["venue"] == "hotel"
+    other = {**NEW, "slug": "plain", "owner_email": "p@x.al"}
+    made = (await client.post("/api/platform/tenants", headers=sa, json=other)).json()["tenant"]
+    assert made["venue"] == "restaurant"

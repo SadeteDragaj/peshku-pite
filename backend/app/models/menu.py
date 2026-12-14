@@ -30,6 +30,9 @@ class MenuCategory(TenantScoped, Base):
     name_en: Mapped[str] = mapped_column(String(120), default="", nullable=False)
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # Hotels only: served between these local times, "HH:MM" (None = all day)
+    available_from: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    available_to: Mapped[str | None] = mapped_column(String(5), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),

@@ -47,3 +47,8 @@ class Table(TenantScoped, Base):
     ordering_paused: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     # Last time a guest at this table had something in the basket ("ordering" on the waiter map)
     guest_active_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Hotels only (app.services.stays): the stay now in this room, and wrong last names typed
+    guest_last_name: Mapped[str | None] = mapped_column(String(80), nullable=True, default=None)
+    checkout_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    verify_failures: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    verify_locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
