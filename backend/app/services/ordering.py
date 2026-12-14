@@ -5,17 +5,20 @@ Prices are always computed here from the menu – never trusted from the client.
 
 import logging
 import re
+from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.tenant_config import is_hotel
 from app.models.menu import MenuItem
-from app.models.order import Order, OrderItem
+from app.models.order import DELIVERY_LEAD, Order, OrderItem, PaymentMethod
 from app.models.table import Table
+from app.models.tenant import Tenant
 from app.schemas.order import OrderItemCreate, OrderRead
-from app.services import events
+from app.services import events, stays
 
 log = logging.getLogger("tablio.orders")
 
@@ -115,6 +118,33 @@ def _replay(order: Order, table: Table, key: str) -> Order:
     return order
 
 
+# Time to fill the basket after picking the earliest slot
+SLOT_GRACE = timedelta(minutes=10)
+# Scheduling for a room nobody is checked in to (staff, before the guest arrives)
+MAX_AHEAD = timedelta(days=7)
+
+
+async def _check_delivery(
+    db: AsyncSession, table: Table, deliver_at: datetime | None, payment: PaymentMethod | None
+) -> None:
+    """Only hotels schedule orders and choose how to pay; the time must be doable and in the stay."""
+    if deliver_at is None and payment is None:
+        return
+    tenant = await db.get(Tenant, table.tenant_id)
+    if tenant is None or not is_hotel(tenant):
+        raise HTTPException(status_code=400, detail="not_a_hotel")
+    if deliver_at is None:
+        return
+    now = datetime.now(timezone.utc)
+    if deliver_at < now + DELIVERY_LEAD - SLOT_GRACE:
+        raise HTTPException(status_code=400, detail="delivery_too_soon")
+    if stays.is_active(table, now):
+        if deliver_at > stays.aware(table.checkout_at):
+            raise HTTPException(status_code=400, detail="delivery_after_checkout")
+    elif deliver_at > now + MAX_AHEAD:
+        raise HTTPException(status_code=400, detail="delivery_too_late")
+
+
 async def create_order(
     db: AsyncSession,
     table: Table,
@@ -122,6 +152,8 @@ async def create_order(
     notes: str = "",
     idempotency_key: str | None = None,
     occupy_table: bool = False,
+    deliver_at: datetime | None = None,
+    payment_method: PaymentMethod | None = None,
 ) -> tuple[Order, bool]:
     """Create an order for *table* and publish ``order_created``. Returns ``(order, created)``.
 
@@ -135,6 +167,8 @@ async def create_order(
         existing = await _order_with_key(db, idempotency_key)
         if existing is not None:
             return _replay(existing, table, idempotency_key), False
+    # After the replay: a retry must get its order back even if its slot is too soon by now
+    await _check_delivery(db, table, deliver_at, payment_method)
 
     order = Order(
         table_id=table.id,
@@ -142,6 +176,8 @@ async def create_order(
         waiter_id=table.assigned_waiter_id,
         notes=notes,
         client_request_id=idempotency_key,
+        deliver_at=deliver_at.astimezone(timezone.utc) if deliver_at else None,
+        payment_method=payment_method or "",
     )
     for line in lines:
         order.items.append(await build_order_item(line, db))

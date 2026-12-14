@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.menu import MenuItem
 from app.models.order import Order, OrderStatus
 from app.schemas.reports import ItemRank, SeriesPoint, StationLoad, Totals
-from app.services.floor import aware
+from app.services.floor import aware, is_upcoming
 
 
 def bounds(tz: ZoneInfo, start: date, end_inclusive: date) -> tuple[datetime, datetime]:
@@ -63,7 +63,7 @@ def sold(orders: list[Order]) -> list[Order]:
 def kitchen_minutes(o: Order) -> float | None:
     if o.ready_at is None:
         return None
-    return (aware(o.ready_at) - aware(o.created_at)).total_seconds() / 60
+    return (aware(o.ready_at) - aware(o.start_at)).total_seconds() / 60
 
 
 def totals(orders: list[Order]) -> Totals:
@@ -177,7 +177,7 @@ def station_loads(
     """Queue = items not ticked off in open orders; time = order → item ticked off (or → ready)."""
     queue: dict[str, int] = defaultdict(int)
     for o in open_orders or []:
-        if o.status in (OrderStatus.PENDING, OrderStatus.PREPARING):
+        if o.status in (OrderStatus.PENDING, OrderStatus.PREPARING) and not is_upcoming(o, now):
             for i in o.items:
                 if i.done_at is None:
                     queue[i.station] += i.quantity
@@ -186,7 +186,7 @@ def station_loads(
         for i in o.items:
             end = aware(i.done_at) or aware(o.ready_at)
             if end is not None:
-                durations[i.station].append((end - aware(o.created_at)).total_seconds() / 60)
+                durations[i.station].append((end - aware(o.start_at)).total_seconds() / 60)
     known = dict(stations)
     codes = list(known) + sorted(set(queue) | set(durations) - set(known))
     return [

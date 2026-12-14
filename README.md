@@ -242,6 +242,11 @@ check-out time – `/api/hotel/rooms`), the guest types their last name once
 `X-Stay-Token` until check-out. Case, accents, spaces and dashes don't matter; after 5 wrong names the
 room refuses every name for 5 minutes. Check-out is closing the room's tab. Rules: `app/services/stays.py`.
 
+Hotel guests choose how to pay with each order (`payment_method`): `room` goes on the room's bill;
+`card` (terminal) and `door` (cash) are collected at delivery and left out of the bill at check-out.
+`deliver_at` schedules an order, at least 30 minutes ahead and within the stay. The kitchen gets it under
+"Më vonë"; its clock starts 30 minutes before delivery (`DELIVERY_LEAD` in `app/models/order.py`).
+
 Other commands: `set-active <slug> on|off`, `check-tenant <slug>`, `sync-assets` (copies
 `backend/tenant_assets/<slug>/` into that tenant's uploads, never overwriting – also done at start).
 

@@ -23,6 +23,13 @@ export const hhmm = (iso: string | Date) =>
   });
 
 /** Whole minutes from *iso* to now (never negative). */
+/** "sot", "nesër" or "16.12" – the day of a scheduled delivery. */
+export const dayLabel = (iso: string, now = new Date()) => {
+  const d = new Date(toMs(iso));
+  const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
+  return days === 0 ? "sot" : days === 1 ? "nesër" : `${d.getDate()}.${d.getMonth() + 1}`;
+};
+
 export const minutesSince = (iso: string, now = Date.now()) => Math.max(0, Math.floor((now - toMs(iso)) / 60000));
 
 /** Albanian day and month names: browsers often ship without "sq" and fall back to English. */

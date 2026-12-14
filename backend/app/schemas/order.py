@@ -2,9 +2,9 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 
-from app.models.order import OrderStatus
+from app.models.order import OrderStatus, PaymentMethod
 
 
 # ---------------------------------------------------------------------------
@@ -50,6 +50,9 @@ class OrderCreate(BaseModel):
     table_id: str
     notes: str = ""
     items: list[OrderItemCreate] = Field(min_length=1)
+    # Hotels only: None = as soon as possible; None = on the room's bill (guests must choose)
+    deliver_at: AwareDatetime | None = None
+    payment_method: PaymentMethod | None = None
 
 
 class OrderStatusUpdate(BaseModel):
@@ -71,6 +74,10 @@ class OrderRead(BaseModel):
     picked_up_by: str | None = None
     picked_up_at: datetime | None = None
     waiter_id: str | None = None
+    deliver_at: datetime | None = None
+    payment_method: str = ""
+    # When the kitchen's clock starts (created_at, unless the order is scheduled)
+    start_at: datetime
     items: list[OrderItemRead] = []
 
     model_config = {"from_attributes": True}

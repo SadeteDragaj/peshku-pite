@@ -34,6 +34,11 @@ export interface Order {
   picked_up_by?: string | null;
   picked_up_at?: string | null;
   waiter_id?: string | null;
+  /** Hotels: scheduled delivery (null = as soon as possible) and room | card | door ("" = on the bill) */
+  deliver_at?: string | null;
+  payment_method?: string;
+  /** When the kitchen's clock starts – see schedule.ts */
+  start_at?: string;
   items: OrderItem[];
 }
 

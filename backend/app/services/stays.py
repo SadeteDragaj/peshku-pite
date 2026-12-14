@@ -43,7 +43,7 @@ def same_name(typed: str, expected: str) -> bool:
     return bool(name_keys(typed) & name_keys(expected))
 
 
-def _aware(dt: datetime | None) -> datetime | None:
+def aware(dt: datetime | None) -> datetime | None:
     return dt.replace(tzinfo=timezone.utc) if dt is not None and dt.tzinfo is None else dt  # SQLite: naive UTC
 
 
@@ -51,7 +51,7 @@ def is_active(room: Table, now: datetime | None = None) -> bool:
     """Someone is checked in and their check-out time hasn't passed."""
     if not room.guest_last_name or room.checkout_at is None:
         return False
-    return _aware(room.checkout_at) > (now or datetime.now(timezone.utc))
+    return aware(room.checkout_at) > (now or datetime.now(timezone.utc))
 
 
 # --------------------------------------------------------------------------- the phone's token
@@ -68,7 +68,7 @@ def token_ok(room: Table, token: str | None) -> bool:
 # --------------------------------------------------------------------------- wrong names
 def locked_for(room: Table, now: datetime) -> int:
     """Seconds until the last name may be tried again (0 = now)."""
-    until = _aware(room.verify_locked_until)
+    until = aware(room.verify_locked_until)
     return max(0, int((until - now).total_seconds()) + 1) if until and until > now else 0
 
 

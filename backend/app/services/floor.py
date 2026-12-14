@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.order import Order, OrderStatus
+from app.models.order import PAID_ON_DELIVERY, Order, OrderStatus
 from app.models.service import Feedback, RequestKind, RequestStatus, ServiceRequest
 from app.models.table import Table
 from app.models.tenant import Zone
@@ -70,7 +70,14 @@ async def session_orders(db: AsyncSession, tables: list[Table]) -> dict[str, lis
 
 
 def tab_total(orders: list[Order]) -> float:
-    return round(sum(i.subtotal for o in orders if o.status != OrderStatus.VOIDED for i in o.items), 2)
+    """What is on the bill. Hotel orders paid on delivery are not: they'd be charged twice."""
+    billed = (o for o in orders if o.status != OrderStatus.VOIDED and o.payment_method not in PAID_ON_DELIVERY)
+    return round(sum(i.subtotal for o in billed for i in o.items), 2)
+
+
+def is_upcoming(order: Order | OrderRead, now: datetime) -> bool:
+    """Scheduled for later and not started: the kitchen isn't late with it, nobody is waiting yet."""
+    return order.status == OrderStatus.PENDING and order.deliver_at is not None and aware(order.start_at) > now
 
 
 def table_state(
@@ -85,9 +92,11 @@ def table_state(
     ready = [o for o in orders if o.status == OrderStatus.READY]
     if ready:
         return "ready", min(aware(o.ready_at or o.updated_at) for o in ready)
-    cooking = [o for o in orders if o.status in (OrderStatus.PENDING, OrderStatus.PREPARING)]
+    cooking = [
+        o for o in orders if o.status in (OrderStatus.PENDING, OrderStatus.PREPARING) and not is_upcoming(o, now)
+    ]
     if cooking:
-        return "waiting", min(aware(o.created_at) for o in cooking)
+        return "waiting", min(aware(o.start_at) for o in cooking)
     active = aware(table.guest_active_at)
     last_order = aware(orders[-1].created_at) if orders else None
     if active and now - active < ORDERING_FOR and (last_order is None or active > last_order):

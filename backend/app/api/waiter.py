@@ -223,6 +223,8 @@ async def split_bill(
             waiter_id=order.waiter_id,
             notes=f"Split from #{order_id[:8]}",
             status=order.status,
+            deliver_at=order.deliver_at,
+            payment_method=order.payment_method,
         )
         for item_id in group:
             orig = next(i for i in order.items if i.id == item_id)

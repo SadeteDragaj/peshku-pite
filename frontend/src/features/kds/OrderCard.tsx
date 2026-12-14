@@ -1,8 +1,8 @@
 /* One kitchen ticket: table, timer (amber / red after the restaurant's thresholds), items to tick
  * off with modifiers and notes, and one big button that moves it forward. Hold the button to undo. */
 
-import { toMs } from "../../lib/time";
-import { shortId, usePress } from "../staff/kit";
+import { hhmm, shortId, usePress } from "../staff/kit";
+import { COLLECT, startMs } from "./schedule";
 import type { Order, OrderItem, OrderStatus } from "./types";
 
 interface Props {
@@ -66,7 +66,7 @@ export default function OrderCard({
   fresh = false,
   waiterName,
 }: Props) {
-  const minutes = Math.max(0, Math.floor((now - toMs(order.created_at)) / 60000));
+  const minutes = Math.max(0, Math.floor((now - startMs(order)) / 60000));
   const band = ageBand(minutes, warnMin, lateMin);
   const items = visibleItems(order, station);
   const done = items.filter((i) => i.done_at).length;
@@ -92,6 +92,9 @@ export default function OrderCard({
         <span className="font-serif text-[32px] font-medium leading-none tracking-[-0.02em]">T{table}</span>
         {fresh && order.status === "pending" && (
           <span className="label-caps rounded-full bg-kitchen-new px-2.5 py-1 !text-[10px] text-kitchen-bg">E re</span>
+        )}
+        {order.deliver_at && (
+          <span className="rounded-full border border-kitchen-line px-2.5 py-1 text-[14px] font-bold tabular-nums">Për {hhmm(order.deliver_at)}</span>
         )}
         <span className="flex-1" />
         <span className={`rounded-full px-3 py-1 text-[16px] font-bold tabular-nums ${order.status === "ready" ? "bg-kitchen-raised text-kitchen-ready" : band.pill}`}>
@@ -146,6 +149,9 @@ export default function OrderCard({
       </ul>
       {order.notes && (
         <p className="mb-2 ml-4 mr-3 rounded-[12px] bg-kitchen-note/15 px-3 py-2 text-[15px] font-bold text-kitchen-note">Shënim: {order.notes}</p>
+      )}
+      {COLLECT[order.payment_method ?? ""] && (
+        <p className="mb-2 ml-5 mr-3 text-[14px] font-semibold text-kitchen-muted">{COLLECT[order.payment_method ?? ""]}</p>
       )}
       <div className="flex-1" />
       {mayAct && next ? (

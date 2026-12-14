@@ -8,10 +8,11 @@ import { api, logout } from "../../lib/api";
 import { tenantPath, useSlug } from "../../lib/tenant";
 import { toMs } from "../../lib/time";
 import { HOME_BY_ROLE, clock, currentRole, isDevice, useClock } from "../staff/StaffShell";
-import { LivePill, ReconnectBar, StaffToast, attempt, can, chime, errText, hhmm, shortId, toast, useMe } from "../staff/kit";
+import { LivePill, ReconnectBar, StaffToast, attempt, can, chime, dayLabel, errText, hhmm, shortId, toast, useMe } from "../staff/kit";
 import type { OpsSettings, Station } from "../staff/types";
 import OrderCard, { visibleItems } from "./OrderCard";
 import { connectKdsSocket, onKdsEvent, useKdsStore } from "./kdsStore";
+import { isUpcoming, startMs } from "./schedule";
 import type { Order } from "./types";
 
 interface MenuRow {
@@ -99,28 +100,32 @@ export default function KdsBoard() {
   // New tickets: chime + highlight. Tickets present at the first load are not "new".
   const seen = useRef<Set<string> | null>(null);
   const [fresh, setFresh] = useState<Record<string, number>>({});
+  // Scheduled orders are "new" when they come due, not when the guest sends them
+  const waiting = Object.values(orders).filter((o) => isUpcoming(o, now)).length;
   useEffect(() => {
     if (!loaded) return;
-    const pending = Object.values(orders).filter((o) => o.status === "pending");
+    const due = Object.values(orders).filter((o) => !isUpcoming(o, Date.now()));
     if (seen.current === null) {
-      seen.current = new Set(Object.keys(orders));
+      seen.current = new Set(due.map((o) => o.id));
       return;
     }
-    const arrived = pending.filter((o) => !seen.current!.has(o.id) && (station === "all" || visibleItems(o, station).length > 0));
-    for (const o of Object.values(orders)) seen.current.add(o.id);
+    const arrived = due.filter((o) => o.status === "pending" && !seen.current!.has(o.id) && (station === "all" || visibleItems(o, station).length > 0));
+    for (const o of due) seen.current.add(o.id);
     if (arrived.length) {
       chime();
       setFresh((f) => ({ ...f, ...Object.fromEntries(arrived.map((o) => [o.id, Date.now()])) }));
     }
-  }, [orders, loaded, station]);
+  }, [orders, loaded, station, waiting]);
 
   const nameOf = useMemo(() => {
     const m = new Map(settings.stations.map((s) => [s.code, s.name]));
     return (code: string) => m.get(code) ?? code;
   }, [settings]);
 
-  const all = Object.values(orders).sort((a, b) => toMs(a.created_at) - toMs(b.created_at));
+  const sorted = Object.values(orders).sort((a, b) => startMs(a) - startMs(b));
+  const all = sorted.filter((o) => !isUpcoming(o, now));
   const atStation = (o: Order, s = station) => visibleItems(o, s).length > 0;
+  const later = sorted.filter((o) => isUpcoming(o, now) && atStation(o));
   const column = (status: Order["status"]) => all.filter((o) => o.status === status && atStation(o));
   const inProgress = (s: string) => all.filter((o) => (o.status === "pending" || o.status === "preparing") && atStation(o, s)).length;
   const ready = column("ready").sort((a, b) => toMs(a.ready_at ?? a.updated_at) - toMs(b.ready_at ?? b.updated_at));
@@ -189,6 +194,9 @@ export default function KdsBoard() {
                   {!loaded ? "Po ngarkohet…" : c.status === "pending" ? "S'ka porosi të reja" : "Bosh"}
                 </p>
               )}
+              {c.status === "pending" && later.length > 0 && (
+                <Later orders={later} station={station} canPrep={canPrep} onStart={(id) => act(() => updateStatus(id, "preparing"))} />
+              )}
             </div>
           </section>
         ))}
@@ -206,6 +214,35 @@ export default function KdsBoard() {
       {recallOpen && <Recall orders={completed} canPrep={canPrep} canServe={canServe} onClose={() => setRecallOpen(false)} />}
       <StaffToast />
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------ scheduled for later */
+
+/** Hotel orders not due yet; each moves up to a normal ticket (with the chime) when it is time. */
+export function Later({ orders, station, canPrep, onStart }: { orders: Order[]; station: string; canPrep: boolean; onStart: (id: string) => void }) {
+  return (
+    <section aria-label="Më vonë" className="mt-auto flex flex-col gap-2 border-t border-kitchen-line pt-3">
+      <h3 className="px-1 text-sm font-semibold text-kitchen-muted">Më vonë ({orders.length})</h3>
+      <ul className="flex flex-col gap-2">
+        {orders.map((o) => (
+          <li key={o.id} className="flex items-center gap-3 rounded-[16px] bg-kitchen-card/60 px-3 py-2">
+            <span className="flex flex-none flex-col">
+              <b className="text-[17px] tabular-nums">{hhmm(o.deliver_at!)}</b>
+              <span className="text-xs text-kitchen-muted">{dayLabel(o.deliver_at!)}</span>
+            </span>
+            <span className="min-w-0 flex-1 text-[14px]">
+              <b>T{o.table_number ?? "–"}</b> · {visibleItems(o, station).map((i) => `${i.quantity}× ${i.name ?? ""}`).join(", ")}
+            </span>
+            {canPrep && (
+              <button onClick={() => onStart(o.id)} aria-label={`Fillo tani T${o.table_number ?? ""}`} className="h-11 flex-none rounded-full bg-kitchen-raised px-4 text-sm font-bold">
+                Fillo
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

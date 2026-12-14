@@ -1,7 +1,7 @@
 """Order and OrderItem ORM models."""
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
@@ -21,6 +21,25 @@ class OrderStatus(StrEnum):
     READY = "ready"
     SERVED = "served"
     VOIDED = "voided"
+
+
+class PaymentMethod(StrEnum):
+    """How a hotel guest pays for an order ("" = not asked: goes on the bill, like in a restaurant)."""
+
+    ROOM = "room"  # on the room's bill, settled at check-out
+    CARD = "card"  # card terminal, when it is delivered
+    DOOR = "door"  # cash, when it is delivered
+
+
+PAID_ON_DELIVERY = (PaymentMethod.CARD, PaymentMethod.DOOR)  # never on the room's bill
+
+# A scheduled order reaches the kitchen this long before its delivery time; also the earliest a
+# guest may schedule one
+DELIVERY_LEAD = timedelta(minutes=30)
+
+
+def _aware(dt: datetime) -> datetime:
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)  # SQLite (tests) hands back naive UTC
 
 
 class Order(TenantScoped, Base):
@@ -69,6 +88,17 @@ class Order(TenantScoped, Base):
         back_populates="order", cascade="all, delete-orphan", lazy="selectin"
     )
     table: Mapped["Table"] = relationship(lazy="selectin")
+
+    @property
+    def start_at(self) -> datetime:
+        """When the kitchen's clock starts: when it was ordered or, for a scheduled order,
+        DELIVERY_LEAD before its delivery (earlier if the kitchen began earlier)."""
+        if self.deliver_at is None:
+            return self.created_at
+        start = _aware(self.deliver_at) - DELIVERY_LEAD
+        if self.preparing_at is not None:
+            start = min(start, _aware(self.preparing_at))
+        return max(start, _aware(self.created_at))
 
     @property
     def table_number(self) -> int | None:

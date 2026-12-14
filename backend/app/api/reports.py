@@ -59,14 +59,19 @@ async def live_board(db: AsyncSession = Depends(get_db), actor: Principal = Depe
     floor = await floor_svc.floor(db, now)
     open_orders = [o for t in floor for o in t.orders if o.status in floor_svc.OPEN]
     waiting = sorted(
-        (o for o in open_orders if o.status in (OrderStatus.PENDING, OrderStatus.PREPARING)), key=lambda o: o.created_at
+        (
+            o
+            for o in open_orders
+            if o.status in (OrderStatus.PENDING, OrderStatus.PREPARING) and not floor_svc.is_upcoming(o, now)
+        ),
+        key=lambda o: aware(o.start_at),
     )
     longest = [
         WaitingOrder(
             order_id=o.id,
             table_number=o.table_number,
             status=o.status,
-            minutes=round((now - aware(o.created_at)).total_seconds() / 60, 1),
+            minutes=round((now - aware(o.start_at)).total_seconds() / 60, 1),
             summary=", ".join(f"{i.quantity}× {i.name}" for i in o.items),
         )
         for o in waiting[:5]

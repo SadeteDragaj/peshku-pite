@@ -9,7 +9,7 @@ import { api, logout } from "../../lib/api";
 import { PREF_LABEL, useStaffThemeRoot, useThemePref, type ThemePref } from "../../lib/staffTheme";
 import { tenantPath, useSlug } from "../../lib/tenant";
 import { useTenant } from "../../lib/tenantConfig";
-import { toMs } from "../../lib/time";
+import { isUpcoming, startMs } from "../kds/schedule";
 import { ICON, Icon, LiveDot, RestaurantBlock, ThemeToggle, UserMenu } from "../staff/chrome";
 import {
   Avatar,
@@ -24,6 +24,7 @@ import {
   buzz,
   can,
   chime,
+  dayLabel,
   hhmm,
   minutesSince,
   money,
@@ -537,7 +538,7 @@ const ORDER_RANK: Record<string, number> = { ready: 0, preparing: 1, pending: 2 
 function OrdersList({ tables, now, lateMin, onOpen }: { tables: FloorTable[]; now: number; lateMin: number; onOpen: (id: string) => void }) {
   const rows = tables
     .flatMap((t) => unfinished(t).map((o) => ({ t, o })))
-    .sort((a, b) => (ORDER_RANK[a.o.status] ?? 9) - (ORDER_RANK[b.o.status] ?? 9) || toMs(a.o.created_at) - toMs(b.o.created_at));
+    .sort((a, b) => (ORDER_RANK[a.o.status] ?? 9) - (ORDER_RANK[b.o.status] ?? 9) || startMs(a.o) - startMs(b.o));
   if (!rows.length)
     return (
       <div className="flex flex-col items-center gap-2 rounded-[18px] border border-dashed border-tablio-line p-8 text-center">
@@ -549,7 +550,7 @@ function OrdersList({ tables, now, lateMin, onOpen }: { tables: FloorTable[]; no
   return (
     <ul className="flex flex-col gap-2.5">
       {rows.map(({ t, o }) => {
-        const age = minutesSince(o.created_at, now);
+        const age = minutesSince(o.start_at ?? o.created_at, now);
         const late = o.status !== "ready" && age >= lateMin;
         return (
           <li key={o.id}>
@@ -558,7 +559,9 @@ function OrdersList({ tables, now, lateMin, onOpen }: { tables: FloorTable[]; no
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[15px] font-semibold">{o.items.map((i) => `${i.quantity}× ${i.name ?? ""}`).join(", ")}</span>
                 <span className={`block text-xs ${late ? "font-semibold text-status-alert-deep" : "text-tablio-faint"}`}>
-                  {hhmm(o.created_at)} · {since(age)}{late && " · vonohet"}
+                  {o.deliver_at && `Për ${dayLabel(o.deliver_at)} ${hhmm(o.deliver_at)}`}
+                  {!isUpcoming(o, now) && `${o.deliver_at ? " · " : `${hhmm(o.created_at)} · `}${since(age)}`}
+                  {late && " · vonohet"}
                 </span>
               </span>
               <Pill className={ORDER_STATUS[o.status]?.pill ?? ""}>{ORDER_STATUS[o.status]?.label ?? o.status}</Pill>

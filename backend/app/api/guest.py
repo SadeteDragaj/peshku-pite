@@ -26,7 +26,7 @@ from app.core.config import settings
 from app.core.deps import get_db, guest_tenant, require_feature
 from app.core.tenant_config import is_hotel, read_features, read_settings
 from app.models.menu import MenuCategory
-from app.models.order import Order, OrderStatus
+from app.models.order import DELIVERY_LEAD, Order, OrderStatus
 from app.models.service import Feedback, RequestKind, RequestStatus, ServiceRequest
 from app.models.table import Table
 from app.models.tenant import Tenant
@@ -43,7 +43,7 @@ from app.schemas.guest import (
 )
 from app.schemas.order import OrderCreate, OrderItemCreate, OrderRead
 from app.services import events, stays
-from app.services.floor import aware
+from app.services.floor import aware, tab_total
 from app.services.ordering import check_idempotency_key, create_order
 
 router = APIRouter(dependencies=[Depends(guest_tenant)])
@@ -122,6 +122,7 @@ def _stay(room: Table) -> GuestStay:
         guest_last_name=room.guest_last_name or "",
         checkout_at=aware(room.checkout_at),
         stay_token=stays.token_for(room),
+        delivery_lead_min=int(DELIVERY_LEAD.total_seconds() // 60),
     )
 
 
@@ -191,6 +192,7 @@ async def _ordering_paused(db: AsyncSession, table: Table) -> bool:
 async def guest_place_order(
     body: GuestOrderCreate,
     response: Response,
+    tenant: Tenant = Depends(guest_tenant),
     table: Table = Depends(table_from_key),
     db: AsyncSession = Depends(get_db),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
@@ -199,13 +201,24 @@ async def guest_place_order(
     (lost connection, offline queue), so a guest's order is never placed twice."""
     if not body.items:
         raise HTTPException(status_code=400, detail="Order is empty")
+    if is_hotel(tenant) and body.payment_method is None:
+        raise HTTPException(status_code=400, detail="payment_required")
     key = check_idempotency_key(idempotency_key)
     if await _ordering_paused(db, table):
         # A retry of an order that already went through still gets its order back
         if not key or (await db.execute(select(Order.id).where(Order.client_request_id == key))).first() is None:
             # The tablet keeps the cart and tells the guest to ask a waiter
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="ordering_paused")
-    order, created = await create_order(db, table, body.items, body.notes, key, occupy_table=True)
+    order, created = await create_order(
+        db,
+        table,
+        body.items,
+        body.notes,
+        key,
+        occupy_table=True,
+        deliver_at=body.deliver_at,
+        payment_method=body.payment_method,
+    )
     if not created:
         response.status_code = status.HTTP_200_OK
         response.headers["Idempotent-Replayed"] = "true"
@@ -258,6 +271,7 @@ async def guest_tab(table: Table = Depends(table_from_key), db: AsyncSession = D
         session_id=table.session_id,
         orders=[OrderRead.model_validate(o) for o in orders],
         total=total,
+        due=tab_total(list(orders)),
     )
 
 

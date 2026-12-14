@@ -2,6 +2,7 @@
  * side drawer with the items, the timeline and the kitchen time. Live while the range includes today. */
 
 import { useState } from "react";
+import { startMs } from "../kds/schedule";
 import type { Order } from "../kds/types";
 import { toMs } from "../../lib/time";
 import {
@@ -53,7 +54,9 @@ const dateShort = (iso: string) => {
 
 export const orderTotal = (o: Order) => o.items.reduce((s, i) => s + i.subtotal, 0);
 export const itemsSummary = (o: Order) => o.items.map((i) => `${i.quantity}× ${i.name ?? "Artikull"}`).join(", ");
-const kitchenMin = (o: Order) => (o.ready_at ? Math.max(0, Math.round((toMs(o.ready_at) - toMs(o.created_at)) / 60000)) : null);
+/** Hotel orders only; a restaurant order has no payment of its own. */
+const PAYMENT: Record<string, string> = { room: "Në llogari të dhomës", card: "Kartë në derë", door: "Para në derë" };
+const kitchenMin = (o: Order) => (o.ready_at ? Math.max(0, Math.round((toMs(o.ready_at) - startMs(o)) / 60000)) : null);
 
 /** The list query for the filters (blank filters are left out). */
 export function ordersQuery(f: { from: string; to: string; status: string; table: string; waiter: string; page: number }) {
@@ -281,6 +284,8 @@ function OrderDetail({ o, waiter }: { o: Order; waiter: string }) {
         </h2>
         <p className="text-[15px] text-tablio-muted">
           Tavolina {o.table_number ?? "–"} · {waiter} · {dateShort(o.created_at)}, {hhmm(o.created_at)}
+          {o.deliver_at && ` · për ${dateShort(o.deliver_at)}, ${hhmm(o.deliver_at)}`}
+          {PAYMENT[o.payment_method ?? ""] && ` · ${PAYMENT[o.payment_method ?? ""]}`}
         </p>
       </header>
 

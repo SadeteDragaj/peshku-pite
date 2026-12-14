@@ -36,6 +36,7 @@ class GuestStay(BaseModel):
     guest_last_name: str
     checkout_at: datetime
     stay_token: str  # send as X-Stay-Token (and ?stay= on the WebSocket)
+    delivery_lead_min: int  # an order can be scheduled from this many minutes ahead
 
 
 class GuestTab(BaseModel):
@@ -45,6 +46,7 @@ class GuestTab(BaseModel):
     session_id: str
     orders: list[OrderRead]
     total: float
+    due: float  # still on the bill: hotel orders paid on delivery are in the total but not here
 
 
 class ServiceRequestCreate(BaseModel):

@@ -16,11 +16,13 @@ from app.core.tenant_config import is_hotel, read_settings
 from app.core.tenant_resolver import cache
 from app.main import app
 from app.models.menu import MenuCategory, MenuItem
+from app.models.order import Order
 from app.models.service import TabClosure
 from app.models.table import Table
 from app.models.tenant import AuditLog, Tenant, Zone
 from app.models.user import User
 from app.services import stays
+from app.services.floor import aware
 from app.tests.conftest import TENANT_A, TEST_DATABASE_URL, async_session_test, auth_for, make_tenant
 
 HOTEL = TenantContext(tenant_id="hotel-h", slug="courtyard-demo")
@@ -85,10 +87,21 @@ async def _signed_in(client, name="Krasniqi", number=412) -> dict:
     return {"X-Table-Key": f"key-{number}", "X-Stay-Token": res.json()["stay_token"]}
 
 
-async def _order(client, headers, number=412):
-    return await client.post(
-        _guest("/orders", number), headers=headers, json={"items": [{"menu_item_id": "h-club", "quantity": 1}]}
-    )
+async def _order(client, headers, number=412, pay="room", deliver_in: timedelta | None = None, key: str = ""):
+    body = {"items": [{"menu_item_id": "h-club", "quantity": 1}]}
+    if pay:
+        body["payment_method"] = pay
+    if deliver_in is not None:
+        body["deliver_at"] = (datetime.now(timezone.utc) + deliver_in).isoformat()
+    if key:
+        headers = {**headers, "Idempotency-Key": key}
+    return await client.post(_guest("/orders", number), headers=headers, json=body)
+
+
+async def _serve(client, staff, order_id: str) -> None:
+    for status in ("preparing", "ready", "served"):
+        res = await client.patch(f"/api/orders/{order_id}/status", headers=staff, json={"status": status})
+        assert res.status_code == 200, res.text
 
 
 async def _set(table_id: str, **values) -> None:
@@ -359,6 +372,129 @@ async def test_writer_stops_at_the_end_of_the_stay():
     assert conn.ws.sent == ["order_created", "table_cleared"]
 
 
+# --------------------------------------------------------------------------- how to pay
+@pytest.mark.asyncio
+async def test_guest_must_choose_how_to_pay(client: AsyncClient, hotel):
+    await _check_in(client, hotel)
+    phone = await _signed_in(client)
+    res = await _order(client, phone, pay="")
+    assert res.status_code == 400 and res.json()["detail"] == "payment_required"
+    assert (await _order(client, phone, pay="bitcoin")).status_code == 422
+    for pay in ("room", "card", "door"):
+        res = await _order(client, phone, pay=pay)
+        assert res.status_code == 201 and res.json()["payment_method"] == pay
+
+
+@pytest.mark.asyncio
+async def test_orders_paid_at_the_door_are_not_charged_again_at_checkout(client: AsyncClient, hotel):
+    await _check_in(client, hotel)
+    phone = await _signed_in(client)
+    for pay in ("room", "card", "door"):
+        await _serve(client, hotel, (await _order(client, phone, pay=pay)).json()["id"])
+    tab = (await client.get(_guest("/tab"), headers=phone)).json()
+    assert tab["total"] == 36.0 and tab["due"] == 12.0 and len(tab["orders"]) == 3
+    floor = {t["number"]: t for t in (await client.get("/api/waiter/floor", headers=hotel)).json()}
+    assert floor[412]["total"] == 12.0
+    # All three are sales; only one is on the bill
+    assert (await client.get("/api/manager/summary", headers=hotel)).json()["revenue"] == 36.0
+    out = await client.post("/api/waiter/tables/h-412/close", headers=hotel, json={"payment_method": "cash"})
+    assert out.json()["total"] == 12.0
+
+
+@pytest.mark.asyncio
+async def test_splitting_keeps_payment_and_delivery_time(client: AsyncClient, hotel):
+    await _check_in(client, hotel)
+    phone = await _signed_in(client)
+    club = {"menu_item_id": "h-club"}
+    body = {"items": [club, club], "payment_method": "door", "deliver_at": _in(0.2)}
+    order = (await client.post(_guest("/orders"), headers=phone, json=body)).json()
+    url = f"/api/waiter/orders/{order['id']}/split-bill"
+    res = await client.post(url, headers=hotel, json={"splits": [[i["id"]] for i in order["items"]]})
+    assert res.status_code == 200, res.text
+    parts = res.json()["new_orders"]
+    assert len(parts) == 2
+    assert {(p["payment_method"], p["deliver_at"]) for p in parts} == {("door", order["deliver_at"])}
+
+
+@pytest.mark.asyncio
+async def test_staff_take_a_phone_order_for_a_room(client: AsyncClient, hotel):
+    await _check_in(client, hotel)
+    body = {"table_id": "h-412", "items": [{"menu_item_id": "h-club"}]}
+    res = await client.post("/api/orders/", headers=hotel, json=body)
+    assert res.status_code == 201  # no choice made: on the room's bill
+    later = {**body, "deliver_at": _in(0.5), "payment_method": "card"}
+    res = await client.post("/api/orders/", headers=hotel, json=later)
+    assert res.status_code == 201 and res.json()["deliver_at"]
+    rooms = {r["number"]: r for r in (await client.get(ROOMS, headers=hotel)).json()}
+    assert rooms[412]["total"] == 12.0
+
+
+# --------------------------------------------------------------------------- when to deliver
+@pytest.mark.asyncio
+async def test_delivery_time_must_be_doable_and_within_the_stay(client: AsyncClient, hotel):
+    await _check_in(client, hotel, days=2)
+    phone = await _signed_in(client)
+    assert (await client.get(_guest("/stay"), headers=phone)).json()["delivery_lead_min"] == 30
+    for wanted, problem in (
+        (timedelta(hours=-1), "delivery_too_soon"),
+        (timedelta(minutes=10), "delivery_too_soon"),
+        (timedelta(days=2, minutes=5), "delivery_after_checkout"),
+    ):
+        res = await _order(client, phone, deliver_in=wanted)
+        assert res.status_code == 400 and res.json()["detail"] == problem
+    # The earliest slot still works after a few minutes of choosing dishes
+    assert (await _order(client, phone, deliver_in=timedelta(minutes=25))).status_code == 201
+    asap = (await _order(client, phone)).json()
+    assert asap["deliver_at"] is None and asap["start_at"] == asap["created_at"]
+
+
+@pytest.mark.asyncio
+async def test_a_retry_returns_the_order_even_when_its_slot_is_too_soon_by_now(client: AsyncClient, hotel):
+    await _check_in(client, hotel)
+    phone = await _signed_in(client)
+    first = await _order(client, phone, deliver_in=timedelta(hours=2), key="retry-key-1")
+    again = await _order(client, phone, deliver_in=timedelta(minutes=1), key="retry-key-1")
+    assert first.status_code == 201 and again.status_code == 200
+    assert again.json()["id"] == first.json()["id"]
+
+
+@pytest.mark.asyncio
+async def test_tomorrows_breakfast_is_not_late_tonight(client: AsyncClient, hotel):
+    await _check_in(client, hotel)
+    phone = await _signed_in(client)
+    res = await _order(client, phone, deliver_in=timedelta(hours=10))
+    order = res.json()
+    start, deliver = (aware(datetime.fromisoformat(order[k])) for k in ("start_at", "deliver_at"))
+    assert deliver - start == timedelta(minutes=30)
+
+    live = (await client.get("/api/manager/live", headers=hotel)).json()
+    assert live["longest_waiting"] == [] and sum(s["queue"] for s in live["stations"]) == 0
+    floor = {t["number"]: t for t in (await client.get("/api/waiter/floor", headers=hotel)).json()}
+    assert floor[412]["state"] == "seated"
+
+    # 20 minutes before delivery the kitchen has had it for 10
+    now = datetime.now(timezone.utc)
+    async with async_session_test() as db:
+        with system_scope():
+            row = await db.get(Order, order["id"])
+            row.created_at, row.deliver_at = now - timedelta(hours=10), now + timedelta(minutes=20)
+            await db.commit()
+    live = (await client.get("/api/manager/live", headers=hotel)).json()
+    assert [round(w["minutes"]) for w in live["longest_waiting"]] == [10]
+    floor = {t["number"]: t for t in (await client.get("/api/waiter/floor", headers=hotel)).json()}
+    assert floor[412]["state"] == "waiting"
+
+
+@pytest.mark.asyncio
+async def test_started_early_counts_from_when_the_kitchen_began(client: AsyncClient, hotel):
+    await _check_in(client, hotel)
+    phone = await _signed_in(client)
+    order = (await _order(client, phone, deliver_in=timedelta(hours=10))).json()
+    await _serve(client, hotel, order["id"])
+    done = (await client.get(f"/api/orders/{order['id']}", headers=hotel)).json()
+    assert done["start_at"][:19] == done["preparing_at"][:19]  # never a negative preparation time
+
+
 # --------------------------------------------------------------------------- restaurants
 @pytest.mark.asyncio
 async def test_restaurants_are_unchanged(client: AsyncClient, db_session):
@@ -377,6 +513,21 @@ async def test_restaurants_are_unchanged(client: AsyncClient, db_session):
     res = await client.get(ROOMS, headers=owner)
     assert res.status_code == 403 and res.json()["detail"] == "not_a_hotel"
     assert (await _check_in(client, owner, room="t7")).status_code == 403
+
+    # Orders need no payment choice, can't be scheduled, and the whole tab is due
+    db_session.add(MenuCategory(id="c", name="Peshku"))
+    await db_session.flush()
+    db_session.add(MenuItem(id="m", category_id="c", name="Levrek", price=9.5))
+    await db_session.commit()
+    order = {"items": [{"menu_item_id": "m"}]}
+    res = await client.post(_guest("/orders", 7, slug), headers=key, json=order)
+    assert res.status_code == 201
+    assert res.json()["payment_method"] == "" and res.json()["start_at"] == res.json()["created_at"]
+    for extra in ({"payment_method": "door"}, {"deliver_at": _in(1)}):
+        res = await client.post(_guest("/orders", 7, slug), headers=key, json={**order, **extra})
+        assert res.status_code == 400 and res.json()["detail"] == "not_a_hotel"
+    tab = (await client.get(_guest("/tab", 7, slug), headers=key)).json()
+    assert tab["total"] == tab["due"] == 9.5
 
 
 @pytest.mark.asyncio

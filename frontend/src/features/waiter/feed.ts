@@ -2,6 +2,7 @@
  * orders ready to take out. Each one shows who took it, so two waiters don't run to the same table. */
 
 import { toMs } from "../../lib/time";
+import { COLLECT } from "../kds/schedule";
 import type { FloorTable } from "../staff/types";
 
 export type NoticeKind = "ready" | "waiter" | "water" | "bill";
@@ -56,7 +57,7 @@ export function notices(floor: FloorTable[], names: Record<string, string> = {})
           ref: o.id,
           takenBy: o.picked_up_by ? names[o.picked_up_by] || "Dikush" : "",
           takenById: o.picked_up_by ?? null,
-          detail: o.items.map((i) => `${i.quantity}× ${i.name ?? ""}`).join(", "),
+          detail: [o.items.map((i) => `${i.quantity}× ${i.name ?? ""}`).join(", "), COLLECT[o.payment_method ?? ""]].filter(Boolean).join(" · "),
         });
   }
   // Untaken first, then oldest first: what waits longest is most urgent

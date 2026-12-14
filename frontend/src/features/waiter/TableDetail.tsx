@@ -5,9 +5,10 @@
 import { useState } from "react";
 import { api } from "../../lib/api";
 import { toMs } from "../../lib/time";
+import { COLLECT } from "../kds/schedule";
 import type { Order } from "../kds/types";
 import { ICON, Icon } from "../staff/chrome";
-import { ORDER_STATUS, Pill, TABLE_STATE, attempt, btn, hhmm, money, shortId, toast } from "../staff/kit";
+import { ORDER_STATUS, Pill, TABLE_STATE, attempt, btn, dayLabel, hhmm, money, shortId, toast } from "../staff/kit";
 import type { FloorTable } from "../staff/types";
 import { NOTICE_TEXT, readyItems, unfinished } from "./feed";
 import OrderPicker from "./OrderPicker";
@@ -143,6 +144,16 @@ export default function TableDetail({ table: t, floor, meId, can, onChanged, onC
                 </li>
               ))}
             </ul>
+            {(o.deliver_at || COLLECT[o.payment_method ?? ""]) && (
+              <p className="mx-3.5 mb-3 text-sm font-semibold text-tablio-ink">
+                {[
+                  o.deliver_at && `Dorëzo ${dayLabel(o.deliver_at)} në ${hhmm(o.deliver_at)}`,
+                  COLLECT[o.payment_method ?? ""] && `${COLLECT[o.payment_method ?? ""]}: ${money(o.items.reduce((s, i) => s + i.subtotal, 0))}`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            )}
             {o.notes && <p className="mx-3.5 mb-3 rounded-[10px] bg-status-preparing-tint px-3 py-2 text-sm text-status-preparing-deep">Shënim: {o.notes}</p>}
             {(can.void || (o.status === "ready" && can.serve)) && o.status !== "served" && (
               <footer className="flex flex-wrap gap-2 border-t border-tablio-line/70 px-3.5 py-2">

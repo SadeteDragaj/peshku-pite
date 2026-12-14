@@ -86,7 +86,14 @@ async def place_order(
     if not table:
         raise HTTPException(status_code=404, detail="Table not found")
     order, created = await create_order(
-        db, table, body.items, body.notes, check_idempotency_key(idempotency_key), occupy_table=True
+        db,
+        table,
+        body.items,
+        body.notes,
+        check_idempotency_key(idempotency_key),
+        occupy_table=True,
+        deliver_at=body.deliver_at,
+        payment_method=body.payment_method,
     )
     if not created:
         response.status_code = status.HTTP_200_OK
